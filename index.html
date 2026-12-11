@@ -7,96 +7,187 @@
 <title>Noughts &amp; more</title>
 <style>
 :root {
-  --bg: #f4f1ea; --card: #fffdf8; --ink: #23212b; --muted: #6d6a78; --line: #d9d4c7;
-  --accent: #5b4bdb; --x: #d1495b; --o: #1f7a8c;
-  --hit: #1f8a70; --near: #e08e1b; --miss: #8b8997; --warn: #b3541e;
+  --bg: #eef0f7; --card: #ffffff; --soft: #f5f6fb; --ink: #1b2140; --muted: #68708c; --line: #dde1ee;
+  --accent: #4b46d8; --on-accent: #ffffff;
+  --host: #e2543a; --host-soft: #fde9e4; --guest: #128f86; --guest-soft: #dff4f1;
+  --hit: #2a9d6a; --near: #d99500; --miss: #8f98b3; --warn: #b4491d;
+  --shadow: 0 1px 2px rgba(27, 33, 64, .06), 0 8px 24px rgba(27, 33, 64, .06);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17161c; --card: #22212a; --ink: #eeeaf5; --muted: #a09cae; --line: #3a3846;
-    --accent: #9d92ff; --x: #ff7b8a; --o: #5cc8dc;
-    --hit: #35b393; --near: #f0a93c; --miss: #5d5b6a; --warn: #f0a070;
+    --bg: #0e1120; --card: #181c30; --soft: #20253d; --ink: #e9ecfa; --muted: #9aa2c0; --line: #2d3352;
+    --accent: #8e8bff; --on-accent: #10122a;
+    --host: #ff8266; --host-soft: #3a2228; --guest: #45d2c3; --guest-soft: #17343a;
+    --hit: #3dbb85; --near: #f0b53a; --miss: #566082; --warn: #ffa37a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; max-width: 1040px; margin: 0 auto; }
-h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
-main { max-width: 1040px; margin: 0 auto; padding: 0 14px 28px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
-.pill { font-size: .85rem; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-.pill.ok { color: var(--hit); border-color: var(--hit); }
-.pill.warn { color: var(--warn); border-color: var(--warn); }
-button { font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
-@media (prefers-color-scheme: dark) { button { color: #15141a; } }
-button:disabled { opacity: .5; cursor: default; }
-input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; max-width: 1080px; margin: 0 auto; }
+h1 { font-size: 1.3rem; font-weight: 800; margin: 0; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+h1 i { font-style: normal; font-weight: 900; }
+h1 i:first-child { color: var(--host); } h1 i:nth-child(2) { color: var(--guest); margin-right: 2px; }
+h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+main { max-width: 1080px; margin: 0 auto; padding: 0 14px 32px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: .85rem; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pill.ok { color: var(--hit); } .pill.warn { color: var(--warn); }
+.pill.warn::before { animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+
+button { font: inherit; font-weight: 650; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 12px; padding: 11px 18px; cursor: pointer; touch-action: manipulation; }
+button:hover { filter: brightness(1.07); }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; font-size: .9rem; padding: 7px 12px; }
+input { font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; min-width: 0; }
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; }
-label { display: block; margin: 10px 0; }
-label input { display: block; width: 100%; max-width: 320px; margin-top: 4px; }
-.err { color: var(--warn); margin: 8px 0 0; }
-[hidden] { display: none !important; }
+.err { color: var(--warn); font-weight: 600; }
 
+/* lobby */
+#lobby { max-width: 520px; margin: 6vh auto 0; padding: 26px; text-align: center; }
+#lobby h2 { font-size: 1.5rem; text-transform: none; letter-spacing: -.01em; color: var(--ink); margin-bottom: 6px; }
+#lobby p { color: var(--muted); margin: 0 0 16px; }
+#lobby ol { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 8px; text-align: left; counter-reset: s; }
+#lobby li { counter-increment: s; display: flex; gap: 10px; align-items: center; background: var(--soft); border-radius: 12px; padding: 9px 12px; }
+#lobby li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 800; color: var(--on-accent); background: var(--accent); }
+#lobby label { display: block; text-align: left; font-weight: 600; font-size: .9rem; margin-bottom: 12px; }
+#lobby label input { display: block; width: 100%; margin-top: 5px; font-weight: 400; }
+#lobby button { width: 100%; font-size: 1.05rem; padding: 13px; }
+#notice { max-width: 520px; margin: 14px auto; text-align: center; }
+#notice p { margin: 0 0 12px; font-weight: 600; }
+
+/* layout */
 #app { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 860px) { #app { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } }
+@media (min-width: 900px) { #app { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; } }
+#side { display: grid; gap: 14px; }
+#side .card, #main .card { margin-bottom: 0; }
+#main { display: grid; gap: 14px; }
 
-#tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-#tabs button { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 7px 12px; font-size: .92rem; }
-#tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-@media (prefers-color-scheme: dark) { #tabs button.on { color: #15141a; } }
+#share { border-color: var(--accent); }
+#share p { margin: 0 0 10px; font-weight: 600; }
+#share small { display: block; color: var(--muted); margin-top: 8px; }
 
-#scores { display: flex; justify-content: center; gap: 10px; text-align: center; margin-bottom: 8px; }
-#scores div { flex: 1; max-width: 170px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; overflow: hidden; }
-#scores span { display: block; font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#scores b { font-size: 1.4rem; }
-#status { text-align: center; font-weight: 600; min-height: 1.5em; margin: 10px 0; overflow-wrap: anywhere; }
-#detail { text-align: center; color: var(--muted); margin: 0 0 10px; overflow-wrap: anywhere; }
+/* scoreboard */
+#scores { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; margin-bottom: 14px; }
+.chip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 2px solid transparent; min-width: 0; }
+.chip.host { background: var(--host-soft); } .chip.guest { background: var(--guest-soft); flex-direction: row-reverse; text-align: right; }
+.chip .n { font-size: 1.9rem; font-weight: 800; line-height: 1; }
+.chip.host .n { color: var(--host); } .chip.guest .n { color: var(--guest); }
+.chip .who { min-width: 0; flex: 1; }
+.chip .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .who span { display: block; font-size: .78rem; color: var(--muted); min-height: 1.2em; }
+.chip.host.active { border-color: var(--host); } .chip.guest.active { border-color: var(--guest); }
+.chip.off { opacity: .55; }
+.mid { display: grid; place-items: center; align-content: center; padding: 0 6px; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.mid b { font-size: 1.15rem; color: var(--ink); }
 
-#board { --n: 3; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 6px; width: min(100%, 440px); margin: 0 auto; container-type: inline-size; }
-#board.big { gap: 2px; width: min(100%, 600px); }
-#board button { aspect-ratio: 1; padding: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-weight: 700; line-height: 1; font-size: calc(100cqw / var(--n) * .55); }
-#board.big button { border-radius: 3px; }
-#board button.X { color: var(--x); }
-#board button.O { color: var(--o); }
-#board button.last { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-#board button.win { background: var(--hit); border-color: var(--hit); color: #fff; }
+#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--soft); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
+@media (max-width: 520px) { #tabs { grid-template-columns: repeat(2, 1fr); } }
+#tabs button { background: transparent; color: var(--muted); padding: 8px 6px; font-size: .88rem; font-weight: 600; border-radius: 10px; }
+#tabs button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 
+#banner { border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; text-align: center; background: var(--soft); }
+#banner.mine { background: var(--accent); color: var(--on-accent); }
+#banner.good { background: var(--hit); color: #fff; }
+#banner.bad, #banner.draw { background: var(--soft); border: 2px solid var(--line); }
+#status { font-weight: 750; font-size: 1.08rem; margin: 0; overflow-wrap: anywhere; }
+#detail { margin: 3px 0 0; font-size: .92rem; opacity: .85; overflow-wrap: anywhere; }
+#nextBtn { margin-top: 10px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+#banner.bad #nextBtn, #banner.draw #nextBtn { background: var(--accent); color: var(--on-accent); }
+
+/* boards */
+#board { --n: 3; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 8px; width: min(100%, 420px); margin: 0 auto; container-type: inline-size; }
+#board button { aspect-ratio: 1; padding: 0; background: var(--soft); border: 2px solid var(--line); border-radius: 16px; color: var(--ink); font-weight: 800; line-height: 1; font-size: calc(100cqw / var(--n) * .58); position: relative; }
+#board button:hover { filter: none; }
+#board.big { gap: 0; width: min(100%, 620px); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
+#board.big button { border-radius: 0; border: 0; box-shadow: inset 0 0 0 .5px var(--line); background: var(--card); font-size: calc(100cqw / var(--n) * .7); }
+#board button.host { color: var(--host); } #board button.guest { color: var(--guest); }
+#board.myturn button:empty { cursor: pointer; }
+#board.myturn button:empty:hover { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+#board:not(.myturn) button { cursor: default; }
+#board button.last { animation: pop .22s ease-out; }
+#board button.last::after { content: ""; position: absolute; inset: 8%; border-radius: inherit; border: 2px solid currentColor; opacity: .35; }
+#board.big button.last::after { inset: 4%; border-radius: 4px; border-width: 1.5px; }
+#board button.win { background: var(--hit); color: #fff; border-color: var(--hit); }
+#board.dim { opacity: .45; }
+@keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
+
+/* guessing games */
+#entryLabel { text-align: center; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }
 #rows { display: grid; gap: 6px; justify-content: center; margin: 0 auto 10px; }
 .grow { display: flex; gap: 6px; justify-content: center; }
-.tile { width: 2.5rem; max-width: 10vw; aspect-ratio: 1; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 8px; font-weight: 700; font-size: 1.15rem; text-transform: uppercase; }
+.tile { width: 2.7rem; max-width: 10.2vw; aspect-ratio: 1; display: grid; place-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 10px; font-weight: 800; font-size: 1.25rem; }
+.tile.filled { border-color: var(--ink); }
+.tile.opt { border-style: dashed; }
+.tile.cur { border-color: var(--accent); }
 .tile.m2 { background: var(--hit); border-color: var(--hit); color: #fff; }
-.tile.m1 { border-color: var(--near); border-style: dashed; color: var(--near); }
-.tile.m0 { background: var(--miss); border-color: var(--miss); color: #fff; opacity: .75; }
-#legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+.tile.m1 { background: var(--near); border-color: var(--near); color: #fff; }
+.tile.m0 { background: var(--miss); border-color: var(--miss); color: #fff; }
+.grow.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+#gErr { text-align: center; min-height: 1.5em; margin: 0 0 8px; }
+#keys { display: grid; gap: 6px; max-width: 520px; margin: 0 auto; user-select: none; }
+.krow { display: flex; gap: 5px; justify-content: center; }
+#keys button { flex: 1; max-width: 3rem; min-width: 0; height: 3rem; padding: 0; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; font-weight: 700; font-size: 1rem; }
+#keys button.wide { flex: 1.7; max-width: 5.2rem; font-size: .82rem; }
+#keys button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#keys button.m2 { background: var(--hit); border-color: var(--hit); color: #fff; }
+#keys button.m1 { background: var(--near); border-color: var(--near); color: #fff; }
+#keys button.m0 { background: transparent; color: var(--miss); border-style: dashed; }
+#legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
 #legend span { display: inline-flex; align-items: center; gap: 5px; }
-#legend .tile { width: 1.1rem; border-radius: 4px; }
-#gForm { max-width: 380px; margin: 0 auto; }
-#gErr, #absent { text-align: center; }
-#absent { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
-#nextBtn, #restartBtn { display: block; margin: 14px auto 0; }
-button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: .9rem; padding: 7px 12px; }
+#legend .tile { width: 1rem; border-radius: 4px; border-width: 0; }
 
-#chat { display: flex; flex-direction: column; }
-#chat h2 { font-size: 1rem; margin: 0 0 8px; }
-#chatLog { height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--bg); }
-@media (min-width: 860px) { #chatLog { height: 420px; } }
-#chatLog p { margin: 0 0 6px; overflow-wrap: anywhere; }
-#chatLog b.host { color: var(--x); }
-#chatLog b.guest { color: var(--o); }
-#chatLog .empty { color: var(--muted); }
+#foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 16px; }
+details { color: var(--muted); font-size: .92rem; flex: 1; min-width: 200px; }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 6px 0 0; }
+
+/* score sheet */
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th, td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-size: .78rem; color: var(--muted); font-weight: 600; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+thead th.host { color: var(--host); } thead th.guest { color: var(--guest); }
+tr.now td:first-child { font-weight: 700; }
+tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line); }
+#history { list-style: none; margin: 12px 0 0; padding: 0; max-height: 132px; overflow-y: auto; font-size: .88rem; color: var(--muted); }
+#history li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+#history b.host { color: var(--host); } #history b.guest { color: var(--guest); }
+
+/* chat */
+#chatLog { height: 200px; overflow-y: auto; border-radius: 12px; padding: 10px; margin-bottom: 8px; background: var(--soft); display: flex; flex-direction: column; gap: 6px; }
+@media (min-width: 900px) { #chatLog { height: 260px; } }
+#chatLog p { margin: 0; padding: 6px 10px; border-radius: 12px; max-width: 88%; overflow-wrap: anywhere; font-size: .93rem; align-self: flex-start; }
+#chatLog p.host { background: var(--host-soft); } #chatLog p.guest { background: var(--guest-soft); }
+#chatLog p.me { align-self: flex-end; }
+#chatLog p b { display: block; font-size: .72rem; }
+#chatLog p.host b { color: var(--host); } #chatLog p.guest b { color: var(--guest); }
+#chatLog .empty { color: var(--muted); background: none; align-self: center; margin: auto; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Noughts &amp; more</h1>
+  <h1><span><i>✕</i><i>○</i></span>Noughts &amp; more</h1>
   <span id="conn" class="pill">Not connected</span>
 </header>
 <main>
   <noscript><p class="card">This game needs JavaScript.</p></noscript>
 
   <section id="lobby" class="card">
+    <h2 id="lobbyTitle">Play with a friend</h2>
     <p id="lobbyText"></p>
+    <ol id="lobbySteps">
+      <li>Enter your name and create a game.</li>
+      <li>Send the link to your friend.</li>
+      <li>Play when they open it. No sign-up, nothing to install.</li>
+    </ol>
     <form id="lobbyForm">
       <label>Your name
         <input id="nameInput" maxlength="20" autocomplete="off" placeholder="Player">
@@ -110,47 +201,68 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
     <button id="noticeBtn" type="button"></button>
   </section>
 
-  <section id="share" class="card" hidden>
-    <p>Send this link to your friend. The game starts when they open it.</p>
-    <div class="row">
-      <input id="shareLink" readonly aria-label="Link to this game">
-      <button id="copyBtn" type="button">Copy</button>
-    </div>
-  </section>
-
   <div id="app" hidden>
-    <section class="card">
-      <nav id="tabs" aria-label="Choose a game"></nav>
-      <div id="scores"></div>
-      <p id="status" aria-live="polite"></p>
-      <p id="detail"></p>
-      <div id="board" hidden></div>
-      <div id="guessPanel" hidden>
-        <div id="rows"></div>
-        <div id="legend">
-          <span><i class="tile m2"></i>right place</span>
-          <span><i class="tile m1"></i>wrong place</span>
-          <span><i class="tile m0"></i>not in the secret</span>
+    <div id="main">
+      <section id="share" class="card" hidden>
+        <p>Invite your friend: send them this link</p>
+        <div class="row">
+          <input id="shareLink" readonly aria-label="Link to this game">
+          <button id="copyBtn" type="button">Copy link</button>
+          <button id="shareBtn" type="button" class="ghost" hidden>Share</button>
         </div>
-        <p id="absent"></p>
-        <form id="gForm" class="row" hidden>
-          <input id="gInput" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="24">
-          <button id="gBtn">Guess</button>
-        </form>
-        <p id="gErr" class="err" hidden></p>
-      </div>
-      <button id="nextBtn" type="button" hidden></button>
-      <button id="restartBtn" type="button" class="ghost" hidden></button>
-    </section>
+        <small>The game starts as soon as they open it. Keep this tab open.</small>
+      </section>
 
-    <aside id="chat" class="card">
-      <h2>Chat</h2>
-      <div id="chatLog" aria-live="polite"></div>
-      <form id="chatForm" class="row">
-        <input id="chatInput" maxlength="300" autocomplete="off" placeholder="Say something" aria-label="Chat message">
-        <button>Send</button>
-      </form>
-    </aside>
+      <section class="card">
+        <div id="scores"></div>
+        <nav id="tabs" aria-label="Choose a game"></nav>
+        <div id="banner">
+          <p id="status" aria-live="polite"></p>
+          <p id="detail"></p>
+          <button id="nextBtn" type="button" hidden></button>
+        </div>
+
+        <div id="board" hidden></div>
+
+        <div id="guessPanel" hidden>
+          <p id="entryLabel"></p>
+          <div id="rows"></div>
+          <p id="gErr" class="err" aria-live="polite"></p>
+          <div id="keys" hidden></div>
+          <div id="legend">
+            <span><i class="tile m2"></i>right place</span>
+            <span><i class="tile m1"></i>in the secret, wrong place</span>
+            <span><i class="tile m0"></i>not in the secret</span>
+          </div>
+        </div>
+
+        <div id="foot">
+          <details id="help"><summary>How to play</summary><p id="helpText"></p></details>
+          <button id="restartBtn" type="button" class="ghost" hidden></button>
+        </div>
+      </section>
+    </div>
+
+    <div id="side">
+      <section class="card">
+        <h2>Score sheet</h2>
+        <table>
+          <thead><tr id="sheetHead"></tr></thead>
+          <tbody id="sheetBody"></tbody>
+          <tfoot><tr id="sheetFoot"></tr></tfoot>
+        </table>
+        <ol id="history" aria-label="Finished rounds, newest first"></ol>
+      </section>
+
+      <aside id="chat" class="card">
+        <h2>Chat</h2>
+        <div id="chatLog" aria-live="polite"></div>
+        <form id="chatForm" class="row">
+          <input id="chatInput" maxlength="300" autocomplete="off" placeholder="Say something" aria-label="Chat message">
+          <button>Send</button>
+        </form>
+      </aside>
+    </div>
   </div>
 </main>
 
@@ -162,18 +274,24 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 
 /* ---------- constants ---------- */
 const GAMES = {
-  ttt:  { label: 'Noughts & crosses', kind: 'board', size: 3,  need: 3 },
-  five: { label: 'Five in a row',     kind: 'board', size: 15, need: 5 },
-  word: { label: 'Word guess',        kind: 'guess' },
-  eq:   { label: 'Equation guess',    kind: 'guess' },
+  ttt:  { label: 'Noughts & crosses', kind: 'board', size: 3,  need: 3,
+          help: 'Take turns placing your mark. The first to get three in a line (across, down or diagonal) wins the round. The starter alternates each round.' },
+  five: { label: 'Five in a row',     kind: 'board', size: 15, need: 5,
+          help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round.' },
+  word: { label: 'Word guess',        kind: 'guess',
+          help: 'One player picks a secret English word of 4 to 8 letters. The other has 6 tries to guess it, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Then you swap. Whoever needs fewer tries wins the match.' },
+  eq:   { label: 'Equation guess',    kind: 'guess',
+          help: 'One player picks a secret equation of exactly 8 characters, such as 12+35=47. It must be true. The other has 6 tries to guess it, and every guess must also be a true equation. Colours work as in word guess. Then you swap. Whoever needs fewer tries wins the match.' },
 };
-const MAX_TRIES = 6, EQ_LEN = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100;
+const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60;
 const PEER_PREFIX = 'xo-room-';
 
 const $ = id => document.getElementById(id);
 const other = r => (r === 'host' ? 'guest' : 'host');
 const isRole = r => r === 'host' || r === 'guest';
 const chars = s => [...s];
+const disp = c => (c === '*' ? '×' : c === '/' ? '÷' : c);
+const dispText = s => chars(s).map(disp).join('');
 
 /* ---------- pure game logic ---------- */
 function cleanName(s, fallback) {
@@ -197,19 +315,36 @@ function findLine(cells, size, need, idx) {
   return null;
 }
 
-// 4 to 8 letters of any alphabet, upper-cased. Returns null if invalid.
-function normWord(s) {
-  if (typeof s !== 'string' || s.length > 40) return null;
-  const a = chars(s.trim().normalize('NFC').toUpperCase());
-  if (a.length < 4 || a.length > 8) return null;
-  return a.every(c => /^\p{L}$/u.test(c)) ? a.join('') : null;
+/* word list: a public-domain English list, loaded on demand from words.txt */
+let WORDS = null, wordsState = 'idle';
+function loadWords() {
+  if (wordsState === 'loading' || wordsState === 'ready') return;
+  wordsState = 'loading';
+  fetch('words.txt').then(r => { if (!r.ok) throw 0; return r.text(); })
+    .then(t => { WORDS = new Set(t.split(/\s+/)); wordsState = 'ready'; if (S) render(); })
+    .catch(() => { wordsState = 'failed'; if (S) render(); });
 }
 
-// Value of one side of an equation as a fraction [n, d], or null if malformed.
+// Shape only: 4 to 8 letters A-Z, upper-cased. Returns null if invalid.
+function normWord(s) {
+  if (typeof s !== 'string' || s.length > 40) return null;
+  s = s.trim().toUpperCase();
+  return /^[A-Z]{4,8}$/.test(s) ? s : null;
+}
+// { text } for a real word, { error } otherwise.
+function checkWord(s) {
+  const w = normWord(s);
+  if (!w) return { error: `Use ${WORD_MIN} to ${WORD_MAX} letters.` };
+  if (wordsState === 'failed') { loadWords(); return { error: 'The word list did not load. Trying again…' }; }
+  if (wordsState !== 'ready') return { error: 'The word list is still loading. Try again in a moment.' };
+  return WORDS.has(w.toLowerCase()) ? { text: w } : { error: `${w} is not in the word list.` };
+}
+
+// Value of one side of an equation as a fraction { v: [n, d] }, or { error }.
 function evalSide(s) {
-  if (!/^\d+([+\-*\/]\d+)*$/.test(s)) return null;
+  if (!/^\d+([+\-*\/]\d+)*$/.test(s)) return { error: 'Each side must be numbers joined by + − × ÷.' };
   const t = s.split(/([+\-*\/])/);
-  for (let i = 0; i < t.length; i += 2) if (/^0\d/.test(t[i])) return null;
+  for (let i = 0; i < t.length; i += 2) if (/^0\d/.test(t[i])) return { error: 'Numbers cannot start with an extra 0.' };
   const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
   const fr = (n, d) => { const g = gcd(n, d); return [n / g, d / g]; };
   let sum = [0, 1], sign = 1, cur = [Number(t[0]), 1];
@@ -217,26 +352,36 @@ function evalSide(s) {
   for (let i = 1; i < t.length; i += 2) {
     const op = t[i], v = Number(t[i + 1]);
     if (op === '*') cur = fr(cur[0] * v, cur[1]);
-    else if (op === '/') { if (v === 0) return null; cur = fr(cur[0], cur[1] * v); }
+    else if (op === '/') { if (v === 0) return { error: 'You cannot divide by zero.' }; cur = fr(cur[0], cur[1] * v); }
     else { flush(); sign = op === '+' ? 1 : -1; cur = [v, 1]; }
   }
   flush();
-  return sum;
+  return { v: sum };
 }
 
-// A true equation of exactly EQ_LEN characters. Returns null if invalid.
-function normEq(s) {
-  if (typeof s !== 'string' || s.length > 40) return null;
-  s = s.replace(/\s+/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
-  if (s.length !== EQ_LEN) return null;
+// { text } for a true equation of exactly EQ_LEN characters, { error } otherwise.
+function checkEq(s) {
+  if (typeof s !== 'string' || s.length > 40) return { error: 'That is not an equation.' };
+  s = s.replace(/\s+/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  if (!/^[0-9+\-*\/=]*$/.test(s)) return { error: 'Use only digits and + − × ÷ =.' };
+  if (s.length !== EQ_LEN) return { error: `Use exactly ${EQ_LEN} characters. You have ${s.length}.` };
   const parts = s.split('=');
-  if (parts.length !== 2) return null;
+  if (parts.length !== 2) return { error: 'Use exactly one = sign.' };
   const a = evalSide(parts[0]), b = evalSide(parts[1]);
-  if (!a || !b) return null;
-  return a[0] * b[1] === b[0] * a[1] ? s : null;
+  if (a.error || b.error) return { error: a.error || b.error };
+  if (a.v[0] * b.v[1] !== b.v[0] * a.v[1]) {
+    const fmt = v => (v[1] === 1 ? String(v[0]) : `${v[0]}/${v[1]}`);
+    return { error: `Not true: the left side is ${fmt(a.v)} and the right side is ${fmt(b.v)}.` };
+  }
+  return { text: s };
 }
+const normEq = s => checkEq(s).text || null;
 
+// Shape check used on anything that arrives over the network.
 const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : null);
+// Full check used on what this player types.
+const checkEntry = (game, s) => (game === 'word' ? checkWord(s) : checkEq(s));
+const wordKnown = w => wordsState !== 'ready' || WORDS.has(w.toLowerCase());
 
 // 2 = right place, 1 = wrong place, 0 = not in the secret.
 function markGuess(secret, guess) {
@@ -252,6 +397,7 @@ let myName = 'Player';
 let me = null;          // 'host' | 'guest'
 let S = null;           // game state: owned by the host, mirrored by the guest
 let mySecret = null;    // { turnId, text }: never leaves this browser until the turn ends
+let entry = [];         // characters typed for the current secret or guess
 let chatLog = [];
 let turnSeq = 0;        // host only
 let pendingGuess = null;// host only: guess waiting for the guest's marks
@@ -275,7 +421,7 @@ function startGame(game) {
 function initState() {
   const scores = {}, rounds = {};
   for (const g in GAMES) { scores[g] = { host: 0, guest: 0, draws: 0 }; rounds[g] = 0; }
-  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, board: null, guess: null };
+  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, history: [], board: null, guess: null };
   startGame('ttt');
 }
 
@@ -283,6 +429,12 @@ function initState() {
 function push() {
   render();
   send({ t: 'state', s: S });
+}
+
+function record(result) {
+  if (result === 'draw') S.scores[S.game].draws++; else S.scores[S.game][result]++;
+  S.history.push({ game: S.game, result });
+  if (S.history.length > HISTORY_KEEP) S.history.shift();
 }
 
 function hostMove(role, i) {
@@ -293,8 +445,8 @@ function hostMove(role, i) {
   b.cells[i] = role === b.starter ? 'X' : 'O';
   b.last = i;
   const line = findLine(b.cells, size, need, i);
-  if (line) { b.status = 'over'; b.winner = role; b.line = line; S.scores[S.game][role]++; }
-  else if (b.cells.every(Boolean)) { b.status = 'over'; b.winner = 'draw'; S.scores[S.game].draws++; }
+  if (line) { b.status = 'over'; b.winner = role; b.line = line; record(role); }
+  else if (b.cells.every(Boolean)) { b.status = 'over'; b.winner = 'draw'; record('draw'); }
   else b.turn = other(role);
   push();
 }
@@ -323,7 +475,7 @@ function hostSelect(game) {
 function hostSecretReady(role, len) {
   const g = S.guess;
   if (!g || g.phase !== 'setting' || g.setter !== role || !Number.isInteger(len)) return;
-  if (S.game === 'eq' ? len !== EQ_LEN : (len < 4 || len > 8)) return;
+  if (S.game === 'eq' ? len !== EQ_LEN : (len < WORD_MIN || len > WORD_MAX)) return;
   g.len = len; g.phase = 'guessing';
   push();
 }
@@ -333,6 +485,7 @@ function hostGuess(role, raw) {
   if (!g || !S.connected || g.phase !== 'guessing' || role !== other(g.setter) || pendingGuess) return;
   const text = normSecret(S.game, raw);
   if (!text || chars(text).length !== g.len) return;
+  if (S.game === 'word' && !wordKnown(text)) return;
   if (g.setter === 'host') {
     if (!mySecret || mySecret.turnId !== g.turnId) return;
     applyMarks(text, markGuess(mySecret.text, text), mySecret.text);
@@ -369,7 +522,7 @@ function applyMarks(text, marks, secret) {
       const [a, b] = g.halves;                 // the guesser of a half is the other player
       const ca = cost(a), cb = cost(b);
       g.result = ca === cb ? 'draw' : ca < cb ? other(a.setter) : other(b.setter);
-      if (g.result === 'draw') S.scores[S.game].draws++; else S.scores[S.game][g.result]++;
+      record(g.result);
     }
   }
   push();
@@ -423,9 +576,13 @@ function validState(s) {
   try {
     if (!s || typeof s !== 'object' || !Object.hasOwn(GAMES, s.game)) return null;
     const cnt = x => (Number.isInteger(x) && x >= 0 ? x : 0);
+    const isResult = r => isRole(r) || r === 'draw';
     const out = {
       names: { host: cleanName(s.names.host, 'Host'), guest: cleanName(s.names.guest, 'Friend') },
       connected: true, game: s.game, scores: {}, board: null, guess: null,
+      history: (Array.isArray(s.history) ? s.history : []).slice(-HISTORY_KEEP)
+        .filter(h => h && Object.hasOwn(GAMES, h.game) && isResult(h.result))
+        .map(h => ({ game: h.game, result: h.result })),
     };
     for (const g in GAMES) {
       const x = s.scores[g];
@@ -439,7 +596,7 @@ function validState(s) {
       out.board = {
         cells: b.cells.slice(), turn: b.turn, starter: b.starter,
         status: b.status === 'over' ? 'over' : 'playing',
-        winner: isRole(b.winner) || b.winner === 'draw' ? b.winner : null,
+        winner: isResult(b.winner) ? b.winner : null,
         line: Array.isArray(b.line) ? b.line.filter(i => Number.isInteger(i) && i >= 0 && i < n).slice(0, n) : [],
         last: Number.isInteger(b.last) && b.last >= 0 && b.last < n ? b.last : -1,
       };
@@ -452,7 +609,7 @@ function validState(s) {
       const str = x => (typeof x === 'string' ? chars(x).slice(0, 8).join('') : '?');
       out.guess = {
         phase: g.phase, setter: g.setter, len: g.len, turnId: cnt(g.turnId),
-        result: isRole(g.result) || g.result === 'draw' ? g.result : null,
+        result: isResult(g.result) ? g.result : null,
         guesses: g.guesses.map(x => {
           const text = str(x.text), n = chars(text).length;
           if (!Array.isArray(x.marks) || x.marks.length !== n) throw 0;
@@ -533,10 +690,6 @@ $('board').addEventListener('click', e => {
 });
 
 $('nextBtn').addEventListener('click', () => act({ t: 'next' }, hostNext));
-$('restartBtn').addEventListener('click', () => {
-  if (!S || (roundInProgress() && !confirm('Start over? The current round will be dropped.'))) return;
-  act({ t: 'restart' }, hostRestart);
-});
 
 function roundInProgress() {
   const b = S.board, g = S.guess;
@@ -544,42 +697,89 @@ function roundInProgress() {
   return g.phase === 'guessing' || g.phase === 'turnover';
 }
 
+$('restartBtn').addEventListener('click', () => {
+  if (!S || (roundInProgress() && !confirm('Start over? The current round will be dropped. Scores are kept.'))) return;
+  act({ t: 'restart' }, hostRestart);
+});
+
 $('tabs').addEventListener('click', e => {
   const btn = e.target.closest('button');
   if (!btn || !S || btn.dataset.game === S.game) return;
-  if (roundInProgress() && !confirm('Switch games? The current round will be dropped.')) return;
+  if (roundInProgress() && !confirm('Switch games? The current round will be dropped. Scores are kept.')) return;
   const game = btn.dataset.game;
   act({ t: 'selectGame', game }, () => hostSelect(game));
 });
 
+// What this player may type right now: a secret, a guess, or nothing.
 function formMode() {
   const g = S && S.guess;
   if (!g) return null;
+  if (me === 'host' && !S.connected) return null;
   if (g.phase === 'setting' && g.setter === me) return 'secret';
   if (g.phase === 'guessing' && g.setter !== me) return 'guess';
   return null;
 }
+const entryMax = () => (formMode() === 'guess' ? S.guess.len : S.game === 'eq' ? EQ_LEN : WORD_MAX);
 
-function showErr(text) { $('gErr').textContent = text; $('gErr').hidden = !text; }
+function showErr(text) {
+  $('gErr').textContent = text;
+  if (text) {
+    const row = document.querySelector('#rows .grow.entry');
+    if (row) { row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
+  }
+}
 
-$('gForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const mode = formMode(), g = S && S.guess;
+function typeChar(ch) {
+  if (!formMode() || entry.length >= entryMax()) return;
+  if (S.game === 'word' ? !/^[A-Z]$/.test(ch) : !/^[0-9+\-*\/=]$/.test(ch)) return;
+  entry.push(ch);
+  $('gErr').textContent = '';
+  renderGuess();
+}
+function backspace() {
+  if (!formMode() || !entry.length) return;
+  entry.pop();
+  $('gErr').textContent = '';
+  renderGuess();
+}
+function submitEntry() {
+  const mode = formMode();
   if (!mode) return;
-  const isWord = S.game === 'word';
-  const s = normSecret(S.game, $('gInput').value);
+  const g = S.guess, typed = entry.join('');
+  if (mode === 'guess' && entry.length !== g.len) return showErr(`Fill all ${g.len} boxes first.`);
+  const res = checkEntry(S.game, typed);
+  if (res.error) return showErr(res.error);
   if (mode === 'secret') {
-    if (!s) return showErr(isWord ? 'Use 4 to 8 letters, with no spaces.' : 'Enter a true equation of exactly 8 characters, like 12+35=47.');
-    mySecret = { turnId: g.turnId, text: s };
-    const len = chars(s).length;
-    $('gInput').value = ''; showErr('');
+    mySecret = { turnId: g.turnId, text: res.text };
+    const len = chars(res.text).length;
+    entry = [];
     act({ t: 'secretReady', len }, () => hostSecretReady('host', len));
   } else {
-    if (!s || chars(s).length !== g.len) return showErr(isWord ? `Enter a word of ${g.len} letters.` : 'Enter a true equation of exactly 8 characters, like 12+35=47.');
     if (me === 'host' ? pendingGuess : waiting) return;
-    $('gInput').value = ''; showErr('');
-    act({ t: 'guess', text: s }, () => hostGuess('host', s));
+    entry = [];
+    act({ t: 'guess', text: res.text }, () => hostGuess('host', res.text));
   }
+  renderGuess();
+}
+
+$('keys').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const k = btn.dataset.k;
+  if (k === 'enter') submitEntry(); else if (k === 'back') backspace(); else typeChar(k);
+});
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !formMode()) return;
+  if (e.target.closest && e.target.closest('input, textarea, summary, #tabs, #nextBtn, #restartBtn, #copyBtn')) return;
+  let k = e.key;
+  if (k === 'Enter') { e.preventDefault(); return submitEntry(); }
+  if (k === 'Backspace') { e.preventDefault(); return backspace(); }
+  if (k.length !== 1) return;
+  if (S.game === 'eq') k = { x: '*', X: '*', '×': '*', '÷': '/', '−': '-' }[k] || k;
+  else k = k.toUpperCase();
+  e.preventDefault();
+  typeChar(k);
 });
 
 $('chatForm').addEventListener('submit', e => {
@@ -600,66 +800,81 @@ function el(tag, cls, text) {
 const nameOf = r => (S.names[r] || (r === 'host' ? 'Host' : 'Friend'));
 const who = r => (r === me ? 'You' : nameOf(r));
 
+// The player expected to act now, or null.
+function activeRole() {
+  if (me === 'host' && !S.connected) return null;
+  if (S.board) return S.board.status === 'playing' ? S.board.turn : null;
+  const g = S.guess;
+  return g.phase === 'setting' ? g.setter : g.phase === 'guessing' ? other(g.setter) : null;
+}
+
 function render() {
   if (!S) return;
   const online = me === 'host' ? S.connected : !!link;
+  const away = me === 'host' && !S.connected;
   setConn(online ? 'Connected' : me === 'host' ? 'Waiting for friend' : 'Reconnecting…', online ? 'ok' : 'warn');
-  $('share').hidden = !(me === 'host' && !S.connected);
+  $('share').hidden = !away;
+  if (S.game === 'word') loadWords();
+
+  renderScores();
+  renderSheet();
 
   const tabs = $('tabs');
   tabs.textContent = '';
   for (const g in GAMES) {
     const b = el('button', g === S.game ? 'on' : '', GAMES[g].label);
     b.type = 'button'; b.dataset.game = g;
+    if (g === S.game) b.setAttribute('aria-current', 'true');
     tabs.append(b);
   }
+  $('helpText').textContent = GAMES[S.game].help;
 
-  const sc = S.scores[S.game], scores = $('scores');
-  scores.textContent = '';
-  for (const [label, n] of [[nameOf('host') + (me === 'host' ? ' (you)' : ''), sc.host], ['Draws', sc.draws], [nameOf('guest') + (me === 'guest' ? ' (you)' : ''), sc.guest]]) {
-    const d = el('div');
-    d.append(el('span', '', label), el('b', '', String(n)));
-    scores.append(d);
+  let status = '', detail = '', next = '', tone = '';
+  if (away) {
+    status = S.names.guest ? `${S.names.guest} disconnected` : 'Waiting for your friend';
+    detail = S.names.guest ? 'Scores are kept. The game continues when they reopen the link.' : 'Send them the link above to start.';
   }
-
-  let status = '', detail = '', next = '';
-  const away = me === 'host' && !S.connected;
-  if (away) status = S.names.guest ? `${S.names.guest} disconnected. Waiting for them to rejoin…` : 'Waiting for your friend to join…';
 
   $('board').hidden = !S.board;
   $('guessPanel').hidden = !S.guess;
   if (S.board) {
-    const b = S.board, mark = r => (r === b.starter ? 'X' : 'O');
+    const b = S.board, mark = r => (r === b.starter ? '✕' : '○');
     if (b.status === 'over') {
-      status = b.winner === 'draw' ? 'It is a draw.' : b.winner === me ? 'You won!' : `${nameOf(b.winner)} won.`;
-      next = 'Play again';
+      status = b.winner === 'draw' ? 'It is a draw' : b.winner === me ? 'You won this round!' : `${nameOf(b.winner)} won this round`;
+      tone = b.winner === 'draw' ? 'draw' : b.winner === me ? 'good' : 'bad';
+      detail = ''; next = 'Play again';
     } else if (!away) {
-      status = b.turn === me ? `Your turn (${mark(me)})` : `${nameOf(b.turn)}'s turn (${mark(b.turn)})`;
+      status = b.turn === me ? `Your turn: place your ${mark(me)}` : `${nameOf(b.turn)}'s turn`;
+      tone = b.turn === me ? 'mine' : '';
+      detail = b.turn === me ? '' : 'Waiting for their move…';
     }
-    if (S.game === 'five') detail = 'Five in a line wins: across, down or diagonal.';
-    renderBoard();
+    renderBoard(away);
   } else {
     const g = S.guess, isWord = S.game === 'word', guesser = other(g.setter), thing = isWord ? 'word' : 'equation';
     const mine = mySecret && mySecret.turnId === g.turnId ? mySecret.text : '';
     if (g.phase === 'setting' && !away) {
-      status = g.setter === me ? `Choose a secret ${thing} for ${nameOf(guesser)}.` : `${nameOf(g.setter)} is choosing a secret ${thing}…`;
-      if (g.setter === me) detail = isWord ? '4 to 8 letters, any language.' : 'Exactly 8 characters from 0-9 + - * / = and it must be true, like 12+35=47.';
+      if (g.setter === me) {
+        status = `Pick a secret ${thing} for ${nameOf(guesser)}`; tone = 'mine';
+        detail = isWord ? 'A real English word of 4 to 8 letters. They will not see it.' : 'A true equation of exactly 8 characters, like 12+35=47. They will not see it.';
+      } else { status = `${nameOf(g.setter)} is picking a secret ${thing}`; detail = 'You will guess it next.'; }
     } else if (g.phase === 'guessing' && !away) {
       const n = Math.min(g.guesses.length + 1, MAX_TRIES);
-      status = g.setter === me ? `${nameOf(guesser)} is guessing. Try ${n} of ${MAX_TRIES}.` : `Guess the ${thing}. Try ${n} of ${MAX_TRIES}.`;
-      detail = g.setter === me ? `Your secret: ${mine}` : isWord ? `${g.len} letters.` : 'A true equation of 8 characters, like 12+35=47.';
+      if (g.setter === me) { status = `${nameOf(guesser)} is guessing your secret`; detail = `Your secret is ${dispText(mine)}. Try ${n} of ${MAX_TRIES}.`; }
+      else { status = `Guess the ${thing}: try ${n} of ${MAX_TRIES}`; tone = 'mine'; detail = isWord ? `It is a real word of ${g.len} letters.` : 'It is a true equation of 8 characters.'; }
     } else if (g.phase === 'turnover' || g.phase === 'matchover') {
-      const line = h => `${who(other(h.setter))} ${h.solved ? `solved it in ${h.tries}` : 'did not solve it'} (${h.secret})`;
+      const line = h => `${who(other(h.setter))} ${h.solved ? `solved it in ${h.tries}` : 'did not solve it'} (${dispText(h.secret)})`;
       const h = g.halves[g.halves.length - 1];
-      if (g.phase === 'turnover') { status = h ? line(h) + '.' : ''; detail = 'Now swap roles.'; next = 'Swap roles'; }
+      if (g.phase === 'turnover') { status = h ? line(h) : ''; detail = 'Now swap: the guesser picks the next secret.'; next = 'Swap roles'; tone = 'draw'; }
       else {
-        status = g.result === 'draw' ? 'The match is a draw.' : g.result === me ? 'You won the match!' : `${nameOf(g.result)} won the match.`;
+        status = g.result === 'draw' ? 'The match is a draw' : g.result === me ? 'You won the match!' : `${nameOf(g.result)} won the match`;
+        tone = g.result === 'draw' ? 'draw' : g.result === me ? 'good' : 'bad';
         detail = g.halves.map(line).join(' · ');
         next = 'New match';
       }
     }
     renderGuess();
   }
+  $('banner').className = tone;
   $('status').textContent = status;
   $('detail').textContent = detail;
   $('detail').hidden = !detail;
@@ -669,45 +884,124 @@ function render() {
   $('restartBtn').textContent = S.board ? 'Restart round' : 'Restart match';
 }
 
-function renderBoard() {
+function totals() {
+  const t = { host: 0, guest: 0, draws: 0 };
+  for (const g in GAMES) for (const k in t) t[k] += S.scores[g][k];
+  return t;
+}
+
+function renderScores() {
+  const t = totals(), active = activeRole(), box = $('scores');
+  box.textContent = '';
+  const chip = r => {
+    const offline = r === 'guest' && me === 'host' && !S.connected;
+    const d = el('div', `chip ${r}${active === r ? ' active' : ''}${offline ? ' off' : ''}`);
+    const w = el('div', 'who');
+    let sub = offline ? (S.names.guest ? 'disconnected' : 'not here yet') : active === r ? (r === me ? 'your turn' : 'their turn') : '';
+    if (S.board && !offline) sub = (r === S.board.starter ? '✕' : '○') + (sub ? ' · ' + sub : '');
+    w.append(el('b', '', (offline && !S.names.guest ? 'Friend' : nameOf(r)) + (r === me ? ' (you)' : '')), el('span', '', sub));
+    d.append(el('span', 'n', String(t[r])), w);
+    return d;
+  };
+  const mid = el('div', 'mid');
+  mid.append(el('span', '', 'draws'), el('b', '', String(t.draws)));
+  box.append(chip('host'), mid, chip('guest'));
+}
+
+function renderSheet() {
+  const head = $('sheetHead'), body = $('sheetBody'), foot = $('sheetFoot'), t = totals();
+  head.textContent = ''; body.textContent = ''; foot.textContent = '';
+  head.append(el('th', '', 'Game'), el('th', 'host', nameOf('host')), el('th', '', 'Draws'), el('th', 'guest', S.names.guest ? nameOf('guest') : 'Friend'));
+  for (const g in GAMES) {
+    const sc = S.scores[g], tr = el('tr', g === S.game ? 'now' : '');
+    tr.append(el('td', '', GAMES[g].label), el('td', '', String(sc.host)), el('td', '', String(sc.draws)), el('td', '', String(sc.guest)));
+    body.append(tr);
+  }
+  foot.append(el('td', '', 'Total'), el('td', '', String(t.host)), el('td', '', String(t.draws)), el('td', '', String(t.guest)));
+
+  const list = $('history');
+  list.textContent = '';
+  S.history.forEach((h, i) => {
+    const li = el('li');
+    const res = h.result === 'draw' ? el('span', '', 'draw') : el('b', h.result, nameOf(h.result) + ' won');
+    li.append(el('span', '', `${i + 1}. ${GAMES[h.game].label}`), res);
+    list.prepend(li);
+  });
+  list.hidden = !S.history.length;
+}
+
+function renderBoard(away) {
   const b = S.board, size = GAMES[S.game].size, board = $('board');
   board.style.setProperty('--n', size);
   board.classList.toggle('big', size > 3);
+  board.classList.toggle('myturn', !away && b.status === 'playing' && b.turn === me);
+  board.classList.toggle('dim', away);
   const win = new Set(b.line);
   board.textContent = '';
   b.cells.forEach((c, i) => {
-    const btn = el('button', c + (win.has(i) ? ' win' : '') + (i === b.last ? ' last' : ''), c);
+    const owner = !c ? '' : (c === 'X') === (b.starter === 'host') ? 'host' : 'guest';
+    const btn = el('button', owner + (win.has(i) ? ' win' : '') + (i === b.last ? ' last' : ''), c === 'X' ? '✕' : c === 'O' ? '○' : '');
     btn.type = 'button'; btn.dataset.i = i;
-    btn.setAttribute('aria-label', `Row ${Math.floor(i / size) + 1}, column ${i % size + 1}${c ? ', ' + c : ''}`);
+    btn.setAttribute('aria-label', `Row ${Math.floor(i / size) + 1}, column ${i % size + 1}${c ? ', ' + c : ', empty'}`);
     board.append(btn);
   });
 }
 
+const KEY_ROWS = {
+  word: ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'],
+  eq: ['1234567890', '+-*/=', '><'],
+};
 let lastFormKey = '';
 function renderGuess() {
-  const g = S.guess, rows = $('rows');
+  const g = S.guess, mode = formMode(), rows = $('rows');
+  const key = mode + ':' + g.turnId + ':' + S.game;
+  if (key !== lastFormKey) { lastFormKey = key; entry = []; $('gErr').textContent = ''; }
+
+  const tileRow = (cs, marks, cls) => {
+    const row = el('div', 'grow' + (cls ? ' ' + cls : ''));
+    cs.forEach((ch, i) => row.append(el('span', 'tile' + (marks ? ' m' + marks[i] : ch.c ? ' filled' : '') + (ch.cls ? ' ' + ch.cls : ''), disp(ch.c || ''))));
+    return row;
+  };
+  const plain = text => chars(text).map(c => ({ c }));
   rows.textContent = '';
-  const total = g.phase === 'guessing' ? MAX_TRIES : g.guesses.length;
-  for (let r = 0; r < total; r++) {
-    const gu = g.guesses[r], row = el('div', 'grow');
-    const cs = gu ? chars(gu.text) : Array(g.len).fill('');
-    cs.forEach((ch, i) => row.append(el('span', 'tile' + (gu ? ' m' + gu.marks[i] : ''), ch)));
-    rows.append(row);
+  let label = '';
+  if (mode === 'secret') {
+    label = 'Your secret';
+    const n = S.game === 'eq' ? EQ_LEN : WORD_MAX;
+    const cs = Array.from({ length: n }, (_, i) => ({ c: entry[i], cls: (i === entry.length ? 'cur' : '') + (S.game === 'word' && i >= WORD_MIN && i >= entry.length ? ' opt' : '') }));
+    rows.append(tileRow(cs, null, 'entry'));
+  } else {
+    if (g.phase === 'guessing') label = g.setter === me ? `${nameOf(other(g.setter))}'s guesses` : 'Your guesses';
+    const total = g.phase === 'guessing' ? MAX_TRIES : g.guesses.length;
+    for (let r = 0; r < total; r++) {
+      const gu = g.guesses[r];
+      if (gu) rows.append(tileRow(plain(gu.text), gu.marks));
+      else if (r === g.guesses.length && mode === 'guess')
+        rows.append(tileRow(Array.from({ length: g.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry'));
+      else rows.append(tileRow(Array.from({ length: g.len }, () => ({})), null));
+    }
   }
+  $('entryLabel').textContent = label;
+  $('entryLabel').hidden = !label;
   $('legend').hidden = g.guesses.length === 0;
 
-  const seen = new Set(), found = new Set();
-  for (const gu of g.guesses) chars(gu.text).forEach((ch, i) => { seen.add(ch); if (gu.marks[i]) found.add(ch); });
-  const absent = [...seen].filter(ch => !found.has(ch)).sort();
-  $('absent').textContent = absent.length && g.phase === 'guessing' ? 'Not in the secret: ' + absent.join(' ') : '';
-
-  const mode = formMode(), key = mode + ':' + g.turnId + ':' + S.game;
-  $('gForm').hidden = !mode || (me === 'host' && !S.connected && mode === 'guess');
-  if (key !== lastFormKey) { lastFormKey = key; $('gInput').value = ''; showErr(''); }
-  if (mode) {
-    $('gBtn').textContent = mode === 'secret' ? 'Set secret' : 'Guess';
-    $('gInput').placeholder = mode === 'secret' ? (S.game === 'word' ? 'Secret word' : 'Secret equation') : 'Your guess';
-    $('gInput').inputMode = S.game === 'eq' ? 'tel' : 'text';
+  // on-screen keys, coloured by what the guesses have shown so far
+  const best = {};
+  if (mode === 'guess') for (const gu of g.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
+  const keys = $('keys');
+  keys.hidden = !mode;
+  keys.textContent = '';
+  if (mode) for (const line of KEY_ROWS[S.game]) {
+    const row = el('div', 'krow');
+    for (const k of line) {
+      const special = k === '>' ? 'enter' : k === '<' ? 'back' : null;
+      const btn = el('button', special ? 'wide' + (special === 'enter' ? ' go' : '') : best[k] !== undefined ? 'm' + best[k] : '',
+        special === 'enter' ? (mode === 'secret' ? 'Set secret' : 'Guess') : special === 'back' ? '⌫' : disp(k));
+      btn.type = 'button'; btn.dataset.k = special || k;
+      if (special === 'back') btn.setAttribute('aria-label', 'Delete');
+      row.append(btn);
+    }
+    keys.append(row);
   }
 }
 
@@ -716,8 +1010,8 @@ function renderChat() {
   log.textContent = '';
   if (!chatLog.length) log.append(el('p', 'empty', 'No messages yet.'));
   for (const m of chatLog) {
-    const p = el('p');
-    p.append(el('b', m.from, (S ? who(m.from) : m.from) + ': '), document.createTextNode(m.text));
+    const p = el('p', m.from + (m.from === me ? ' me' : ''));
+    p.append(el('b', '', S ? who(m.from) : m.from), document.createTextNode(m.text));
     log.append(p);
   }
   log.scrollTop = log.scrollHeight;
@@ -756,7 +1050,7 @@ function dropPeer() {
   if (p) { try { p.destroy(); } catch (e) {} }
 }
 
-function joinRoom() { attempts = 0; probed = false; me = null; S = null; tryHost(); }
+function joinRoom() { attempts = 0; probed = false; me = null; S = null; $('app').hidden = true; tryHost(); }
 
 function brokerFail(e) {
   dropPeer();
@@ -774,7 +1068,7 @@ function tryHost() {
     if (p !== peer) return;
     idFails = 0;
     if (me === 'host' && S) return render();   // reconnected to the broker
-    me = 'host'; hadSession = false; mySecret = null; chatLog = [];
+    me = 'host'; hadSession = false; mySecret = null; chatLog = []; entry = [];
     initState();
     hideNotice(); showApp(); render();
   });
@@ -877,17 +1171,21 @@ function readCode() {
   return m ? m[1] : null;
 }
 function randomCode() {
-  const abc = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'.slice(0, 32);
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789A';   // 32 symbols
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => abc[b & 31]).join('');
 }
 
 code = readCode();
-$('lobbyText').textContent = code
-  ? 'You are joining a private room. Enter your name to start.'
-  : location.hash.length > 1
+if (code) {
+  $('lobbyTitle').textContent = 'You are invited to play';
+  $('lobbyText').textContent = 'Enter your name to join your friend.';
+  $('lobbySteps').hidden = true;
+  $('enterBtn').textContent = 'Join game';
+} else {
+  $('lobbyText').textContent = location.hash.length > 1
     ? 'This link has no valid room code. You can create a new game instead.'
-    : 'Play noughts and crosses, five in a row, word guess and equation guess with a friend. Create a game, then send them the link.';
-$('enterBtn').textContent = code ? 'Join game' : 'Create game';
+    : 'Noughts and crosses, five in a row, word guess and equation guess, for two players on separate devices.';
+}
 
 $('lobbyForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -908,9 +1206,15 @@ $('copyBtn').addEventListener('click', async () => {
   const input = $('shareLink');
   try { await navigator.clipboard.writeText(input.value); }
   catch (e) { input.select(); document.execCommand('copy'); }
-  $('copyBtn').textContent = 'Copied';
-  setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500);
+  $('copyBtn').textContent = 'Copied!';
+  setTimeout(() => { $('copyBtn').textContent = 'Copy link'; }, 1500);
 });
+if (navigator.share) {
+  $('shareBtn').hidden = false;
+  $('shareBtn').addEventListener('click', () => {
+    navigator.share({ title: 'Noughts & more', text: 'Play a game with me', url: $('shareLink').value }).catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
