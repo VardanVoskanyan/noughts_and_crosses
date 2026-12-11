@@ -118,10 +118,25 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 @keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
 
 /* guessing games */
-#entryLabel { text-align: center; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }
-#rows { display: grid; gap: 6px; justify-content: center; margin: 0 auto 10px; }
+.lbl { text-align: center; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }
+#lenPick { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; font-size: .9rem; color: var(--muted); }
+#lenBtns { display: flex; gap: 4px; }
+#lenBtns button { width: 2.3rem; height: 2.3rem; padding: 0; background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
+#lenBtns button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#lenBtns button:disabled { cursor: default; opacity: .6; }
+#lenBtns button.on:disabled { opacity: 1; }
+#boards { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 6px 26px; }
+#oppRows { display: grid; gap: 4px; justify-content: center; margin-bottom: 10px; }
+.mrow { display: flex; gap: 4px; }
+.mt { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--line); }
+.mt.m2 { background: var(--hit); border-color: var(--hit); }
+.mt.m1 { background: var(--near); border-color: var(--near); }
+.mt.m0 { background: var(--miss); border-color: var(--miss); }
+.count { font-size: 5rem; font-weight: 800; line-height: 1.2; color: var(--accent); text-align: center; animation: pop .3s ease-out; }
+#myWrap { --len: 5; flex: 0 1 auto; min-width: 0; width: min(100%, calc(var(--len) * 2.7rem + (var(--len) - 1) * 6px)); }
+#rows { display: grid; gap: 6px; margin: 0 auto 10px; }
 .grow { display: flex; gap: 6px; justify-content: center; }
-.tile { width: 2.7rem; max-width: 10.2vw; aspect-ratio: 1; display: grid; place-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 10px; font-weight: 800; font-size: 1.25rem; }
+.tile { flex: 1 1 0; min-width: 0; max-width: 2.7rem; aspect-ratio: 1; display: grid; place-items: center; background: var(--card); border: 2px solid var(--line); border-radius: 10px; font-weight: 800; font-size: 1.25rem; }
 .tile.filled { border-color: var(--ink); }
 .tile.opt { border-style: dashed; }
 .tile.cur { border-color: var(--accent); }
@@ -134,14 +149,14 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 #keys { display: grid; gap: 6px; max-width: 520px; margin: 0 auto; user-select: none; }
 .krow { display: flex; gap: 5px; justify-content: center; }
 #keys button { flex: 1; max-width: 3rem; min-width: 0; height: 3rem; padding: 0; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; font-weight: 700; font-size: 1rem; }
-#keys button.wide { flex: 1.7; max-width: 5.2rem; font-size: .82rem; }
+#keys button.wide { flex: 2.1; max-width: 5.6rem; font-size: .8rem; white-space: nowrap; }
 #keys button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 #keys button.m2 { background: var(--hit); border-color: var(--hit); color: #fff; }
 #keys button.m1 { background: var(--near); border-color: var(--near); color: #fff; }
 #keys button.m0 { background: transparent; color: var(--miss); border-style: dashed; }
 #legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
 #legend span { display: inline-flex; align-items: center; gap: 5px; }
-#legend .tile { width: 1rem; border-radius: 4px; border-width: 0; }
+#legend .tile { flex: none; width: 1rem; border-radius: 4px; border-width: 0; }
 
 #foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 16px; }
 details { color: var(--muted); font-size: .92rem; flex: 1; min-width: 200px; }
@@ -225,8 +240,13 @@ tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line)
         <div id="board" hidden></div>
 
         <div id="guessPanel" hidden>
-          <p id="entryLabel"></p>
-          <div id="rows"></div>
+          <div id="lenPick" hidden>
+            <span>Word length</span><div id="lenBtns"></div><small id="lenNote"></small>
+          </div>
+          <div id="boards">
+            <div id="myWrap"><p id="entryLabel" class="lbl"></p><div id="rows"></div></div>
+            <div id="oppWrap" hidden><p id="oppLabel" class="lbl"></p><div id="oppRows"></div></div>
+          </div>
           <p id="gErr" class="err" aria-live="polite"></p>
           <div id="keys" hidden></div>
           <div id="legend">
@@ -279,9 +299,9 @@ const GAMES = {
   five: { label: 'Five in a row',     kind: 'board', size: 15, need: 5,
           help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round.' },
   word: { label: 'Word guess',        kind: 'guess',
-          help: 'One player picks a secret English word of 4 to 8 letters. The other has 6 tries to guess it, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Then you swap. Whoever needs fewer tries wins the match.' },
+          help: 'You both pick a secret English word of the same length at the same time. After a countdown you race to guess each other\'s word in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewer tries wins; with the same number of tries, whoever finished first wins.' },
   eq:   { label: 'Equation guess',    kind: 'guess',
-          help: 'One player picks a secret equation of exactly 8 characters, such as 12+35=47. It must be true. The other has 6 tries to guess it, and every guess must also be a true equation. Colours work as in word guess. Then you swap. Whoever needs fewer tries wins the match.' },
+          help: 'You both pick a secret equation of exactly 8 characters at the same time, such as 12+35=47. It must be true. After a countdown you race to guess each other\'s equation in 6 tries, and every guess must also be a true equation. Colours work as in word guess. Fewer tries wins; with the same number of tries, whoever finished first wins.' },
 };
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60;
 const PEER_PREFIX = 'xo-room-';
@@ -408,15 +428,18 @@ function freshBoard(game, round) {
   const n = GAMES[game].size ** 2, starter = round % 2 === 1 ? 'host' : 'guest';
   return { cells: Array(n).fill(''), turn: starter, starter, status: 'playing', winner: null, line: [], last: -1 };
 }
-function freshGuess(matchNo) {
-  return { phase: 'setting', setter: matchNo % 2 === 1 ? 'host' : 'guest', len: 0, guesses: [], halves: [], result: null, turnId: ++turnSeq };
+let wordLen = 5;        // host only: the word length last agreed on
+function freshGuess(game) {
+  const nb = () => ({ guesses: [], done: false, solved: false, secret: '' });
+  return { phase: 'setting', len: game === 'eq' ? EQ_LEN : wordLen, ready: { host: false, guest: false }, count: 0,
+           boards: { host: nb(), guest: nb() }, finished: [], result: null, turnId: ++turnSeq };
 }
 function startGame(game) {
   S.game = game;
   S.rounds[game]++;
   pendingGuess = null;
   if (GAMES[game].kind === 'board') { S.board = freshBoard(game, S.rounds[game]); S.guess = null; }
-  else { S.guess = freshGuess(S.rounds[game]); S.board = null; }
+  else { S.guess = freshGuess(game); S.board = null; }
 }
 function initState() {
   const scores = {}, rounds = {};
@@ -453,11 +476,7 @@ function hostMove(role, i) {
 
 function hostNext() {
   const b = S.board, g = S.guess;
-  if (b && b.status === 'over') startGame(S.game);
-  else if (g && g.phase === 'turnover') {
-    g.phase = 'setting'; g.setter = other(g.setter); g.len = 0; g.guesses = []; g.turnId = ++turnSeq;
-  } else if (g && g.phase === 'matchover') startGame(S.game);
-  else return;
+  if ((b && b.status === 'over') || (g && g.phase === 'matchover')) startGame(S.game); else return;
   push();
 }
 
@@ -472,24 +491,44 @@ function hostSelect(game) {
   push();
 }
 
-function hostSecretReady(role, len) {
+// Word length is agreed before anyone locks a secret in.
+function hostSetLen(len) {
   const g = S.guess;
-  if (!g || g.phase !== 'setting' || g.setter !== role || !Number.isInteger(len)) return;
-  if (S.game === 'eq' ? len !== EQ_LEN : (len < WORD_MIN || len > WORD_MAX)) return;
-  g.len = len; g.phase = 'guessing';
+  if (S.game !== 'word' || !g || g.phase !== 'setting' || g.ready.host || g.ready.guest) return;
+  if (!Number.isInteger(len) || len < WORD_MIN || len > WORD_MAX || len === g.len) return;
+  g.len = wordLen = len;
   push();
 }
 
+// Both players lock a secret in; then a countdown, then both guess at once.
+function hostSecretReady(role, len) {
+  const g = S.guess;
+  if (g && S.connected && g.phase === 'setting' && !g.ready[role] && len === g.len) {
+    g.ready[role] = true;
+    if (g.ready.host && g.ready.guest) { g.phase = 'countdown'; g.count = 3; tick(g); }
+  }
+  push();
+}
+function tick(g) {
+  setTimeout(() => {
+    if (!S || S.guess !== g || g.phase !== 'countdown') return;
+    if (--g.count <= 0) g.phase = 'guessing'; else tick(g);
+    push();
+  }, 1000);
+}
+
+// A guess by `role` at the other player's secret. The secret's owner does the marking.
 function hostGuess(role, raw) {
   const g = S.guess;
-  if (!g || !S.connected || g.phase !== 'guessing' || role !== other(g.setter) || pendingGuess) return;
+  if (!g || !S.connected || g.phase !== 'guessing' || g.boards[role].done) return;
   const text = normSecret(S.game, raw);
   if (!text || chars(text).length !== g.len) return;
   if (S.game === 'word' && !wordKnown(text)) return;
-  if (g.setter === 'host') {
+  if (role === 'guest') {
     if (!mySecret || mySecret.turnId !== g.turnId) return;
-    applyMarks(text, markGuess(mySecret.text, text), mySecret.text);
+    applyMarks('guest', text, markGuess(mySecret.text, text), mySecret.text);
   } else {
+    if (pendingGuess) return;
     pendingGuess = text;
     send({ t: 'guess', text, turnId: g.turnId });
     setTimeout(() => { if (pendingGuess === text) { pendingGuess = null; render(); } }, 6000);
@@ -499,29 +538,28 @@ function hostGuess(role, raw) {
 
 function hostMarks(d) {
   const g = S.guess;
-  if (!g || g.phase !== 'guessing' || g.setter !== 'guest' || !pendingGuess || d.text !== pendingGuess) return;
+  if (!g || g.phase !== 'guessing' || !pendingGuess || d.text !== pendingGuess) return;
   const m = d.marks;
   if (!Array.isArray(m) || m.length !== g.len || !m.every(x => x === 0 || x === 1 || x === 2)) return;
   const text = pendingGuess;
   pendingGuess = null;
-  applyMarks(text, m.slice(), d.secret);
+  applyMarks('host', text, m.slice(), d.secret);
 }
 
-function applyMarks(text, marks, secret) {
-  const g = S.guess;
-  g.guesses.push({ text, marks });
+function applyMarks(role, text, marks, secret) {
+  const g = S.guess, b = g.boards[role];
+  b.guesses.push({ text, marks });
   const solved = marks.every(x => x === 2);
-  if (solved || g.guesses.length >= MAX_TRIES) {
+  if (solved || b.guesses.length >= MAX_TRIES) {
     let shown = solved ? text : normSecret(S.game, secret);
     if (!shown || chars(shown).length !== g.len) shown = '?';
-    g.halves.push({ setter: g.setter, solved, tries: g.guesses.length, secret: shown });
-    if (g.halves.length < 2) g.phase = 'turnover';
-    else {
+    b.done = true; b.solved = solved; b.secret = shown;
+    g.finished.push(role);
+    if (g.boards.host.done && g.boards.guest.done) {
       g.phase = 'matchover';
-      const cost = h => (h.solved ? h.tries : MAX_TRIES + 1);
-      const [a, b] = g.halves;                 // the guesser of a half is the other player
-      const ca = cost(a), cb = cost(b);
-      g.result = ca === cb ? 'draw' : ca < cb ? other(a.setter) : other(b.setter);
+      const cost = r => (g.boards[r].solved ? g.boards[r].guesses.length : MAX_TRIES + 1);
+      const ch = cost('host'), cg = cost('guest');   // fewer tries wins; same tries: first to finish
+      g.result = ch < cg ? 'host' : cg < ch ? 'guest' : ch > MAX_TRIES ? 'draw' : g.finished[0];
       record(g.result);
     }
   }
@@ -553,9 +591,7 @@ function hostOnData(d) {
       S.names.guest = cleanName(d.name, 'Friend');
       S.connected = true;
       const g = S.guess;                       // a rejoining guest has lost the secret it set
-      if (g && g.phase === 'guessing' && g.setter === 'guest') {
-        g.phase = 'setting'; g.len = 0; g.guesses = []; g.turnId = ++turnSeq; pendingGuess = null;
-      }
+      if (g && g.phase !== 'matchover' && (g.phase !== 'setting' || g.ready.guest)) { S.guess = freshGuess(S.game); pendingGuess = null; }
       send({ t: 'chatHistory', items: chatLog });
       push();
       break;
@@ -564,6 +600,7 @@ function hostOnData(d) {
     case 'next': hostNext(); break;
     case 'restart': hostRestart(); break;
     case 'selectGame': hostSelect(d.game); break;
+    case 'setLen': hostSetLen(d.len); break;
     case 'secretReady': hostSecretReady('guest', d.len); break;
     case 'guess': hostGuess('guest', d.text); break;
     case 'marks': hostMarks(d); break;
@@ -602,23 +639,25 @@ function validState(s) {
       };
     } else {
       const g = s.guess;
-      if (!['setting', 'guessing', 'turnover', 'matchover'].includes(g.phase) || !isRole(g.setter)) return null;
-      if (!Number.isInteger(g.len) || g.len < 0 || g.len > 8) return null;
-      if (!Array.isArray(g.guesses) || g.guesses.length > MAX_TRIES) return null;
-      if (!Array.isArray(g.halves) || g.halves.length > 2) return null;
+      if (!['setting', 'countdown', 'guessing', 'matchover'].includes(g.phase)) return null;
+      if (!Number.isInteger(g.len) || g.len < WORD_MIN || g.len > WORD_MAX) return null;
       const str = x => (typeof x === 'string' ? chars(x).slice(0, 8).join('') : '?');
+      const board = b => {
+        if (!Array.isArray(b.guesses) || b.guesses.length > MAX_TRIES) throw 0;
+        return {
+          done: b.done === true, solved: b.solved === true, secret: b.done === true ? str(b.secret) : '',
+          guesses: b.guesses.map(x => {
+            const text = str(x.text);
+            if (chars(text).length !== g.len || !Array.isArray(x.marks) || x.marks.length !== g.len) throw 0;
+            return { text, marks: x.marks.map(m => (m === 2 ? 2 : m === 1 ? 1 : 0)) };
+          }),
+        };
+      };
       out.guess = {
-        phase: g.phase, setter: g.setter, len: g.len, turnId: cnt(g.turnId),
+        phase: g.phase, len: g.len, turnId: cnt(g.turnId), count: Math.min(cnt(g.count), 9),
+        ready: { host: g.ready.host === true, guest: g.ready.guest === true },
+        boards: { host: board(g.boards.host), guest: board(g.boards.guest) },
         result: isResult(g.result) ? g.result : null,
-        guesses: g.guesses.map(x => {
-          const text = str(x.text), n = chars(text).length;
-          if (!Array.isArray(x.marks) || x.marks.length !== n) throw 0;
-          return { text, marks: x.marks.map(m => (m === 2 ? 2 : m === 1 ? 1 : 0)) };
-        }),
-        halves: g.halves.map(h => {
-          if (!isRole(h.setter)) throw 0;
-          return { setter: h.setter, solved: h.solved === true, tries: cnt(h.tries), secret: str(h.secret) };
-        }),
       };
     }
     return out;
@@ -641,12 +680,12 @@ function guestOnData(d) {
     }
     case 'guess': {                            // the host is guessing the secret held here
       const g = S && S.guess;
-      if (!g || g.setter !== 'guest' || g.phase !== 'guessing') return;
+      if (!g || g.phase !== 'guessing') return;
       if (!mySecret || mySecret.turnId !== g.turnId || d.turnId !== g.turnId) return;
       const text = normSecret(S.game, d.text);
       if (!text || chars(text).length !== chars(mySecret.text).length) return;
       const marks = markGuess(mySecret.text, text);
-      const end = marks.every(x => x === 2) || g.guesses.length + 1 >= MAX_TRIES;
+      const end = marks.every(x => x === 2) || g.boards.host.guesses.length + 1 >= MAX_TRIES;
       send({ t: 'marks', text, marks, secret: end ? mySecret.text : undefined });
       break;
     }
@@ -694,7 +733,7 @@ $('nextBtn').addEventListener('click', () => act({ t: 'next' }, hostNext));
 function roundInProgress() {
   const b = S.board, g = S.guess;
   if (b) return b.status === 'playing' && b.cells.some(Boolean);
-  return g.phase === 'guessing' || g.phase === 'turnover';
+  return g.phase === 'countdown' || g.phase === 'guessing';
 }
 
 $('restartBtn').addEventListener('click', () => {
@@ -715,11 +754,11 @@ function formMode() {
   const g = S && S.guess;
   if (!g) return null;
   if (me === 'host' && !S.connected) return null;
-  if (g.phase === 'setting' && g.setter === me) return 'secret';
-  if (g.phase === 'guessing' && g.setter !== me) return 'guess';
+  if (g.phase === 'setting' && !g.ready[me]) return 'secret';
+  if (g.phase === 'guessing' && !g.boards[me].done) return 'guess';
   return null;
 }
-const entryMax = () => (formMode() === 'guess' ? S.guess.len : S.game === 'eq' ? EQ_LEN : WORD_MAX);
+const entryMax = () => S.guess.len;
 
 function showErr(text) {
   $('gErr').textContent = text;
@@ -746,7 +785,7 @@ function submitEntry() {
   const mode = formMode();
   if (!mode) return;
   const g = S.guess, typed = entry.join('');
-  if (mode === 'guess' && entry.length !== g.len) return showErr(`Fill all ${g.len} boxes first.`);
+  if (entry.length !== g.len) return showErr(`Fill all ${g.len} boxes first.`);
   const res = checkEntry(S.game, typed);
   if (res.error) return showErr(res.error);
   if (mode === 'secret') {
@@ -761,6 +800,13 @@ function submitEntry() {
   }
   renderGuess();
 }
+
+$('lenBtns').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn || !S || !S.guess) return;
+  const len = Number(btn.dataset.len);
+  act({ t: 'setLen', len }, () => hostSetLen(len));
+});
 
 $('keys').addEventListener('click', e => {
   const btn = e.target.closest('button');
@@ -800,12 +846,12 @@ function el(tag, cls, text) {
 const nameOf = r => (S.names[r] || (r === 'host' ? 'Host' : 'Friend'));
 const who = r => (r === me ? 'You' : nameOf(r));
 
-// The player expected to act now, or null.
-function activeRole() {
-  if (me === 'host' && !S.connected) return null;
-  if (S.board) return S.board.status === 'playing' ? S.board.turn : null;
+// Is this player expected to act now? In the guessing games both can be.
+function isActive(r) {
+  if (me === 'host' && !S.connected) return false;
+  if (S.board) return S.board.status === 'playing' && S.board.turn === r;
   const g = S.guess;
-  return g.phase === 'setting' ? g.setter : g.phase === 'guessing' ? other(g.setter) : null;
+  return g.phase === 'setting' ? !g.ready[r] : g.phase === 'guessing' ? !g.boards[r].done : false;
 }
 
 function render() {
@@ -850,27 +896,28 @@ function render() {
     }
     renderBoard(away);
   } else {
-    const g = S.guess, isWord = S.game === 'word', guesser = other(g.setter), thing = isWord ? 'word' : 'equation';
+    const g = S.guess, isWord = S.game === 'word', thing = isWord ? 'word' : 'equation';
+    const opp = other(me), mb = g.boards[me], ob = g.boards[opp];
     const mine = mySecret && mySecret.turnId === g.turnId ? mySecret.text : '';
     if (g.phase === 'setting' && !away) {
-      if (g.setter === me) {
-        status = `Pick a secret ${thing} for ${nameOf(guesser)}`; tone = 'mine';
-        detail = isWord ? 'A real English word of 4 to 8 letters. They will not see it.' : 'A true equation of exactly 8 characters, like 12+35=47. They will not see it.';
-      } else { status = `${nameOf(g.setter)} is picking a secret ${thing}`; detail = 'You will guess it next.'; }
+      if (!g.ready[me]) {
+        status = `Pick a secret ${thing} for ${nameOf(opp)}`; tone = 'mine';
+        detail = (isWord ? `A real English word of ${g.len} letters.` : 'A true equation of exactly 8 characters, like 12+35=47.')
+          + (g.ready[opp] ? ` ${nameOf(opp)} is ready.` : ' You both pick at the same time.');
+      } else { status = `Waiting for ${nameOf(opp)} to pick`; detail = `Your secret is ${dispText(mine)}.`; }
+    } else if (g.phase === 'countdown' && !away) {
+      status = 'Get ready…'; detail = `Guess ${nameOf(opp)}'s ${thing} before they guess yours.`;
     } else if (g.phase === 'guessing' && !away) {
-      const n = Math.min(g.guesses.length + 1, MAX_TRIES);
-      if (g.setter === me) { status = `${nameOf(guesser)} is guessing your secret`; detail = `Your secret is ${dispText(mine)}. Try ${n} of ${MAX_TRIES}.`; }
-      else { status = `Guess the ${thing}: try ${n} of ${MAX_TRIES}`; tone = 'mine'; detail = isWord ? `It is a real word of ${g.len} letters.` : 'It is a true equation of 8 characters.'; }
-    } else if (g.phase === 'turnover' || g.phase === 'matchover') {
-      const line = h => `${who(other(h.setter))} ${h.solved ? `solved it in ${h.tries}` : 'did not solve it'} (${dispText(h.secret)})`;
-      const h = g.halves[g.halves.length - 1];
-      if (g.phase === 'turnover') { status = h ? line(h) : ''; detail = 'Now swap: the guesser picks the next secret.'; next = 'Swap roles'; tone = 'draw'; }
-      else {
-        status = g.result === 'draw' ? 'The match is a draw' : g.result === me ? 'You won the match!' : `${nameOf(g.result)} won the match`;
-        tone = g.result === 'draw' ? 'draw' : g.result === me ? 'good' : 'bad';
-        detail = g.halves.map(line).join(' · ');
-        next = 'New match';
-      }
+      const theirs = ob.done ? `${nameOf(opp)} ${ob.solved ? `solved yours in ${ob.guesses.length}` : 'ran out of tries'}.` : `${nameOf(opp)} is on try ${ob.guesses.length + 1} of ${MAX_TRIES}.`;
+      if (!mb.done) { status = `Guess ${nameOf(opp)}'s ${thing}: try ${mb.guesses.length + 1} of ${MAX_TRIES}`; tone = 'mine'; detail = theirs; }
+      else { status = mb.solved ? `Solved in ${mb.guesses.length}! Waiting for ${nameOf(opp)}` : `Out of tries: it was ${dispText(mb.secret)}`; detail = theirs; }
+    } else if (g.phase === 'matchover') {
+      const line = r => { const b = g.boards[r]; return `${who(r)} ${b.solved ? `solved ${dispText(b.secret)} in ${b.guesses.length}` : `did not solve ${dispText(b.secret)}`}`; };
+      status = g.result === 'draw' ? 'The match is a draw' : g.result === me ? 'You won the match!' : `${nameOf(g.result)} won the match`;
+      tone = g.result === 'draw' ? 'draw' : g.result === me ? 'good' : 'bad';
+      const tied = mb.solved && ob.solved && mb.guesses.length === ob.guesses.length;
+      detail = line('host') + ' · ' + line('guest') + (tied ? ' · same tries, so the faster player wins' : '');
+      next = 'New match';
     }
     renderGuess();
   }
@@ -891,14 +938,21 @@ function totals() {
 }
 
 function renderScores() {
-  const t = totals(), active = activeRole(), box = $('scores');
+  const t = totals(), box = $('scores');
   box.textContent = '';
   const chip = r => {
     const offline = r === 'guest' && me === 'host' && !S.connected;
-    const d = el('div', `chip ${r}${active === r ? ' active' : ''}${offline ? ' off' : ''}`);
+    const active = isActive(r);
+    const d = el('div', `chip ${r}${active ? ' active' : ''}${offline ? ' off' : ''}`);
     const w = el('div', 'who');
-    let sub = offline ? (S.names.guest ? 'disconnected' : 'not here yet') : active === r ? (r === me ? 'your turn' : 'their turn') : '';
-    if (S.board && !offline) sub = (r === S.board.starter ? '✕' : '○') + (sub ? ' · ' + sub : '');
+    let sub = '';
+    if (offline) sub = S.names.guest ? 'disconnected' : 'not here yet';
+    else if (S.board) sub = (r === S.board.starter ? '✕' : '○') + (active ? (r === me ? ' · your turn' : ' · their turn') : '');
+    else {
+      const g = S.guess, b = g.boards[r];
+      if (g.phase === 'setting') sub = g.ready[r] ? 'ready' : 'picking…';
+      else if (g.phase !== 'countdown') sub = b.done ? (b.solved ? `solved in ${b.guesses.length}` : 'out of tries') : `try ${b.guesses.length + 1} of ${MAX_TRIES}`;
+    }
     w.append(el('b', '', (offline && !S.names.guest ? 'Friend' : nameOf(r)) + (r === me ? ' (you)' : '')), el('span', '', sub));
     d.append(el('span', 'n', String(t[r])), w);
     return d;
@@ -963,40 +1017,71 @@ function renderGuess() {
     return row;
   };
   const plain = text => chars(text).map(c => ({ c }));
+  const opp = other(me), mb = g.boards[me], ob = g.boards[opp];
+  if (entry.length > g.len) entry.length = g.len;
+  const entryRow = () => tileRow(Array.from({ length: g.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry');
+  const blankRow = () => tileRow(Array.from({ length: g.len }, () => ({})), null);
+
+  // word length is agreed before anyone locks in
+  const pick = $('lenPick'), btns = $('lenBtns');
+  pick.hidden = !(S.game === 'word' && g.phase === 'setting');
+  btns.textContent = '';
+  for (let n = WORD_MIN; n <= WORD_MAX; n++) {
+    const b = el('button', n === g.len ? 'on' : '', String(n));
+    b.type = 'button'; b.dataset.len = n; b.disabled = g.ready.host || g.ready.guest || (me === 'host' && !S.connected);
+    b.setAttribute('aria-label', `${n} letters`);
+    btns.append(b);
+  }
+  $('lenNote').textContent = g.ready.host || g.ready.guest ? 'locked' : 'either of you can change it';
+
+  $('myWrap').style.setProperty('--len', g.len);
   rows.textContent = '';
   let label = '';
-  if (mode === 'secret') {
+  if (g.phase === 'setting') {
     label = 'Your secret';
-    const n = S.game === 'eq' ? EQ_LEN : WORD_MAX;
-    const cs = Array.from({ length: n }, (_, i) => ({ c: entry[i], cls: (i === entry.length ? 'cur' : '') + (S.game === 'word' && i >= WORD_MIN && i >= entry.length ? ' opt' : '') }));
-    rows.append(tileRow(cs, null, 'entry'));
+    const mine = mySecret && mySecret.turnId === g.turnId && g.ready[me] ? mySecret.text : '';
+    rows.append(mode === 'secret' ? entryRow() : mine ? tileRow(plain(mine), null) : blankRow());
+  } else if (g.phase === 'countdown') {
+    rows.append(el('div', 'count', String(g.count)));
   } else {
-    if (g.phase === 'guessing') label = g.setter === me ? `${nameOf(other(g.setter))}'s guesses` : 'Your guesses';
-    const total = g.phase === 'guessing' ? MAX_TRIES : g.guesses.length;
+    label = 'Your guesses';
+    const total = g.phase === 'guessing' ? MAX_TRIES : mb.guesses.length;
     for (let r = 0; r < total; r++) {
-      const gu = g.guesses[r];
-      if (gu) rows.append(tileRow(plain(gu.text), gu.marks));
-      else if (r === g.guesses.length && mode === 'guess')
-        rows.append(tileRow(Array.from({ length: g.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry'));
-      else rows.append(tileRow(Array.from({ length: g.len }, () => ({})), null));
+      const gu = mb.guesses[r];
+      rows.append(gu ? tileRow(plain(gu.text), gu.marks) : r === mb.guesses.length && mode === 'guess' ? entryRow() : blankRow());
     }
   }
   $('entryLabel').textContent = label;
   $('entryLabel').hidden = !label;
-  $('legend').hidden = g.guesses.length === 0;
+
+  // the other player's progress: colours only
+  const showOpp = g.phase === 'guessing' || g.phase === 'matchover';
+  $('oppWrap').hidden = !showOpp;
+  $('oppLabel').textContent = `${nameOf(opp)}'s guesses`;
+  const orows = $('oppRows');
+  orows.textContent = '';
+  if (showOpp) for (let r = 0; r < MAX_TRIES; r++) {
+    const gu = ob.guesses[r], row = el('div', 'mrow');
+    for (let i = 0; i < g.len; i++) row.append(el('span', 'mt' + (gu ? ' m' + gu.marks[i] : '')));
+    orows.append(row);
+  }
+  $('legend').hidden = mb.guesses.length === 0 && ob.guesses.length === 0;
 
   // on-screen keys, coloured by what the guesses have shown so far
   const best = {};
-  if (mode === 'guess') for (const gu of g.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
+  if (mode === 'guess') for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
   const keys = $('keys');
   keys.hidden = !mode;
+  const sig = mode ? S.game + mode + JSON.stringify(best) : '';
+  if (keys.dataset.sig === sig) return;
+  keys.dataset.sig = sig;
   keys.textContent = '';
   if (mode) for (const line of KEY_ROWS[S.game]) {
     const row = el('div', 'krow');
     for (const k of line) {
       const special = k === '>' ? 'enter' : k === '<' ? 'back' : null;
       const btn = el('button', special ? 'wide' + (special === 'enter' ? ' go' : '') : best[k] !== undefined ? 'm' + best[k] : '',
-        special === 'enter' ? (mode === 'secret' ? 'Set secret' : 'Guess') : special === 'back' ? '⌫' : disp(k));
+        special === 'enter' ? (mode === 'secret' ? 'Lock in' : 'Guess') : special === 'back' ? '⌫' : disp(k));
       btn.type = 'button'; btn.dataset.k = special || k;
       if (special === 'back') btn.setAttribute('aria-label', 'Delete');
       row.append(btn);
