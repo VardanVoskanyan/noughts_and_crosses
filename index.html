@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Noughts &amp; more</title>
+<style>
+:root {
+  --bg: #f4f1ea; --card: #fffdf8; --ink: #23212b; --muted: #6d6a78; --line: #d9d4c7;
+  --accent: #5b4bdb; --x: #d1495b; --o: #1f7a8c;
+  --hit: #1f8a70; --near: #e08e1b; --miss: #8b8997; --warn: #b3541e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17161c; --card: #22212a; --ink: #eeeaf5; --muted: #a09cae; --line: #3a3846;
+    --accent: #9d92ff; --x: #ff7b8a; --o: #5cc8dc;
+    --hit: #35b393; --near: #f0a93c; --miss: #5d5b6a; --warn: #f0a070;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; max-width: 1040px; margin: 0 auto; }
+h1 { font-size: 1.25rem; margin: 0; letter-spacing: .01em; }
+main { max-width: 1040px; margin: 0 auto; padding: 0 14px 28px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.pill { font-size: .85rem; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.ok { color: var(--hit); border-color: var(--hit); }
+.pill.warn { color: var(--warn); border-color: var(--warn); }
+button { font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+@media (prefers-color-scheme: dark) { button { color: #15141a; } }
+button:disabled { opacity: .5; cursor: default; }
+input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+label { display: block; margin: 10px 0; }
+label input { display: block; width: 100%; max-width: 320px; margin-top: 4px; }
+.err { color: var(--warn); margin: 8px 0 0; }
+[hidden] { display: none !important; }
+
+#app { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { #app { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } }
+
+#tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+#tabs button { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 7px 12px; font-size: .92rem; }
+#tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { #tabs button.on { color: #15141a; } }
+
+#scores { display: flex; justify-content: center; gap: 10px; text-align: center; margin-bottom: 8px; }
+#scores div { flex: 1; max-width: 170px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; overflow: hidden; }
+#scores span { display: block; font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scores b { font-size: 1.4rem; }
+#status { text-align: center; font-weight: 600; min-height: 1.5em; margin: 10px 0; overflow-wrap: anywhere; }
+#detail { text-align: center; color: var(--muted); margin: 0 0 10px; overflow-wrap: anywhere; }
+
+#board { --n: 3; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 6px; width: min(100%, 440px); margin: 0 auto; container-type: inline-size; }
+#board.big { gap: 2px; width: min(100%, 600px); }
+#board button { aspect-ratio: 1; padding: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-weight: 700; line-height: 1; font-size: calc(100cqw / var(--n) * .55); }
+#board.big button { border-radius: 3px; }
+#board button.X { color: var(--x); }
+#board button.O { color: var(--o); }
+#board button.last { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#board button.win { background: var(--hit); border-color: var(--hit); color: #fff; }
+
+#rows { display: grid; gap: 6px; justify-content: center; margin: 0 auto 10px; }
+.grow { display: flex; gap: 6px; justify-content: center; }
+.tile { width: 2.5rem; max-width: 10vw; aspect-ratio: 1; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 8px; font-weight: 700; font-size: 1.15rem; text-transform: uppercase; }
+.tile.m2 { background: var(--hit); border-color: var(--hit); color: #fff; }
+.tile.m1 { border-color: var(--near); border-style: dashed; color: var(--near); }
+.tile.m0 { background: var(--miss); border-color: var(--miss); color: #fff; opacity: .75; }
+#legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+#legend span { display: inline-flex; align-items: center; gap: 5px; }
+#legend .tile { width: 1.1rem; border-radius: 4px; }
+#gForm { max-width: 380px; margin: 0 auto; }
+#gErr, #absent { text-align: center; }
+#absent { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+#nextBtn { display: block; margin: 14px auto 0; }
+
+#chat { display: flex; flex-direction: column; }
+#chat h2 { font-size: 1rem; margin: 0 0 8px; }
+#chatLog { height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--bg); }
+@media (min-width: 860px) { #chatLog { height: 420px; } }
+#chatLog p { margin: 0 0 6px; overflow-wrap: anywhere; }
+#chatLog b.host { color: var(--x); }
+#chatLog b.guest { color: var(--o); }
+#chatLog .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Noughts &amp; more</h1>
+  <span id="conn" class="pill">Not connected</span>
+</header>
+<main>
+  <noscript><p class="card">This game needs JavaScript.</p></noscript>
+
+  <section id="lobby" class="card">
+    <p id="lobbyText"></p>
+    <form id="lobbyForm">
+      <label>Your name
+        <input id="nameInput" maxlength="20" autocomplete="off" placeholder="Player">
+      </label>
+      <button id="enterBtn">Create game</button>
+    </form>
+  </section>
+
+  <section id="notice" class="card" hidden>
+    <p id="noticeText"></p>
+    <button id="noticeBtn" type="button"></button>
+  </section>
+
+  <section id="share" class="card" hidden>
+    <p>Send this link to your friend. The game starts when they open it.</p>
+    <div class="row">
+      <input id="shareLink" readonly aria-label="Link to this game">
+      <button id="copyBtn" type="button">Copy</button>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <nav id="tabs" aria-label="Choose a game"></nav>
+      <div id="scores"></div>
+      <p id="status" aria-live="polite"></p>
+      <p id="detail"></p>
+      <div id="board" hidden></div>
+      <div id="guessPanel" hidden>
+        <div id="rows"></div>
+        <div id="legend">
+          <span><i class="tile m2"></i>right place</span>
+          <span><i class="tile m1"></i>wrong place</span>
+          <span><i class="tile m0"></i>not in the secret</span>
+        </div>
+        <p id="absent"></p>
+        <form id="gForm" class="row" hidden>
+          <input id="gInput" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="24">
+          <button id="gBtn">Guess</button>
+        </form>
+        <p id="gErr" class="err" hidden></p>
+      </div>
+      <button id="nextBtn" type="button" hidden></button>
+    </section>
+
+    <aside id="chat" class="card">
+      <h2>Chat</h2>
+      <div id="chatLog" aria-live="polite"></div>
+      <form id="chatForm" class="row">
+        <input id="chatInput" maxlength="300" autocomplete="off" placeholder="Say something" aria-label="Chat message">
+        <button>Send</button>
+      </form>
+    </aside>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
+        integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
+        crossorigin="anonymous"></script>
+<script>
+'use strict';
+
+/* ---------- constants ---------- */
+const GAMES = {
+  ttt:  { label: 'Noughts & crosses', kind: 'board', size: 3,  need: 3 },
+  five: { label: 'Five in a row',     kind: 'board', size: 15, need: 5 },
+  word: { label: 'Word guess',        kind: 'guess' },
+  eq:   { label: 'Equation guess',    kind: 'guess' },
+};
+const MAX_TRIES = 6, EQ_LEN = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100;
+const PEER_PREFIX = 'xo-room-';
+
+const $ = id => document.getElementById(id);
+const other = r => (r === 'host' ? 'guest' : 'host');
+const isRole = r => r === 'host' || r === 'guest';
+const chars = s => [...s];
+
+/* ---------- pure game logic ---------- */
+function cleanName(s, fallback) {
+  s = typeof s === 'string' ? s.slice(0, 200).replace(/\s+/g, ' ').trim() : '';
+  return chars(s).slice(0, NAME_MAX).join('') || fallback;
+}
+
+// Returns the winning cells through idx, or null.
+function findLine(cells, size, need, idx) {
+  const m = cells[idx], r0 = Math.floor(idx / size), c0 = idx % size;
+  for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    const line = [idx];
+    for (const s of [1, -1]) {
+      let r = r0 + dr * s, c = c0 + dc * s;
+      while (r >= 0 && r < size && c >= 0 && c < size && cells[r * size + c] === m) {
+        line.push(r * size + c); r += dr * s; c += dc * s;
+      }
+    }
+    if (line.length >= need) return line;
+  }
+  return null;
+}
+
+// 4 to 8 letters of any alphabet, upper-cased. Returns null if invalid.
+function normWord(s) {
+  if (typeof s !== 'string' || s.length > 40) return null;
+  const a = chars(s.trim().normalize('NFC').toLocaleUpperCase());
+  if (a.length < 4 || a.length > 8) return null;
+  return a.every(c => /^\p{L}$/u.test(c)) ? a.join('') : null;
+}
+
+// Value of one side of an equation as a fraction [n, d], or null if malformed.
+function evalSide(s) {
+  if (!/^\d+([+\-*\/]\d+)*$/.test(s)) return null;
+  const t = s.split(/([+\-*\/])/);
+  for (let i = 0; i < t.length; i += 2) if (/^0\d/.test(t[i])) return null;
+  const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+  const fr = (n, d) => { const g = gcd(n, d); return [n / g, d / g]; };
+  let sum = [0, 1], sign = 1, cur = [Number(t[0]), 1];
+  const flush = () => { sum = fr(sum[0] * cur[1] + sign * cur[0] * sum[1], sum[1] * cur[1]); };
+  for (let i = 1; i < t.length; i += 2) {
+    const op = t[i], v = Number(t[i + 1]);
+    if (op === '*') cur = fr(cur[0] * v, cur[1]);
+    else if (op === '/') { if (v === 0) return null; cur = fr(cur[0], cur[1] * v); }
+    else { flush(); sign = op === '+' ? 1 : -1; cur = [v, 1]; }
+  }
+  flush();
+  return sum;
+}
+
+// A true equation of exactly EQ_LEN characters. Returns null if invalid.
+function normEq(s) {
+  if (typeof s !== 'string' || s.length > 40) return null;
+  s = s.replace(/\s+/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+  if (s.length !== EQ_LEN) return null;
+  const parts = s.split('=');
+  if (parts.length !== 2) return null;
+  const a = evalSide(parts[0]), b = evalSide(parts[1]);
+  if (!a || !b) return null;
+  return a[0] * b[1] === b[0] * a[1] ? s : null;
+}
+
+const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : null);
+
+// 2 = right place, 1 = wrong place, 0 = not in the secret.
+function markGuess(secret, guess) {
+  const s = chars(secret), g = chars(guess), marks = g.map(() => 0), left = {};
+  g.forEach((c, i) => { if (c === s[i]) marks[i] = 2; else left[s[i]] = (left[s[i]] || 0) + 1; });
+  g.forEach((c, i) => { if (marks[i] === 0 && left[c] > 0) { marks[i] = 1; left[c]--; } });
+  return marks;
+}
+
+/* ---------- session state ---------- */
+let code = null;        // room code from the URL hash
+let myName = 'Player';
+let me = null;          // 'host' | 'guest'
+let S = null;           // game state: owned by the host, mirrored by the guest
+let mySecret = null;    // { turnId, text }: never leaves this browser until the turn ends
+let chatLog = [];
+let turnSeq = 0;        // host only
+let pendingGuess = null;// host only: guess waiting for the guest's marks
+let waiting = false;    // guest only: a request is on its way to the host
+let waitTimer = 0;
+
+function freshBoard(game, round) {
+  const n = GAMES[game].size ** 2, starter = round % 2 === 1 ? 'host' : 'guest';
+  return { cells: Array(n).fill(''), turn: starter, starter, status: 'playing', winner: null, line: [], last: -1 };
+}
+function freshGuess(matchNo) {
+  return { phase: 'setting', setter: matchNo % 2 === 1 ? 'host' : 'guest', len: 0, guesses: [], halves: [], result: null, turnId: ++turnSeq };
+}
+function startGame(game) {
+  S.game = game;
+  S.rounds[game]++;
+  pendingGuess = null;
+  if (GAMES[game].kind === 'board') { S.board = freshBoard(game, S.rounds[game]); S.guess = null; }
+  else { S.guess = freshGuess(S.rounds[game]); S.board = null; }
+}
+function initState() {
+  const scores = {}, rounds = {};
+  for (const g in GAMES) { scores[g] = { host: 0, guest: 0, draws: 0 }; rounds[g] = 0; }
+  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, board: null, guess: null };
+  startGame('ttt');
+}
+
+/* ---------- host: the referee ---------- */
+function push() {
+  render();
+  send({ t: 'state', s: S });
+}
+
+function hostMove(role, i) {
+  const b = S.board;
+  if (!b || !S.connected || b.status !== 'playing' || b.turn !== role) return;
+  if (!Number.isInteger(i) || i < 0 || i >= b.cells.length || b.cells[i]) return;
+  const { size, need } = GAMES[S.game];
+  b.cells[i] = role === b.starter ? 'X' : 'O';
+  b.last = i;
+  const line = findLine(b.cells, size, need, i);
+  if (line) { b.status = 'over'; b.winner = role; b.line = line; S.scores[S.game][role]++; }
+  else if (b.cells.every(Boolean)) { b.status = 'over'; b.winner = 'draw'; S.scores[S.game].draws++; }
+  else b.turn = other(role);
+  push();
+}
+
+function hostNext() {
+  const b = S.board, g = S.guess;
+  if (b && b.status === 'over') startGame(S.game);
+  else if (g && g.phase === 'turnover') {
+    g.phase = 'setting'; g.setter = other(g.setter); g.len = 0; g.guesses = []; g.turnId = ++turnSeq;
+  } else if (g && g.phase === 'matchover') startGame(S.game);
+  else return;
+  push();
+}
+
+function hostSelect(game) {
+  if (!Object.hasOwn(GAMES, game) || game === S.game) return;
+  startGame(game);
+  push();
+}
+
+function hostSecretReady(role, len) {
+  const g = S.guess;
+  if (!g || g.phase !== 'setting' || g.setter !== role || !Number.isInteger(len)) return;
+  if (S.game === 'eq' ? len !== EQ_LEN : (len < 4 || len > 8)) return;
+  g.len = len; g.phase = 'guessing';
+  push();
+}
+
+function hostGuess(role, raw) {
+  const g = S.guess;
+  if (!g || !S.connected || g.phase !== 'guessing' || role !== other(g.setter) || pendingGuess) return;
+  const text = normSecret(S.game, raw);
+  if (!text || chars(text).length !== g.len) return;
+  if (g.setter === 'host') {
+    if (!mySecret || mySecret.turnId !== g.turnId) return;
+    applyMarks(text, markGuess(mySecret.text, text), mySecret.text);
+  } else {
+    pendingGuess = text;
+    send({ t: 'guess', text, turnId: g.turnId });
+    setTimeout(() => { if (pendingGuess === text) { pendingGuess = null; render(); } }, 6000);
+    render();
+  }
+}
+
+function hostMarks(d) {
+  const g = S.guess;
+  if (!g || g.phase !== 'guessing' || g.setter !== 'guest' || !pendingGuess || d.text !== pendingGuess) return;
+  const m = d.marks;
+  if (!Array.isArray(m) || m.length !== g.len || !m.every(x => x === 0 || x === 1 || x === 2)) return;
+  const text = pendingGuess;
+  pendingGuess = null;
+  applyMarks(text, m.slice(), d.secret);
+}
+
+function applyMarks(text, marks, secret) {
+  const g = S.guess;
+  g.guesses.push({ text, marks });
+  const solved = marks.every(x => x === 2);
+  if (solved || g.guesses.length >= MAX_TRIES) {
+    let shown = solved ? text : normSecret(S.game, secret);
+    if (!shown || chars(shown).length !== g.len) shown = '?';
+    g.halves.push({ setter: g.setter, solved, tries: g.guesses.length, secret: shown });
+    if (g.halves.length < 2) g.phase = 'turnover';
+    else {
+      g.phase = 'matchover';
+      const cost = h => (h.solved ? h.tries : MAX_TRIES + 1);
+      const [a, b] = g.halves;                 // the guesser of a half is the other player
+      const ca = cost(a), cb = cost(b);
+      g.result = ca === cb ? 'draw' : ca < cb ? other(a.setter) : other(b.setter);
+      if (g.result === 'draw') S.scores[S.game].draws++; else S.scores[S.game][g.result]++;
+    }
+  }
+  push();
+}
+
+let chatTimes = [];
+function hostChat(role, raw) {
+  if (typeof raw !== 'string') return;
+  const text = raw.slice(0, CHAT_MAX * 2).replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+  if (!text) return;
+  if (role === 'guest') {                      // at most 8 messages in 5 seconds
+    const now = Date.now();
+    chatTimes = chatTimes.filter(t => now - t < 5000);
+    if (chatTimes.length >= 8) return;
+    chatTimes.push(now);
+  }
+  const item = { from: role, text };
+  chatLog.push(item);
+  if (chatLog.length > CHAT_KEEP) chatLog.shift();
+  renderChat();
+  send({ t: 'chat', item });
+}
+
+function hostOnData(d) {
+  if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
+  switch (d.t) {
+    case 'hello': {
+      S.names.guest = cleanName(d.name, 'Friend');
+      S.connected = true;
+      const g = S.guess;                       // a rejoining guest has lost the secret it set
+      if (g && g.phase === 'guessing' && g.setter === 'guest') {
+        g.phase = 'setting'; g.len = 0; g.guesses = []; g.turnId = ++turnSeq; pendingGuess = null;
+      }
+      send({ t: 'chatHistory', items: chatLog });
+      push();
+      break;
+    }
+    case 'move': hostMove('guest', d.i); break;
+    case 'next': hostNext(); break;
+    case 'selectGame': hostSelect(d.game); break;
+    case 'secretReady': hostSecretReady('guest', d.len); break;
+    case 'guess': hostGuess('guest', d.text); break;
+    case 'marks': hostMarks(d); break;
+    case 'chat': hostChat('guest', d.text); break;
+  }
+}
+
+/* ---------- guest: mirrors the host ---------- */
+function validState(s) {
+  try {
+    if (!s || typeof s !== 'object' || !Object.hasOwn(GAMES, s.game)) return null;
+    const cnt = x => (Number.isInteger(x) && x >= 0 ? x : 0);
+    const out = {
+      names: { host: cleanName(s.names.host, 'Host'), guest: cleanName(s.names.guest, 'Friend') },
+      connected: true, game: s.game, scores: {}, board: null, guess: null,
+    };
+    for (const g in GAMES) {
+      const x = s.scores[g];
+      out.scores[g] = { host: cnt(x.host), guest: cnt(x.guest), draws: cnt(x.draws) };
+    }
+    if (GAMES[s.game].kind === 'board') {
+      const b = s.board, n = GAMES[s.game].size ** 2;
+      if (!Array.isArray(b.cells) || b.cells.length !== n) return null;
+      if (!b.cells.every(c => c === '' || c === 'X' || c === 'O')) return null;
+      if (!isRole(b.turn) || !isRole(b.starter)) return null;
+      out.board = {
+        cells: b.cells.slice(), turn: b.turn, starter: b.starter,
+        status: b.status === 'over' ? 'over' : 'playing',
+        winner: isRole(b.winner) || b.winner === 'draw' ? b.winner : null,
+        line: Array.isArray(b.line) ? b.line.filter(i => Number.isInteger(i) && i >= 0 && i < n).slice(0, n) : [],
+        last: Number.isInteger(b.last) && b.last >= 0 && b.last < n ? b.last : -1,
+      };
+    } else {
+      const g = s.guess;
+      if (!['setting', 'guessing', 'turnover', 'matchover'].includes(g.phase) || !isRole(g.setter)) return null;
+      if (!Number.isInteger(g.len) || g.len < 0 || g.len > 8) return null;
+      if (!Array.isArray(g.guesses) || g.guesses.length > MAX_TRIES) return null;
+      if (!Array.isArray(g.halves) || g.halves.length > 2) return null;
+      const str = x => (typeof x === 'string' ? chars(x).slice(0, 8).join('') : '?');
+      out.guess = {
+        phase: g.phase, setter: g.setter, len: g.len, turnId: cnt(g.turnId),
+        result: isRole(g.result) || g.result === 'draw' ? g.result : null,
+        guesses: g.guesses.map(x => {
+          const text = str(x.text), n = chars(text).length;
+          if (!Array.isArray(x.marks) || x.marks.length !== n) throw 0;
+          return { text, marks: x.marks.map(m => (m === 2 ? 2 : m === 1 ? 1 : 0)) };
+        }),
+        halves: g.halves.map(h => {
+          if (!isRole(h.setter)) throw 0;
+          return { setter: h.setter, solved: h.solved === true, tries: cnt(h.tries), secret: str(h.secret) };
+        }),
+      };
+    }
+    return out;
+  } catch (e) { return null; }
+}
+
+const validChat = x => x && typeof x === 'object' && isRole(x.from) && typeof x.text === 'string' && x.text.length <= CHAT_MAX;
+
+function guestOnData(d) {
+  if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
+  switch (d.t) {
+    case 'state': {
+      const s = validState(d.s);
+      if (!s) return;
+      const first = me !== 'guest';
+      S = s; me = 'guest'; hadSession = true; attempts = 0; setWaiting(false);
+      if (first) { hideNotice(); showApp(); }
+      render();
+      break;
+    }
+    case 'guess': {                            // the host is guessing the secret held here
+      const g = S && S.guess;
+      if (!g || g.setter !== 'guest' || g.phase !== 'guessing') return;
+      if (!mySecret || mySecret.turnId !== g.turnId || d.turnId !== g.turnId) return;
+      const text = normSecret(S.game, d.text);
+      if (!text || chars(text).length !== chars(mySecret.text).length) return;
+      const marks = markGuess(mySecret.text, text);
+      const end = marks.every(x => x === 2) || g.guesses.length + 1 >= MAX_TRIES;
+      send({ t: 'marks', text, marks, secret: end ? mySecret.text : undefined });
+      break;
+    }
+    case 'chat':
+      if (!validChat(d.item)) return;
+      chatLog.push({ from: d.item.from, text: d.item.text });
+      if (chatLog.length > CHAT_KEEP) chatLog.shift();
+      renderChat();
+      break;
+    case 'chatHistory':
+      if (!Array.isArray(d.items)) return;
+      chatLog = d.items.filter(validChat).slice(-CHAT_KEEP).map(x => ({ from: x.from, text: x.text }));
+      renderChat();
+      break;
+    case 'full':
+      gotFull = true;
+      notice('This room already has two players.', 'Try again', () => { gotFull = false; joinRoom(); });
+      break;
+  }
+}
+
+function setWaiting(on) {
+  waiting = on;
+  clearTimeout(waitTimer);
+  if (on) waitTimer = setTimeout(() => { waiting = false; }, 4000);
+}
+
+/* ---------- actions from this player ---------- */
+function act(msg, hostFn) {
+  if (!S) return;
+  if (me === 'host') hostFn();
+  else if (!waiting) { setWaiting(true); send(msg); }
+}
+
+$('board').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn || !S || !S.board) return;
+  const i = Number(btn.dataset.i), b = S.board;
+  if (b.status !== 'playing' || b.turn !== me || b.cells[i]) return;
+  act({ t: 'move', i }, () => hostMove('host', i));
+});
+
+$('nextBtn').addEventListener('click', () => act({ t: 'next' }, hostNext));
+
+function roundInProgress() {
+  const b = S.board, g = S.guess;
+  if (b) return b.status === 'playing' && b.cells.some(Boolean);
+  return g.phase === 'guessing' || g.phase === 'turnover';
+}
+
+$('tabs').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn || !S || btn.dataset.game === S.game) return;
+  if (roundInProgress() && !confirm('Switch games? The current round will be dropped.')) return;
+  const game = btn.dataset.game;
+  act({ t: 'selectGame', game }, () => hostSelect(game));
+});
+
+function formMode() {
+  const g = S && S.guess;
+  if (!g) return null;
+  if (g.phase === 'setting' && g.setter === me) return 'secret';
+  if (g.phase === 'guessing' && g.setter !== me) return 'guess';
+  return null;
+}
+
+function showErr(text) { $('gErr').textContent = text; $('gErr').hidden = !text; }
+
+$('gForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const mode = formMode(), g = S && S.guess;
+  if (!mode) return;
+  const isWord = S.game === 'word';
+  const s = normSecret(S.game, $('gInput').value);
+  if (mode === 'secret') {
+    if (!s) return showErr(isWord ? 'Use 4 to 8 letters, with no spaces.' : 'Enter a true equation of exactly 8 characters, like 12+35=47.');
+    mySecret = { turnId: g.turnId, text: s };
+    const len = chars(s).length;
+    $('gInput').value = ''; showErr('');
+    act({ t: 'secretReady', len }, () => hostSecretReady('host', len));
+  } else {
+    if (!s || chars(s).length !== g.len) return showErr(isWord ? `Enter a word of ${g.len} letters.` : 'Enter a true equation of exactly 8 characters, like 12+35=47.');
+    if (me === 'host' ? pendingGuess : waiting) return;
+    $('gInput').value = ''; showErr('');
+    act({ t: 'guess', text: s }, () => hostGuess('host', s));
+  }
+});
+
+$('chatForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('chatInput').value.trim();
+  if (!text || !S) return;
+  $('chatInput').value = '';
+  if (me === 'host') hostChat('host', text); else send({ t: 'chat', text });
+});
+
+/* ---------- rendering (text only goes in through textContent) ---------- */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const nameOf = r => (S.names[r] || (r === 'host' ? 'Host' : 'Friend'));
+const who = r => (r === me ? 'You' : nameOf(r));
+
+function render() {
+  if (!S) return;
+  const online = me === 'host' ? S.connected : !!link;
+  setConn(online ? 'Connected' : me === 'host' ? 'Waiting for friend' : 'Reconnecting…', online ? 'ok' : 'warn');
+  $('share').hidden = !(me === 'host' && !S.connected);
+
+  const tabs = $('tabs');
+  tabs.textContent = '';
+  for (const g in GAMES) {
+    const b = el('button', g === S.game ? 'on' : '', GAMES[g].label);
+    b.type = 'button'; b.dataset.game = g;
+    tabs.append(b);
+  }
+
+  const sc = S.scores[S.game], scores = $('scores');
+  scores.textContent = '';
+  for (const [label, n] of [[nameOf('host') + (me === 'host' ? ' (you)' : ''), sc.host], ['Draws', sc.draws], [nameOf('guest') + (me === 'guest' ? ' (you)' : ''), sc.guest]]) {
+    const d = el('div');
+    d.append(el('span', '', label), el('b', '', String(n)));
+    scores.append(d);
+  }
+
+  let status = '', detail = '', next = '';
+  const away = me === 'host' && !S.connected;
+  if (away) status = S.names.guest ? `${S.names.guest} disconnected. Waiting for them to rejoin…` : 'Waiting for your friend to join…';
+
+  $('board').hidden = !S.board;
+  $('guessPanel').hidden = !S.guess;
+  if (S.board) {
+    const b = S.board, mark = r => (r === b.starter ? 'X' : 'O');
+    if (b.status === 'over') {
+      status = b.winner === 'draw' ? 'It is a draw.' : b.winner === me ? 'You won!' : `${nameOf(b.winner)} won.`;
+      next = 'Play again';
+    } else if (!away) {
+      status = b.turn === me ? `Your turn (${mark(me)})` : `${nameOf(b.turn)}'s turn (${mark(b.turn)})`;
+    }
+    if (S.game === 'five') detail = 'Five in a line wins: across, down or diagonal.';
+    renderBoard();
+  } else {
+    const g = S.guess, isWord = S.game === 'word', guesser = other(g.setter), thing = isWord ? 'word' : 'equation';
+    const mine = mySecret && mySecret.turnId === g.turnId ? mySecret.text : '';
+    if (g.phase === 'setting' && !away) {
+      status = g.setter === me ? `Choose a secret ${thing} for ${nameOf(guesser)}.` : `${nameOf(g.setter)} is choosing a secret ${thing}…`;
+      if (g.setter === me) detail = isWord ? '4 to 8 letters, any language.' : 'Exactly 8 characters from 0-9 + - * / = and it must be true, like 12+35=47.';
+    } else if (g.phase === 'guessing' && !away) {
+      const n = Math.min(g.guesses.length + 1, MAX_TRIES);
+      status = g.setter === me ? `${nameOf(guesser)} is guessing. Try ${n} of ${MAX_TRIES}.` : `Guess the ${thing}. Try ${n} of ${MAX_TRIES}.`;
+      detail = g.setter === me ? `Your secret: ${mine}` : isWord ? `${g.len} letters.` : 'A true equation of 8 characters, like 12+35=47.';
+    } else if (g.phase === 'turnover' || g.phase === 'matchover') {
+      const line = h => `${who(other(h.setter))} ${h.solved ? `solved it in ${h.tries}` : 'did not solve it'} (${h.secret})`;
+      const h = g.halves[g.halves.length - 1];
+      if (g.phase === 'turnover') { status = h ? line(h) + '.' : ''; detail = 'Now swap roles.'; next = 'Swap roles'; }
+      else {
+        status = g.result === 'draw' ? 'The match is a draw.' : g.result === me ? 'You won the match!' : `${nameOf(g.result)} won the match.`;
+        detail = g.halves.map(line).join(' · ');
+        next = 'New match';
+      }
+    }
+    renderGuess();
+  }
+  $('status').textContent = status;
+  $('detail').textContent = detail;
+  $('detail').hidden = !detail;
+  $('nextBtn').hidden = !next;
+  $('nextBtn').textContent = next;
+}
+
+function renderBoard() {
+  const b = S.board, size = GAMES[S.game].size, board = $('board');
+  board.style.setProperty('--n', size);
+  board.classList.toggle('big', size > 3);
+  const win = new Set(b.line);
+  board.textContent = '';
+  b.cells.forEach((c, i) => {
+    const btn = el('button', c + (win.has(i) ? ' win' : '') + (i === b.last ? ' last' : ''), c);
+    btn.type = 'button'; btn.dataset.i = i;
+    btn.setAttribute('aria-label', `Row ${Math.floor(i / size) + 1}, column ${i % size + 1}${c ? ', ' + c : ''}`);
+    board.append(btn);
+  });
+}
+
+let lastFormKey = '';
+function renderGuess() {
+  const g = S.guess, rows = $('rows');
+  rows.textContent = '';
+  const total = g.phase === 'guessing' ? MAX_TRIES : g.guesses.length;
+  for (let r = 0; r < total; r++) {
+    const gu = g.guesses[r], row = el('div', 'grow');
+    const cs = gu ? chars(gu.text) : Array(g.len).fill('');
+    cs.forEach((ch, i) => row.append(el('span', 'tile' + (gu ? ' m' + gu.marks[i] : ''), ch)));
+    rows.append(row);
+  }
+  $('legend').hidden = g.guesses.length === 0;
+
+  const seen = new Set(), found = new Set();
+  for (const gu of g.guesses) chars(gu.text).forEach((ch, i) => { seen.add(ch); if (gu.marks[i]) found.add(ch); });
+  const absent = [...seen].filter(ch => !found.has(ch)).sort();
+  $('absent').textContent = absent.length && g.phase === 'guessing' ? 'Not in the secret: ' + absent.join(' ') : '';
+
+  const mode = formMode(), key = mode + ':' + g.turnId + ':' + S.game;
+  $('gForm').hidden = !mode || (me === 'host' && !S.connected && mode === 'guess');
+  if (key !== lastFormKey) { lastFormKey = key; $('gInput').value = ''; showErr(''); }
+  if (mode) {
+    $('gBtn').textContent = mode === 'secret' ? 'Set secret' : 'Guess';
+    $('gInput').placeholder = mode === 'secret' ? (S.game === 'word' ? 'Secret word' : 'Secret equation') : 'Your guess';
+    $('gInput').inputMode = S.game === 'eq' ? 'tel' : 'text';
+  }
+}
+
+function renderChat() {
+  const log = $('chatLog');
+  log.textContent = '';
+  if (!chatLog.length) log.append(el('p', 'empty', 'No messages yet.'));
+  for (const m of chatLog) {
+    const p = el('p');
+    p.append(el('b', m.from, (S ? who(m.from) : m.from) + ': '), document.createTextNode(m.text));
+    log.append(p);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
+function showApp() { $('lobby').hidden = true; $('app').hidden = false; renderChat(); }
+
+let noticeFn = null;
+function notice(text, btn, fn) {
+  $('noticeText').textContent = text;
+  $('noticeBtn').textContent = btn || '';
+  $('noticeBtn').hidden = !btn;
+  noticeFn = fn || null;
+  $('notice').hidden = false;
+}
+function hideNotice() { $('notice').hidden = true; }
+$('noticeBtn').addEventListener('click', () => { const fn = noticeFn; hideNotice(); if (fn) fn(); });
+
+/* ---------- networking ---------- */
+let peer = null;        // PeerJS Peer
+let link = null;        // the one open DataConnection to the other player
+let lastSeen = 0;
+let attempts = 0;
+let hadSession = false; // guest has been in a session with a host
+let gotFull = false;
+let idFails = 0;
+
+function send(obj) { if (link && link.open) { try { link.send(obj); } catch (e) {} } }
+
+function dropPeer() {
+  const p = peer, c = link;
+  peer = null; link = null;
+  if (c) { try { c.close(); } catch (e) {} }
+  if (p) { try { p.destroy(); } catch (e) {} }
+}
+
+function joinRoom() { attempts = 0; me = null; S = null; tryHost(); }
+
+function brokerFail(e) {
+  dropPeer();
+  setConn('Disconnected', 'warn');
+  if (e && e.type === 'browser-incompatible') return notice('This browser does not support the connection this game needs.');
+  notice('Could not reach the matchmaking server. Check your internet connection.', 'Try again', joinRoom);
+}
+
+// First to arrive registers the room's ID and hosts. If the ID is taken, join as guest.
+function tryHost() {
+  dropPeer();
+  setConn('Connecting…');
+  const p = peer = new Peer(PEER_PREFIX + code);
+  p.on('open', () => {
+    if (p !== peer) return;
+    idFails = 0;
+    if (me === 'host' && S) return render();   // reconnected to the broker
+    me = 'host'; hadSession = false; mySecret = null; chatLog = [];
+    initState();
+    hideNotice(); showApp(); render();
+  });
+  p.on('connection', c => { if (p === peer) hostAccept(c); });
+  p.on('disconnected', () => {
+    setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 2000);
+  });
+  p.on('error', e => {
+    if (p !== peer) return;
+    const established = me === 'host' && S;
+    if (e.type === 'unavailable-id') {
+      if (!established) return tryGuest();
+      if (++idFails > 5 && !link) {             // someone else now holds the room
+        dropPeer();
+        notice('Your connection dropped and the room was restarted without you.', 'Rejoin', joinRoom);
+      }
+    } else if (!established) brokerFail(e);
+  });
+}
+
+function hostAccept(c) {
+  c.on('open', () => {
+    if (link && link.open && Date.now() - lastSeen < 5000) {   // seat is taken
+      try { c.send({ t: 'full' }); } catch (e) {}
+      setTimeout(() => { try { c.close(); } catch (e) {} }, 800);
+      return;
+    }
+    const old = link;
+    link = c; lastSeen = Date.now();
+    if (old) { try { old.close(); } catch (e) {} }
+  });
+  c.on('data', d => { if (c === link) { lastSeen = Date.now(); hostOnData(d); } });
+  c.on('close', () => linkDropped(c));
+  c.on('error', () => linkDropped(c));
+}
+
+function tryGuest() {
+  dropPeer();
+  setConn(hadSession ? 'Reconnecting…' : 'Connecting…', hadSession ? 'warn' : '');
+  const p = peer = new Peer();
+  let opened = false;
+  const timer = setTimeout(() => { if (p === peer && !opened) guestRetry(); }, 12000);
+  p.on('open', () => {
+    if (p !== peer) return;
+    const c = p.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
+    c.on('open', () => {
+      if (p !== peer) return;
+      opened = true; clearTimeout(timer);
+      link = c; lastSeen = Date.now();
+      send({ t: 'hello', name: myName });
+    });
+    c.on('data', d => { if (c === link) { lastSeen = Date.now(); guestOnData(d); } });
+    c.on('close', () => linkDropped(c));
+    c.on('error', () => linkDropped(c));
+  });
+  p.on('error', e => {
+    if (p !== peer || opened) return;
+    clearTimeout(timer);
+    if (e.type === 'peer-unavailable') guestRetry(); else brokerFail(e);
+  });
+}
+
+// The host ID can linger at the broker after a host leaves, so alternate a few times.
+function guestRetry() {
+  attempts++;
+  if (hadSession) {
+    if (attempts <= 3) return setTimeout(tryGuest, 2000);
+    dropPeer();
+    setConn('Disconnected', 'warn');
+    notice('The host left, so this session and its scores are over.', 'Start a new session', () => { hadSession = false; joinRoom(); });
+  } else if (attempts <= 4) setTimeout(tryHost, 1500);
+  else { dropPeer(); setConn('Disconnected', 'warn'); notice('Could not connect to the room.', 'Try again', joinRoom); }
+}
+
+function linkDropped(c) {
+  if (c !== link) return;
+  link = null;
+  try { c.close(); } catch (e) {}
+  if (me === 'host') { S.connected = false; pendingGuess = null; render(); }
+  else if (!gotFull) { attempts = 0; render(); setTimeout(tryGuest, 800); }
+}
+
+// Heartbeat: a closed tab does not always report itself.
+setInterval(() => {
+  if (!link || !link.open) return;
+  send({ t: 'ping' });
+  if (Date.now() - lastSeen > 8000) linkDropped(link);
+}, 2000);
+
+addEventListener('pagehide', () => dropPeer());
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+
+/* ---------- lobby ---------- */
+function readCode() {
+  const m = /^#room=([A-Za-z0-9]{8,64})$/.exec(location.hash);
+  return m ? m[1] : null;
+}
+function randomCode() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ'.slice(0, 32);
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => abc[b & 31]).join('');
+}
+
+code = readCode();
+$('lobbyText').textContent = code
+  ? 'You are joining a private room. Enter your name to start.'
+  : location.hash.length > 1
+    ? 'This link has no valid room code. You can create a new game instead.'
+    : 'Play noughts and crosses, five in a row, word guess and equation guess with a friend. Create a game, then send them the link.';
+$('enterBtn').textContent = code ? 'Join game' : 'Create game';
+
+$('lobbyForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (typeof Peer === 'undefined') return notice('The connection library did not load. Check your internet connection and reload the page.', 'Reload', () => location.reload());
+  myName = cleanName($('nameInput').value, 'Player');
+  if (!code) {
+    code = randomCode();
+    history.replaceState(null, '', '#room=' + code);
+  }
+  $('shareLink').value = location.href;
+  $('lobby').hidden = true;
+  joinRoom();
+});
+
+addEventListener('hashchange', () => { if (readCode() !== code) location.reload(); });
+
+$('copyBtn').addEventListener('click', async () => {
+  const input = $('shareLink');
+  try { await navigator.clipboard.writeText(input.value); }
+  catch (e) { input.select(); document.execCommand('copy'); }
+  $('copyBtn').textContent = 'Copied';
+  setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500);
+});
+</script>
+</body>
+</html>
