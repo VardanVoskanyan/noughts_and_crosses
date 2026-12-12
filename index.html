@@ -125,6 +125,46 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 #board.drop button.last::after { inset: 24%; border-color: #fff; opacity: .8; }
 #board.drop button.win { box-shadow: inset 0 0 0 5px #fff; }
 
+/* reversi, dots and boxes, memory pairs */
+#tgrid { margin: 0 auto; }
+#tgrid.dim { opacity: .45; }
+#tgrid button { padding: 0; min-width: 0; cursor: default; position: relative; }
+#tgrid button:hover { filter: none; }
+#tgrid.rev { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; width: min(100%, 470px); padding: 6px; border-radius: 14px; background: var(--line); }
+#tgrid.rev button { aspect-ratio: 1; border: 0; border-radius: 6px; background: var(--card); }
+#tgrid.rev button::before { content: ""; position: absolute; inset: 11%; border-radius: 50%; }
+#tgrid.rev button.host::before { background: var(--host); } #tgrid.rev button.guest::before { background: var(--guest); }
+#tgrid.rev button.flip::before, #tgrid.rev button.last::before { animation: pop .3s ease-out; }
+#tgrid.rev button.last::after { content: ""; position: absolute; inset: 41%; border-radius: 50%; background: #fff; opacity: .9; }
+#tgrid.rev button.hint { cursor: pointer; }
+#tgrid.rev button.hint::before { inset: 37%; background: var(--accent); opacity: .4; }
+#tgrid.rev button.hint:hover::before { opacity: 1; }
+#tgrid.dots { display: grid; grid-template-columns: repeat(5, 1fr 2fr) 1fr; grid-template-rows: repeat(5, 1fr 2fr) 1fr; aspect-ratio: 1; width: min(100%, 430px); }
+#tgrid.dots i { position: relative; z-index: 2; pointer-events: none; }
+#tgrid.dots i::before { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: var(--ink); }
+#tgrid.dots button { border: 0; border-radius: 0; background: none; z-index: 1; }
+#tgrid.dots button::before { content: ""; position: absolute; background: var(--line); border-radius: 3px; }
+#tgrid.dots button.h::before { left: -12%; right: -12%; top: 36%; bottom: 36%; }
+#tgrid.dots button.v::before { top: -12%; bottom: -12%; left: 36%; right: 36%; }
+#tgrid.dots button.h::after { content: ""; position: absolute; left: 0; right: 0; top: -35%; bottom: -35%; }   /* a taller area to tap */
+#tgrid.dots button.v::after { content: ""; position: absolute; top: 0; bottom: 0; left: -35%; right: -35%; }
+#tgrid.dots button.host::before { background: var(--host); } #tgrid.dots button.guest::before { background: var(--guest); }
+#tgrid.dots button.last::before { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 55%, transparent); }
+#tgrid.dots.live button.free { cursor: pointer; }
+#tgrid.dots.live button.free:hover::before { background: var(--accent); }
+#tgrid.dots div { display: grid; place-items: center; place-self: stretch; margin: -8%; border-radius: 7px; font-weight: 800; }
+#tgrid.dots div.host { background: var(--host-soft); color: var(--host); animation: pop .25s ease-out; }
+#tgrid.dots div.guest { background: var(--guest-soft); color: var(--guest); animation: pop .25s ease-out; }
+#tgrid.pairs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: min(100%, 440px); container-type: inline-size; }
+#tgrid.pairs button { aspect-ratio: 4 / 5; border: 2px solid var(--line); border-radius: 12px; font-size: calc(100cqw / 5 * .46); line-height: 1; color: var(--ink); }
+#tgrid.pairs button.down { background: var(--accent); border-color: var(--accent); background-image: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--on-accent) 28%, transparent) 18%, transparent 19%); }
+#tgrid.pairs button.up { background: var(--card); }
+#tgrid.pairs button.up.host { background: var(--host-soft); border-color: var(--host); }
+#tgrid.pairs button.up.guest { background: var(--guest-soft); border-color: var(--guest); }
+#tgrid.pairs button.miss { border-color: var(--warn); }
+#tgrid.pairs.live button.down { cursor: pointer; }
+#tgrid.pairs.live button.down:hover { filter: brightness(1.12); }
+
 /* sea battle */
 #seaWrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px 28px; }
 #seaA, #seaB { flex: 0 1 400px; min-width: 0; width: 100%; max-width: 400px; }
@@ -287,6 +327,8 @@ tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line)
 
         <div id="board" hidden></div>
 
+        <div id="tgrid" hidden></div>
+
         <div id="guessPanel" hidden>
           <div id="lenPick" hidden>
             <span>Word length</span><div id="lenBtns"></div><small id="lenNote"></small>
@@ -373,6 +415,10 @@ const GAMES = {
           help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round.' },
   four: { label: 'Four in a row',     kind: 'board', cols: 7, rows: 6, need: 4, gravity: true,
           help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round.' },
+  rev:  { label: 'Reversi',           kind: 'table', unit: 'discs',
+          help: 'Take turns placing a disc on the 8 by 8 board. A move must trap one or more straight lines of the other player\'s discs between the new disc and another of yours; the trapped discs become yours. Legal squares are marked. If you have no legal move, your turn is skipped. When neither player can move, whoever has more discs wins.' },
+  dots: { label: 'Dots & boxes',      kind: 'table', unit: 'boxes',
+          help: 'Take turns drawing one line between two neighbouring dots. If your line closes the fourth side of a box, the box is yours and you draw again. When all 25 boxes are taken, whoever has more wins.' },
   word: { label: 'Word guess',        kind: 'guess',
           help: 'You both pick a secret English word of the same length at the same time. After a countdown you race to guess each other\'s word in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewer tries wins; with the same number of tries, whoever finished first wins.' },
   eq:   { label: 'Equation guess',    kind: 'guess',
@@ -381,6 +427,8 @@ const GAMES = {
           help: 'You both pick a secret code of 4 different digits at the same time. After a countdown you race to crack each other\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewer tries wins; with the same number of tries, whoever finished first wins.' },
   sea:  { label: 'Sea battle',        kind: 'sea',
           help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.' },
+  pairs: { label: 'Memory pairs',     kind: 'table', unit: 'pairs',
+          help: 'Twenty cards lie face down, hiding ten pairs of pictures. On your turn, turn over two cards. If they match you keep the pair and go again; if not, they are turned back and the turn passes. When every pair is found, whoever has more pairs wins.' },
 };
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60;
 const PEER_PREFIX = 'xo-room-';
@@ -490,6 +538,45 @@ function markCode(secret, guess) {
   return [bulls, cows];
 }
 
+/* reversi */
+const REV_N = 8;
+// Discs that a move on square i would turn over; empty if the move is not legal.
+function revFlips(cells, i, role) {
+  if (cells[i]) return [];
+  const r0 = Math.floor(i / REV_N), c0 = i % REV_N, opp = other(role), out = [];
+  const on = (r, c) => r >= 0 && r < REV_N && c >= 0 && c < REV_N;
+  for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1], [-1, 1]]) {
+    const run = [];
+    let r = r0 + dr, c = c0 + dc;
+    while (on(r, c) && cells[r * REV_N + c] === opp) { run.push(r * REV_N + c); r += dr; c += dc; }
+    if (run.length && on(r, c) && cells[r * REV_N + c] === role) out.push(...run);
+  }
+  return out;
+}
+const revMoves = (cells, role) => cells.map((_, i) => i).filter(i => revFlips(cells, i, role).length);
+const countOf = (a, role) => a.filter(x => x === role).length;
+
+/* dots and boxes: DOTS_N boxes a side. h[r * N + c] is the line above box (r, c), v[r * (N + 1) + c] the line to its left. */
+const DOTS_N = 5, DOTS_LINES = DOTS_N * (DOTS_N + 1);
+function dotsBoxes(k, i) {                       // the one or two boxes a line borders
+  const out = [];
+  if (k === 'h') { const r = Math.floor(i / DOTS_N), c = i % DOTS_N; if (r > 0) out.push((r - 1) * DOTS_N + c); if (r < DOTS_N) out.push(r * DOTS_N + c); }
+  else { const r = Math.floor(i / (DOTS_N + 1)), c = i % (DOTS_N + 1); if (c > 0) out.push(r * DOTS_N + c - 1); if (c < DOTS_N) out.push(r * DOTS_N + c); }
+  return out;
+}
+function boxFull(t, b) {
+  const r = Math.floor(b / DOTS_N), c = b % DOTS_N;
+  return !!(t.h[r * DOTS_N + c] && t.h[(r + 1) * DOTS_N + c] && t.v[r * (DOTS_N + 1) + c] && t.v[r * (DOTS_N + 1) + c + 1]);
+}
+
+/* memory pairs */
+const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄'], PAIRS_N = PAIR_FACES.length * 2, PAIRS_COLS = 5, PAIRS_SHOW_MS = 1400;
+function shuffledPairs() {
+  const a = Array.from({ length: PAIRS_N }, (_, i) => i >> 1);
+  for (let i = a.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
 // Shape check used on anything that arrives over the network.
 const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : game === 'code' ? checkCode(s).text || null : null);
 // Full check used on what this player types.
@@ -533,21 +620,37 @@ function freshGuess(game) {
   return { phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : wordLen, ready: { host: false, guest: false }, count: 0,
            boards: { host: nb(), guest: nb() }, finished: [], result: null, turnId: ++turnSeq };
 }
+let deck = null;        // host only: where the memory cards are; only turned-over cards are sent
+function freshTable(game, round) {
+  const starter = round % 2 === 1 ? 'host' : 'guest';
+  const base = { turn: starter, status: 'playing', winner: null, turnId: ++turnSeq };
+  if (game === 'rev') {
+    const cells = Array(REV_N * REV_N).fill('');
+    cells[27] = cells[36] = other(starter); cells[28] = cells[35] = starter;
+    return { ...base, cells, last: -1, flipped: [], passed: false };
+  }
+  if (game === 'dots') return { ...base, h: Array(DOTS_LINES).fill(''), v: Array(DOTS_LINES).fill(''), boxes: Array(DOTS_N * DOTS_N).fill(''), last: null };
+  deck = { turnId: base.turnId, cards: shuffledPairs() };
+  return { ...base, faces: Array(PAIRS_N).fill(-1), owner: Array(PAIRS_N).fill(''), open: [], hold: false };
+}
+// What each player has so far: discs, boxes or pairs.
+const tableCount = (t, r) => (t.cells ? countOf(t.cells, r) : t.boxes ? countOf(t.boxes, r) : countOf(t.owner, r) / 2);
 function startGame(game) {
   S.game = game;
   S.rounds[game]++;
   pendingGuess = null;
   pendingShot = null;
-  S.board = S.guess = S.sea = null;
+  S.board = S.guess = S.sea = S.table = null;
   const kind = GAMES[game].kind;
   if (kind === 'board') S.board = freshBoard(game, S.rounds[game]);
   else if (kind === 'guess') S.guess = freshGuess(game);
+  else if (kind === 'table') S.table = freshTable(game, S.rounds[game]);
   else S.sea = freshSea(S.rounds[game]);
 }
 function initState() {
   const scores = {}, rounds = {};
   for (const g in GAMES) { scores[g] = { host: 0, guest: 0, draws: 0 }; rounds[g] = 0; }
-  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, history: [], board: null, guess: null, sea: null };
+  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, history: [], board: null, guess: null, sea: null, table: null };
   startGame('ttt');
 }
 
@@ -583,9 +686,55 @@ function hostMove(role, i) {
   push();
 }
 
+function hostPlay(role, d) {
+  const t = S.table;
+  if (!t || !S.connected || t.status !== 'playing' || t.turn !== role || !d) return;
+  const i = d.i, opp = other(role);
+  if (!Number.isInteger(i) || i < 0) return;
+  const finish = () => { const a = tableCount(t, 'host'), b = tableCount(t, 'guest'); t.status = 'over'; t.winner = a > b ? 'host' : b > a ? 'guest' : 'draw'; record(t.winner); };
+  if (S.game === 'rev') {
+    if (i >= t.cells.length) return;
+    const flips = revFlips(t.cells, i, role);
+    if (!flips.length) return;
+    t.cells[i] = role;
+    for (const f of flips) t.cells[f] = role;
+    t.last = i; t.flipped = flips; t.passed = false;
+    if (revMoves(t.cells, opp).length) t.turn = opp;
+    else if (revMoves(t.cells, role).length) t.passed = true;   // the other player has no move: go again
+    else finish();
+  } else if (S.game === 'dots') {
+    const k = d.k === 'h' || d.k === 'v' ? d.k : null;
+    if (!k || i >= DOTS_LINES || t[k][i]) return;
+    t[k][i] = role; t.last = { k, i };
+    let got = 0;
+    for (const b of dotsBoxes(k, i)) if (!t.boxes[b] && boxFull(t, b)) { t.boxes[b] = role; got++; }
+    if (t.boxes.every(Boolean)) finish();
+    else if (!got) t.turn = opp;
+  } else {
+    if (i >= PAIRS_N || t.hold || t.faces[i] !== -1 || !deck || deck.turnId !== t.turnId) return;
+    t.faces[i] = deck.cards[i]; t.open.push(i);
+    if (t.open.length === 2) {
+      const [a, b] = t.open;
+      if (t.faces[a] === t.faces[b]) {
+        t.owner[a] = t.owner[b] = role; t.open = [];
+        if (t.owner.every(Boolean)) finish();
+      } else {                                   // show both for a moment, then turn them back
+        t.hold = true;
+        setTimeout(() => {
+          if (S.table !== t || !t.hold) return;
+          for (const c of t.open) t.faces[c] = -1;
+          t.open = []; t.hold = false; t.turn = opp;
+          push();
+        }, PAIRS_SHOW_MS);
+      }
+    }
+  }
+  push();
+}
+
 function hostNext() {
-  const b = S.board, g = S.guess, w = S.sea;
-  if ((b && b.status === 'over') || (g && g.phase === 'matchover') || (w && w.phase === 'over')) startGame(S.game); else return;
+  const b = S.board, g = S.guess, w = S.sea, t = S.table;
+  if ((b && b.status === 'over') || (t && t.status === 'over') || (g && g.phase === 'matchover') || (w && w.phase === 'over')) startGame(S.game); else return;
   push();
 }
 
@@ -768,6 +917,7 @@ function hostOnData(d) {
       break;
     }
     case 'move': hostMove('guest', d.i); break;
+    case 'play': hostPlay('guest', d); break;
     case 'next': hostNext(); break;
     case 'restart': hostRestart(); break;
     case 'selectGame': hostSelect(d.game); break;
@@ -791,7 +941,7 @@ function validState(s) {
     const isResult = r => isRole(r) || r === 'draw';
     const out = {
       names: { host: cleanName(s.names.host, 'Host'), guest: cleanName(s.names.guest, 'Friend') },
-      connected: true, game: s.game, scores: {}, board: null, guess: null, sea: null,
+      connected: true, game: s.game, scores: {}, board: null, guess: null, sea: null, table: null,
       history: (Array.isArray(s.history) ? s.history : []).slice(-HISTORY_KEEP)
         .filter(h => h && Object.hasOwn(GAMES, h.game) && isResult(h.result))
         .map(h => ({ game: h.game, result: h.result })),
@@ -834,6 +984,17 @@ function validState(s) {
         boards: { host: board(g.boards.host), guest: board(g.boards.guest) },
         result: isResult(g.result) ? g.result : null,
       };
+    } else if (GAMES[s.game].kind === 'table') {
+      const t = s.table, own = x => x === '' || isRole(x), int = (x, n) => Number.isInteger(x) && x >= 0 && x < n;
+      if (!isRole(t.turn)) return null;
+      const arr = (a, n, ok) => { if (!Array.isArray(a) || a.length !== n || !a.every(ok)) throw 0; return a.slice(); };
+      const base = { turn: t.turn, status: t.status === 'over' ? 'over' : 'playing', winner: isResult(t.winner) ? t.winner : null, turnId: cnt(t.turnId) };
+      if (s.game === 'rev') out.table = { ...base, cells: arr(t.cells, REV_N * REV_N, own), last: int(t.last, REV_N * REV_N) ? t.last : -1,
+        flipped: Array.isArray(t.flipped) ? t.flipped.filter(x => int(x, REV_N * REV_N)).slice(0, REV_N * REV_N) : [], passed: t.passed === true };
+      else if (s.game === 'dots') out.table = { ...base, h: arr(t.h, DOTS_LINES, own), v: arr(t.v, DOTS_LINES, own), boxes: arr(t.boxes, DOTS_N * DOTS_N, own),
+        last: t.last && (t.last.k === 'h' || t.last.k === 'v') && int(t.last.i, DOTS_LINES) ? { k: t.last.k, i: t.last.i } : null };
+      else out.table = { ...base, faces: arr(t.faces, PAIRS_N, x => x === -1 || int(x, PAIR_FACES.length)), owner: arr(t.owner, PAIRS_N, own),
+        open: Array.isArray(t.open) ? t.open.filter(x => int(x, PAIRS_N)).slice(0, 2) : [], hold: t.hold === true };
     } else {
       const g = s.sea, cellOk = c => Number.isInteger(c) && c >= 0 && c < SEA_N * SEA_N;
       if (!['placing', 'firing', 'over'].includes(g.phase) || !isRole(g.turn)) return null;
@@ -928,12 +1089,21 @@ $('board').addEventListener('click', e => {
   act({ t: 'move', i }, () => hostMove('host', i));
 });
 
+$('tgrid').addEventListener('click', e => {
+  const btn = e.target.closest('button'), t = S && S.table;
+  if (!btn || !t || t.status !== 'playing' || t.turn !== me || (me === 'host' && !S.connected)) return;
+  const i = Number(btn.dataset.i), k = btn.dataset.k;
+  if (t.cells ? !revFlips(t.cells, i, me).length : t.boxes ? !(k === 'h' || k === 'v') || t[k][i] : t.hold || t.faces[i] !== -1) return;
+  act({ t: 'play', i, k }, () => hostPlay('host', { i, k }));
+});
+
 $('nextBtn').addEventListener('click', () => act({ t: 'next' }, hostNext));
 
 function roundInProgress() {
   const b = S.board, g = S.guess;
   if (b) return b.status === 'playing' && b.cells.some(Boolean);
   if (S.sea) return S.sea.phase === 'firing';
+  if (S.table) { const t = S.table; return t.status === 'playing' && (t.cells ? t.last >= 0 : t.boxes ? !!t.last : t.open.length > 0 || t.owner.some(Boolean)); }
   return g.phase === 'countdown' || g.phase === 'guessing';
 }
 
@@ -1161,6 +1331,7 @@ const who = r => (r === me ? 'You' : nameOf(r));
 function isActive(r) {
   if (me === 'host' && !S.connected) return false;
   if (S.board) return S.board.status === 'playing' && S.board.turn === r;
+  if (S.table) return S.table.status === 'playing' && S.table.turn === r;
   if (S.sea) return S.sea.phase === 'placing' ? !S.sea.ready[r] : S.sea.phase === 'firing' && S.sea.turn === r;
   const g = S.guess;
   return g.phase === 'setting' ? !g.ready[r] : g.phase === 'guessing' ? !g.boards[r].done : false;
@@ -1201,6 +1372,7 @@ function render() {
   $('board').hidden = !S.board;
   $('guessPanel').hidden = !S.guess;
   $('seaPanel').hidden = !S.sea;
+  $('tgrid').hidden = !S.table;
   if (S.board) {
     const b = S.board, mark = r => (r === b.starter ? '✕' : '○');
     if (b.status === 'over') {
@@ -1238,6 +1410,27 @@ function render() {
       next = 'New match';
     }
     renderGuess();
+  } else if (S.table) {
+    const t = S.table, opp = other(me), unit = GAMES[S.game].unit, mine = t.turn === me;
+    if (t.status === 'over') {
+      status = t.winner === 'draw' ? 'It is a draw' : t.winner === me ? 'You won this round!' : `${nameOf(t.winner)} won this round`;
+      tone = t.winner === 'draw' ? 'draw' : t.winner === me ? 'good' : 'bad';
+      detail = `${who('host')} ${tableCount(t, 'host')} · ${who('guest')} ${tableCount(t, 'guest')} ${unit}`; next = 'Play again';
+    } else if (!away) {
+      tone = mine ? 'mine' : '';
+      status = `${nameOf(opp)}'s turn`; detail = 'Waiting for their move…';
+      if (t.cells) {
+        if (mine) { status = 'Your turn: place a disc'; detail = 'Tap a marked square to trap their discs between yours.'; }
+        if (t.passed) detail = mine ? `${nameOf(opp)} has no legal move, so you go again.` : `You have no legal move, so ${nameOf(opp)} goes again.`;
+      } else if (t.boxes) {
+        if (mine) { status = 'Your turn: draw a line'; detail = 'Close a box to claim it and draw again.'; }
+      } else if (t.hold) {
+        status = 'No match'; detail = mine ? `Remember them. ${nameOf(opp)} goes next.` : 'Remember them. You go next.';
+      } else if (mine) {
+        status = t.open.length ? 'Your turn: turn over a second card' : 'Your turn: turn over a card'; detail = 'Find a pair to keep it and go again.';
+      } else detail = t.open.length ? 'They turned over one card…' : 'Watch which cards they turn over.';
+    }
+    renderTable(away);
   } else {
     const g = S.sea, opp = other(me);
     if (g.phase === 'placing' && !away) {
@@ -1268,7 +1461,7 @@ function render() {
   $('nextBtn').hidden = !next;
   $('nextBtn').textContent = next;
   $('restartBtn').hidden = !!next;
-  $('restartBtn').textContent = S.board ? 'Restart round' : S.sea ? 'Restart battle' : 'Restart match';
+  $('restartBtn').textContent = S.board || S.table ? 'Restart round' : S.sea ? 'Restart battle' : 'Restart match';
 }
 
 function totals() {
@@ -1288,6 +1481,7 @@ function renderScores() {
     let sub = '';
     if (offline) sub = S.names.guest ? 'disconnected' : 'not here yet';
     else if (S.board) sub = [GAMES[S.game].gravity ? '' : r === S.board.starter ? '✕' : '○', active ? (r === me ? 'your turn' : 'their turn') : ''].filter(Boolean).join(' · ');
+    else if (S.table) sub = (n => `${n} ${n === 1 ? GAMES[S.game].unit.replace(/e?s$/, '') : GAMES[S.game].unit}`)(tableCount(S.table, r)) + (active ? (r === me ? ' · your turn' : ' · their turn') : '');
     else if (S.sea) sub = S.sea.phase === 'placing' ? (S.sea.ready[r] ? 'ready' : 'placing…') : `sunk ${S.sea.sunk[r].length} of ${SHIPS.length}`;
     else {
       const g = S.guess, b = g.boards[r];
@@ -1341,6 +1535,34 @@ function renderBoard(away) {
     btn.setAttribute('aria-label', `Row ${Math.floor(i / cols) + 1}, column ${i % cols + 1}${owner ? ', ' + nameOf(owner) : ', empty'}`);
     board.append(btn);
   });
+}
+
+// Reversi, dots and boxes, memory pairs. Rebuilt only when its look changes so a tap is never lost mid-update.
+function renderTable(away) {
+  const t = S.table, box = $('tgrid'), live = !away && t.status === 'playing' && t.turn === me && !t.hold;
+  const sig = JSON.stringify([S.game, t, live, away, S.names]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.className = S.game + (live ? ' live' : '') + (away ? ' dim' : '');
+  box.textContent = '';
+  const btn = (cls, i, label, text) => { const b = el('button', cls, text); b.type = 'button'; b.dataset.i = i; b.setAttribute('aria-label', label); return b; };
+  if (t.cells) {
+    const flipped = new Set(t.flipped), hints = new Set(live ? revMoves(t.cells, me) : []);
+    t.cells.forEach((c, i) => box.append(btn(c + (i === t.last ? ' last' : '') + (flipped.has(i) ? ' flip' : '') + (hints.has(i) ? ' hint' : ''), i,
+      `Row ${Math.floor(i / REV_N) + 1}, column ${i % REV_N + 1}, ${c ? nameOf(c) : hints.has(i) ? 'you can move here' : 'empty'}`)));
+  } else if (t.boxes) {
+    const line = (k, i) => { const o = t[k][i], b = btn(`${k} ${o || 'free'}` + (t.last && t.last.k === k && t.last.i === i ? ' last' : ''), i, `${k === 'h' ? 'Across' : 'Down'} line ${i + 1}, ${o ? nameOf(o) : 'free'}`); b.dataset.k = k; return b; };
+    for (let r = 0; r <= 2 * DOTS_N; r++) for (let c = 0; c <= 2 * DOTS_N; c++) {
+      const R = r >> 1, C = c >> 1;
+      if (r % 2 === 0 && c % 2 === 0) box.append(el('i'));
+      else if (r % 2 === 0) box.append(line('h', R * DOTS_N + C));
+      else if (c % 2 === 0) box.append(line('v', R * (DOTS_N + 1) + C));
+      else { const o = t.boxes[R * DOTS_N + C]; box.append(el('div', o, o ? chars(nameOf(o))[0].toUpperCase() : '')); }
+    }
+  } else {
+    t.faces.forEach((f, i) => box.append(btn(f === -1 ? 'down' : 'up ' + t.owner[i] + (t.hold && t.open.includes(i) ? ' miss' : ''), i,
+      `Card ${i + 1}, ${f === -1 ? 'face down' : PAIR_FACES[f] + (t.owner[i] ? ', found by ' + nameOf(t.owner[i]) : '')}`, f === -1 ? '' : PAIR_FACES[f])));
+  }
 }
 
 // A 10 by 10 grid of buttons, rebuilt only when its look changes so a tap is never lost mid-update.
