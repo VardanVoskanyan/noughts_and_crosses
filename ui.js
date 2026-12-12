@@ -115,7 +115,8 @@ $('seats').addEventListener('click', e => { if (e.target.closest('.empty')) open
 
 /* choosing a game and its mode */
 let setupGame = null;
-const lastMode = {};
+const lastMode = {}, lastGoal = {};
+const goalFor = (g, m) => { const G = (modeOf(g, m) || {}).goal; return G ? (G.values.includes(lastGoal[g + m]) ? lastGoal[g + m] : G.def) : undefined; };
 function renderSetup() {
   const g = setupGame, G = GAMES[g];
   if (!g || !S) return;
@@ -136,6 +137,12 @@ function renderSetup() {
       box.append(b);
     }
   });
+  const GL = (modeOf(g, cur) || {}).goal, goal = goalFor(g, cur);
+  $('goalPick').hidden = !GL;
+  if (GL) {
+    $('goalLabel').textContent = `${GL.label} (${GL.unit})`;
+    paint($('goalBtns'), g + cur + goal, box => { for (const v of GL.values) { const b = el('button', v === goal ? 'on' : '', String(v)); b.type = 'button'; b.dataset.goal = v; b.setAttribute('aria-pressed', String(v === goal)); box.append(b); } });
+  }
   $('setupHelp').textContent = helpOf(g, cur);
   $('startBtn').textContent = on.length < 2 ? 'Invite a friend' : 'Start';
 }
@@ -152,11 +159,18 @@ $('modes').addEventListener('click', e => {
   lastMode[setupGame] = b.dataset.mode;
   renderSetup();
 });
+$('goalBtns').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !setupGame) return;
+  lastGoal[setupGame + (modeOf(setupGame, lastMode[setupGame]) || {}).id] = Number(b.dataset.goal);
+  renderSetup();
+});
 $('startBtn').addEventListener('click', () => {
   if (!S || !setupGame) return;
   if (S.seats.filter(s => s.on).length < 2) return openInvite();
   closeDlg($('setup'));
-  act({ t: 'pick', game: setupGame, mode: (modeOf(setupGame, lastMode[setupGame]) || {}).id });
+  const mid = (modeOf(setupGame, lastMode[setupGame]) || {}).id;
+  act({ t: 'pick', game: setupGame, mode: mid, goal: goalFor(setupGame, mid) });
 });
 $('helpBtn').addEventListener('click', () => {
   const r = S && S.r;
@@ -425,7 +439,7 @@ function seatSub(r, s) {
   const turn = isActive(r, s.id) ? (s.id === me ? 'your turn' : 'their turn') : '';
   const join = (a, b) => [a, b].filter(Boolean).join(' · ');
   switch (r.kind) {
-    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} ${r.pts[s.id] === 1 ? 'line' : 'lines'}` : ''), turn);
+    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} of ${r.goal}` : ''), turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
     case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
@@ -551,7 +565,7 @@ function statusOf(r) {
   switch (r.kind) {
     case 'board':
       if (r.over) return overSt(r, r.pts ? r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ') + ' lines' : '', 'round', 'Play again');
-      if (r.pts) return turnSt(r, `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, `Every five scores a point. ${r.left} ${r.left === 1 ? 'mark' : 'marks'} left in all.`, `${r.left} ${r.left === 1 ? 'mark' : 'marks'} left in all.`);
+      if (r.pts) return turnSt(r, `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, `Every five scores a point. First to ${r.goal} lines wins.`, `First to ${r.goal} lines wins.`);
       return turnSt(r, r.gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, r.queue && r.queue[me].length === 3 ? 'Your faded mark disappears when you play.' : '');
     case 'nest': {
       if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${countOf(r.won, p)}`).join(' · ') + ' boards', 'round', 'Play again');

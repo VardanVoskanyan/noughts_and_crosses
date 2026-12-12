@@ -28,8 +28,9 @@ const GAMES = {
              { id: 'classic', label: 'Classic', blurb: '15 by 15 board.' },
              { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
                help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
-             { id: 'points', label: 'Keep going', blurb: 'A five scores a point and play carries on. Most lines wins.',
-               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. Each player has a fixed number of marks (30 each with two players, 24 with three, 20 with four); when they run out, whoever made the most lines wins.' },
+             { id: 'points', label: 'Keep going', blurb: 'A five scores a point and play carries on. You choose how many lines to play to.',
+               goal: { label: 'Play to', unit: 'lines', values: [2, 3, 5, 7, 10], def: 3 },
+               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. If the board fills up first, whoever has the most lines wins.' },
              { id: 'endless', label: 'Endless', blurb: 'The board grows whenever play gets near an edge.',
                help: 'Starts on a 15 by 15 board. Whenever a mark is placed close to an edge, the board grows on every side (up to 39 by 39), so you can never be cornered. The first to get five in a line wins. Scroll to move around the board.' },
            ] },
@@ -170,7 +171,7 @@ function initState() {
   me = 0;
 }
 
-function freshRound(game, players, mode) {
+function freshRound(game, players, mode, goal) {
   const n = players.length, kind = kindOf(game, mode);
   const base = { game, mode, kind, players, turnId: ++turnSeq, turn: players[0], over: false, winners: [] };
   switch (kind) {
@@ -181,7 +182,7 @@ function freshRound(game, players, mode) {
       const r = { ...base, cols, rows, need, gravity: game === 'four', cells: Array(cols * rows).fill(-1), line: [], last: -1 };
       if (mode === 'fade') r.queue = fill(players, () => []);     // each player's marks, oldest first
       if (mode === 'endless') r.grow = true;
-      if (mode === 'points') { r.pts = fill(players, () => 0); r.used = Array(cols * rows).fill(0); r.left = n * (n === 2 ? 30 : n === 3 ? 24 : 20); }
+      if (mode === 'points') { r.pts = fill(players, () => 0); r.used = Array(cols * rows).fill(0); r.goal = goal; }
       return r;
     }
     case 'nest':
@@ -212,9 +213,11 @@ function freshRound(game, players, mode) {
 }
 
 // Starts a round. Without `keep`, the seats that play and the one that starts rotate from round to round.
-function startRound(game, keep, mode) {
+function startRound(game, keep, mode, goal) {
   let players = keep;
   mode = (modeOf(game, mode) || {}).id || null;
+  const G = (modeOf(game, mode) || {}).goal;
+  goal = G ? (G.values.includes(goal) ? goal : G.def) : null;
   if (!players) {
     const on = S.seats.filter(s => s.on).map(s => s.id);
     if (on.length < 2) return false;
@@ -222,7 +225,7 @@ function startRound(game, keep, mode) {
     players = Array.from({ length: n }, (_, i) => on[(k + i) % on.length]);
   }
   S.game = game; pending = {}; pendingShot = null;
-  S.r = freshRound(game, players.slice(), mode);
+  S.r = freshRound(game, players.slice(), mode, goal);
   return true;
 }
 
@@ -269,7 +272,7 @@ function hostPlay(sid, d) {
           }
           if (run.length >= r.need) { r.pts[sid]++; for (const c of run) { r.used[c] |= 1 << k; if (!r.line.includes(c)) r.line.push(c); } }
         });
-        if (--r.left <= 0 || r.cells.every(c => c !== -1)) { const top = Math.max(...r.players.map(p => r.pts[p])); finish(top ? r.players.filter(p => r.pts[p] === top) : []); }
+        if (r.pts[sid] >= r.goal || r.cells.every(c => c !== -1)) { const top = Math.max(...r.players.map(p => r.pts[p])); finish(top ? r.players.filter(p => r.pts[p] === top) : []); }
         else r.turn = nxt;
         break;
       }
@@ -513,7 +516,7 @@ function hostHello(c, d) {
   if (old && old.c !== c) { try { old.c.close(); } catch (e) {} }
   s.on = true;
   const r = S.r;                                 // a returning player has lost the secret or the fleet it held
-  if (r && !r.over && r.players.includes(s.id) && ((r.kind === 'guess' && (r.phase !== 'setting' || r.ready[s.id])) || (r.kind === 'sea' && (r.phase !== 'placing' || r.ready[s.id])))) startRound(r.game, r.players, r.mode);
+  if (r && !r.over && r.players.includes(s.id) && ((r.kind === 'guess' && (r.phase !== 'setting' || r.ready[s.id])) || (r.kind === 'sea' && (r.phase !== 'placing' || r.ready[s.id])))) startRound(r.game, r.players, r.mode, r.goal);
   dealIn();
   sendTo(s.id, { t: 'chatHistory', items: chatLog });
   push();
@@ -527,7 +530,7 @@ function dealIn() {
   const r = S.r;
   if (!r || r.over || roundInProgress() || r.players.some(p => r.ready && r.ready[p])) return;
   const all = widened(r);
-  if (all.length > r.players.length) startRound(r.game, all, r.mode);
+  if (all.length > r.players.length) startRound(r.game, all, r.mode, r.goal);
 }
 
 function hostSeatLeft(sid) {
@@ -543,10 +546,10 @@ function hostOnData(sid, d) {
   if (!d || typeof d !== 'object' || typeof d.t !== 'string' || !seatOf(sid)) return;
   const r = S.r;
   switch (d.t) {
-    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode)) push(); break;
+    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode, d.goal)) push(); break;
     case 'home': if (S.game) { S.game = null; S.r = null; pending = {}; pendingShot = null; push(); } break;
-    case 'next': if (r && r.over && startRound(r.game, null, r.mode)) push(); break;
-    case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode); push(); } break;
+    case 'next': if (r && r.over && startRound(r.game, null, r.mode, r.goal)) push(); break;
+    case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); push(); } break;
     case 'play': hostPlay(sid, d); break;
     case 'setLen': hostSetLen(d.len); break;
     case 'secretReady': hostSecretReady(sid, d.len); break;
