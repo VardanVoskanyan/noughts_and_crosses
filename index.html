@@ -10,7 +10,7 @@
   --bg: #eef0f7; --card: #ffffff; --soft: #f5f6fb; --ink: #1b2140; --muted: #68708c; --line: #dde1ee;
   --accent: #4b46d8; --on-accent: #ffffff;
   --host: #e2543a; --host-soft: #fde9e4; --guest: #128f86; --guest-soft: #dff4f1;
-  --hit: #2a9d6a; --near: #d99500; --miss: #8f98b3; --warn: #b4491d;
+  --hit: #2a9d6a; --near: #d99500; --miss: #8f98b3; --warn: #b4491d; --sunk: #7d2f22;
   --shadow: 0 1px 2px rgba(27, 33, 64, .06), 0 8px 24px rgba(27, 33, 64, .06);
 }
 @media (prefers-color-scheme: dark) {
@@ -18,7 +18,7 @@
     --bg: #0e1120; --card: #181c30; --soft: #20253d; --ink: #e9ecfa; --muted: #9aa2c0; --line: #2d3352;
     --accent: #8e8bff; --on-accent: #10122a;
     --host: #ff8266; --host-soft: #3a2228; --guest: #45d2c3; --guest-soft: #17343a;
-    --hit: #3dbb85; --near: #f0b53a; --miss: #566082; --warn: #ffa37a;
+    --hit: #3dbb85; --near: #f0b53a; --miss: #566082; --warn: #ffa37a; --sunk: #a8402c;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
   }
 }
@@ -67,6 +67,7 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 #side { display: grid; gap: 14px; }
 #side .card, #main .card { margin-bottom: 0; }
 #main { display: grid; gap: 14px; }
+#main, #side { grid-template-columns: minmax(0, 1fr); }
 
 #share { border-color: var(--accent); }
 #share p { margin: 0 0 10px; font-weight: 600; }
@@ -86,10 +87,10 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 .mid { display: grid; place-items: center; align-content: center; padding: 0 6px; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
 .mid b { font-size: 1.15rem; color: var(--ink); }
 
-#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--soft); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
-@media (max-width: 520px) { #tabs { grid-template-columns: repeat(2, 1fr); } }
-#tabs button { background: transparent; color: var(--muted); padding: 8px 6px; font-size: .88rem; font-weight: 600; border-radius: 10px; }
+#tabs { display: flex; flex-wrap: wrap; gap: 4px; background: var(--soft); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
+#tabs button { flex: 1 0 auto; background: transparent; color: var(--muted); padding: 8px 11px; font-size: .86rem; font-weight: 600; border-radius: 10px; }
 #tabs button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+@media (max-width: 640px) { #tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #tabs::-webkit-scrollbar { display: none; } #tabs button { flex: 0 0 auto; } }
 
 #banner { border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; text-align: center; background: var(--soft); }
 #banner.mine { background: var(--accent); color: var(--on-accent); }
@@ -116,6 +117,36 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 #board button.win { background: var(--hit); color: #fff; border-color: var(--hit); }
 #board.dim { opacity: .45; }
 @keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
+
+#board.drop { gap: 7px; width: min(100%, 500px); padding: 9px; border-radius: 18px; background: var(--accent); }
+#board.drop button { border: 0; border-radius: 50%; background: var(--card); }
+#board.drop button.host { background: var(--host); } #board.drop button.guest { background: var(--guest); }
+#board.drop button.last::after { inset: 24%; border-color: #fff; opacity: .8; }
+#board.drop button.win { box-shadow: inset 0 0 0 5px #fff; }
+
+/* sea battle */
+#seaWrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px 28px; }
+#seaA, #seaB { flex: 0 1 400px; min-width: 0; width: 100%; max-width: 400px; }
+#seaB.small { flex-basis: 220px; max-width: 220px; }
+.sea { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; margin-bottom: 8px; }
+.sea button { aspect-ratio: 1; min-width: 0; padding: 0; background: var(--soft); border: 1px solid var(--line); border-radius: 5px; position: relative; cursor: default; }
+.sea button:hover { filter: none; }
+.sea.live button { cursor: pointer; }
+#seaTarget.live button:not(.hit):not(.miss):hover { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
+.sea button.ship.host { background: var(--host); border-color: var(--host); }
+.sea button.ship.guest { background: var(--guest); border-color: var(--guest); }
+.sea button.ghost { opacity: .45; }
+.sea button.sel { outline: 3px solid var(--accent); outline-offset: -1px; z-index: 1; }
+.sea button.miss::after, #seaLegend .miss::after { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: var(--muted); }
+.sea button.hit, #seaLegend .k.hit { background: var(--near); border-color: var(--near); }
+.sea button.sunk, #seaLegend .k.sunk { background: var(--sunk); border-color: var(--sunk); }
+.sea button.hit::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: .7em; }
+.sea button.last { box-shadow: 0 0 0 2px var(--accent); z-index: 1; }
+#seaErr { text-align: center; min-height: 1.5em; margin: 2px 0; }
+#seaBtns { display: flex; justify-content: center; gap: 8px; margin-bottom: 8px; }
+#seaLegend, #legendCode { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .82rem; color: var(--muted); margin: 8px 0 0; }
+#seaLegend span, #legendCode span { display: inline-flex; align-items: center; gap: 5px; }
+#seaLegend .k { width: 1rem; height: 1rem; border-radius: 4px; border: 1px solid var(--line); background: var(--soft); position: relative; }
 
 /* guessing games */
 .lbl { text-align: center; font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }
@@ -145,6 +176,13 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 .tile.m0 { background: var(--miss); border-color: var(--miss); color: #fff; }
 .grow.shake { animation: shake .3s; }
 @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.fb { flex: none; display: flex; gap: 4px; align-items: center; min-width: 3.5rem; margin-left: 4px; }
+.pb, .pc { width: 1.55rem; height: 1.55rem; border-radius: 50%; display: grid; place-items: center; color: #fff; font-style: normal; font-weight: 800; font-size: .88rem; }
+.pb { background: var(--hit); } .pc { background: var(--near); }
+.fb.small { min-width: 0; margin: 0; } .fb.small .pb, .fb.small .pc { width: 1.15rem; height: 1.15rem; font-size: .68rem; }
+#legendCode .pb, #legendCode .pc { width: 1rem; height: 1rem; }
+.mnum { font-size: .78rem; color: var(--muted); min-width: 1.4rem; text-align: right; }
+.mrow { align-items: center; }
 #gErr { text-align: center; min-height: 1.5em; margin: 0 0 8px; }
 #keys { display: grid; gap: 6px; max-width: 520px; margin: 0 auto; user-select: none; }
 .krow { display: flex; gap: 5px; justify-content: center; }
@@ -254,6 +292,25 @@ tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line)
             <span><i class="tile m1"></i>in the secret, wrong place</span>
             <span><i class="tile m0"></i>not in the secret</span>
           </div>
+          <div id="legendCode" hidden>
+            <span><i class="pb"></i>right digit, right place</span>
+            <span><i class="pc"></i>right digit, wrong place</span>
+          </div>
+        </div>
+
+        <div id="seaPanel" hidden>
+          <div id="seaWrap">
+            <div id="seaA"><p id="seaALabel" class="lbl"></p><div id="seaTarget" class="sea"></div></div>
+            <div id="seaB"><p id="seaBLabel" class="lbl"></p><div id="seaOwn" class="sea"></div></div>
+          </div>
+          <p id="seaErr" class="err" aria-live="polite"></p>
+          <div id="seaBtns" hidden>
+            <button id="shuffleBtn" type="button" class="ghost">Shuffle ships</button>
+            <button id="readyBtn" type="button">Ready</button>
+          </div>
+          <div id="seaLegend">
+            <span><i class="k miss"></i>miss</span><span><i class="k hit"></i>hit</span><span><i class="k sunk"></i>sunk</span>
+          </div>
         </div>
 
         <div id="foot">
@@ -294,17 +351,24 @@ tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line)
 
 /* ---------- constants ---------- */
 const GAMES = {
-  ttt:  { label: 'Noughts & crosses', kind: 'board', size: 3,  need: 3,
+  ttt:  { label: 'Noughts & crosses', kind: 'board', cols: 3, rows: 3, need: 3,
           help: 'Take turns placing your mark. The first to get three in a line (across, down or diagonal) wins the round. The starter alternates each round.' },
-  five: { label: 'Five in a row',     kind: 'board', size: 15, need: 5,
+  five: { label: 'Five in a row',     kind: 'board', cols: 15, rows: 15, need: 5,
           help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round.' },
+  four: { label: 'Four in a row',     kind: 'board', cols: 7, rows: 6, need: 4, gravity: true,
+          help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round.' },
   word: { label: 'Word guess',        kind: 'guess',
           help: 'You both pick a secret English word of the same length at the same time. After a countdown you race to guess each other\'s word in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewer tries wins; with the same number of tries, whoever finished first wins.' },
   eq:   { label: 'Equation guess',    kind: 'guess',
           help: 'You both pick a secret equation of exactly 8 characters at the same time, such as 12+35=47. It must be true. After a countdown you race to guess each other\'s equation in 6 tries, and every guess must also be a true equation. Colours work as in word guess. Fewer tries wins; with the same number of tries, whoever finished first wins.' },
+  code: { label: 'Bulls & cows',      kind: 'guess', tries: 10,
+          help: 'You both pick a secret code of 4 different digits at the same time. After a countdown you race to crack each other\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewer tries wins; with the same number of tries, whoever finished first wins.' },
+  sea:  { label: 'Sea battle',        kind: 'sea',
+          help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.' },
 };
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60;
 const PEER_PREFIX = 'xo-room-';
+const tries = game => GAMES[game].tries || MAX_TRIES;
 
 const $ = id => document.getElementById(id);
 const other = r => (r === 'host' ? 'guest' : 'host');
@@ -320,14 +384,14 @@ function cleanName(s, fallback) {
 }
 
 // Returns the winning cells through idx, or null.
-function findLine(cells, size, need, idx) {
-  const m = cells[idx], r0 = Math.floor(idx / size), c0 = idx % size;
+function findLine(cells, cols, rows, need, idx) {
+  const m = cells[idx], r0 = Math.floor(idx / cols), c0 = idx % cols;
   for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
     const line = [idx];
     for (const s of [1, -1]) {
       let r = r0 + dr * s, c = c0 + dc * s;
-      while (r >= 0 && r < size && c >= 0 && c < size && cells[r * size + c] === m) {
-        line.push(r * size + c); r += dr * s; c += dc * s;
+      while (r >= 0 && r < rows && c >= 0 && c < cols && cells[r * cols + c] === m) {
+        line.push(r * cols + c); r += dr * s; c += dc * s;
       }
     }
     if (line.length >= need) return line;
@@ -397,10 +461,23 @@ function checkEq(s) {
 }
 const normEq = s => checkEq(s).text || null;
 
+// Bulls and cows: a code of 4 different digits. { text } or { error }.
+function checkCode(s) {
+  if (typeof s !== 'string' || !/^\d{4}$/.test(s)) return { error: 'Use exactly 4 digits.' };
+  if (new Set(s).size !== 4) return { error: 'Each digit can be used only once.' };
+  return { text: s };
+}
+// [bulls, cows]: right digit in the right place, right digit in the wrong place.
+function markCode(secret, guess) {
+  let bulls = 0, cows = 0;
+  for (let i = 0; i < 4; i++) { if (guess[i] === secret[i]) bulls++; else if (secret.includes(guess[i])) cows++; }
+  return [bulls, cows];
+}
+
 // Shape check used on anything that arrives over the network.
-const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : null);
+const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : game === 'code' ? checkCode(s).text || null : null);
 // Full check used on what this player types.
-const checkEntry = (game, s) => (game === 'word' ? checkWord(s) : checkEq(s));
+const checkEntry = (game, s) => (game === 'word' ? checkWord(s) : game === 'code' ? checkCode(s) : checkEq(s));
 const wordKnown = w => wordsState !== 'ready' || WORDS.has(w.toLowerCase());
 
 // 2 = right place, 1 = wrong place, 0 = not in the secret.
@@ -410,6 +487,12 @@ function markGuess(secret, guess) {
   g.forEach((c, i) => { if (marks[i] === 0 && left[c] > 0) { marks[i] = 1; left[c]--; } });
   return marks;
 }
+
+const marksFor = (game, secret, guess) => (game === 'code' ? markCode(secret, guess) : markGuess(secret, guess));
+const isSolved = (game, marks) => (game === 'code' ? marks[0] === 4 : marks.every(x => x === 2));
+const validMarks = (game, m, len) => Array.isArray(m) && (game === 'code'
+  ? m.length === 2 && m.every(x => Number.isInteger(x) && x >= 0) && m[0] + m[1] <= 4
+  : m.length === len && m.every(x => x === 0 || x === 1 || x === 2));
 
 /* ---------- session state ---------- */
 let code = null;        // room code from the URL hash
@@ -425,26 +508,30 @@ let waiting = false;    // guest only: a request is on its way to the host
 let waitTimer = 0;
 
 function freshBoard(game, round) {
-  const n = GAMES[game].size ** 2, starter = round % 2 === 1 ? 'host' : 'guest';
+  const n = GAMES[game].cols * GAMES[game].rows, starter = round % 2 === 1 ? 'host' : 'guest';
   return { cells: Array(n).fill(''), turn: starter, starter, status: 'playing', winner: null, line: [], last: -1 };
 }
 let wordLen = 5;        // host only: the word length last agreed on
 function freshGuess(game) {
   const nb = () => ({ guesses: [], done: false, solved: false, secret: '' });
-  return { phase: 'setting', len: game === 'eq' ? EQ_LEN : wordLen, ready: { host: false, guest: false }, count: 0,
+  return { phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : wordLen, ready: { host: false, guest: false }, count: 0,
            boards: { host: nb(), guest: nb() }, finished: [], result: null, turnId: ++turnSeq };
 }
 function startGame(game) {
   S.game = game;
   S.rounds[game]++;
   pendingGuess = null;
-  if (GAMES[game].kind === 'board') { S.board = freshBoard(game, S.rounds[game]); S.guess = null; }
-  else { S.guess = freshGuess(game); S.board = null; }
+  pendingShot = null;
+  S.board = S.guess = S.sea = null;
+  const kind = GAMES[game].kind;
+  if (kind === 'board') S.board = freshBoard(game, S.rounds[game]);
+  else if (kind === 'guess') S.guess = freshGuess(game);
+  else S.sea = freshSea(S.rounds[game]);
 }
 function initState() {
   const scores = {}, rounds = {};
   for (const g in GAMES) { scores[g] = { host: 0, guest: 0, draws: 0 }; rounds[g] = 0; }
-  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, history: [], board: null, guess: null };
+  S = { names: { host: myName, guest: '' }, connected: false, game: 'ttt', scores, rounds, history: [], board: null, guess: null, sea: null };
   startGame('ttt');
 }
 
@@ -463,11 +550,17 @@ function record(result) {
 function hostMove(role, i) {
   const b = S.board;
   if (!b || !S.connected || b.status !== 'playing' || b.turn !== role) return;
-  if (!Number.isInteger(i) || i < 0 || i >= b.cells.length || b.cells[i]) return;
-  const { size, need } = GAMES[S.game];
+  if (!Number.isInteger(i) || i < 0 || i >= b.cells.length) return;
+  const { cols, rows, need, gravity } = GAMES[S.game];
+  if (gravity) {                                 // the disc falls to the lowest free cell of its column
+    const c = i % cols;
+    i = -1;
+    for (let r = rows - 1; r >= 0; r--) if (!b.cells[r * cols + c]) { i = r * cols + c; break; }
+    if (i < 0) return;
+  } else if (b.cells[i]) return;
   b.cells[i] = role === b.starter ? 'X' : 'O';
   b.last = i;
-  const line = findLine(b.cells, size, need, i);
+  const line = findLine(b.cells, cols, rows, need, i);
   if (line) { b.status = 'over'; b.winner = role; b.line = line; record(role); }
   else if (b.cells.every(Boolean)) { b.status = 'over'; b.winner = 'draw'; record('draw'); }
   else b.turn = other(role);
@@ -475,8 +568,8 @@ function hostMove(role, i) {
 }
 
 function hostNext() {
-  const b = S.board, g = S.guess;
-  if ((b && b.status === 'over') || (g && g.phase === 'matchover')) startGame(S.game); else return;
+  const b = S.board, g = S.guess, w = S.sea;
+  if ((b && b.status === 'over') || (g && g.phase === 'matchover') || (w && w.phase === 'over')) startGame(S.game); else return;
   push();
 }
 
@@ -526,7 +619,7 @@ function hostGuess(role, raw) {
   if (S.game === 'word' && !wordKnown(text)) return;
   if (role === 'guest') {
     if (!mySecret || mySecret.turnId !== g.turnId) return;
-    applyMarks('guest', text, markGuess(mySecret.text, text), mySecret.text);
+    applyMarks('guest', text, marksFor(S.game, mySecret.text, text), mySecret.text);
   } else {
     if (pendingGuess) return;
     pendingGuess = text;
@@ -540,7 +633,7 @@ function hostMarks(d) {
   const g = S.guess;
   if (!g || g.phase !== 'guessing' || !pendingGuess || d.text !== pendingGuess) return;
   const m = d.marks;
-  if (!Array.isArray(m) || m.length !== g.len || !m.every(x => x === 0 || x === 1 || x === 2)) return;
+  if (!validMarks(S.game, m, g.len)) return;
   const text = pendingGuess;
   pendingGuess = null;
   applyMarks('host', text, m.slice(), d.secret);
@@ -549,20 +642,80 @@ function hostMarks(d) {
 function applyMarks(role, text, marks, secret) {
   const g = S.guess, b = g.boards[role];
   b.guesses.push({ text, marks });
-  const solved = marks.every(x => x === 2);
-  if (solved || b.guesses.length >= MAX_TRIES) {
+  const solved = isSolved(S.game, marks);
+  if (solved || b.guesses.length >= tries(S.game)) {
     let shown = solved ? text : normSecret(S.game, secret);
     if (!shown || chars(shown).length !== g.len) shown = '?';
     b.done = true; b.solved = solved; b.secret = shown;
     g.finished.push(role);
     if (g.boards.host.done && g.boards.guest.done) {
       g.phase = 'matchover';
-      const cost = r => (g.boards[r].solved ? g.boards[r].guesses.length : MAX_TRIES + 1);
+      const cost = r => (g.boards[r].solved ? g.boards[r].guesses.length : tries(S.game) + 1);
       const ch = cost('host'), cg = cost('guest');   // fewer tries wins; same tries: first to finish
-      g.result = ch < cg ? 'host' : cg < ch ? 'guest' : ch > MAX_TRIES ? 'draw' : g.finished[0];
+      g.result = ch < cg ? 'host' : cg < ch ? 'guest' : ch > tries(S.game) ? 'draw' : g.finished[0];
       record(g.result);
     }
   }
+  push();
+}
+
+/* sea battle: each fleet stays in its owner's browser, which reports hit, miss or sunk */
+function freshSea(round) {
+  return { phase: 'placing', ready: { host: false, guest: false }, turn: round % 2 === 1 ? 'host' : 'guest',
+           shots: { host: [], guest: [] }, sunk: { host: [], guest: [] }, last: null, winner: null,
+           fleets: { host: null, guest: null }, turnId: ++turnSeq };
+}
+function hostSeaReady(role) {
+  const g = S.sea;
+  if (g && S.connected && g.phase === 'placing' && !g.ready[role]) {
+    g.ready[role] = true;
+    if (g.ready.host && g.ready.guest) g.phase = 'firing';
+  }
+  push();
+}
+function hostShot(role, i) {
+  const g = S.sea;
+  if (!g || !S.connected || g.phase !== 'firing' || g.turn !== role) return;
+  if (!Number.isInteger(i) || i < 0 || i >= SEA_N * SEA_N || g.shots[role].some(x => x.i === i)) return;
+  if (role === 'guest') {
+    const f = myFleet();
+    if (!f) return;
+    applyShot('guest', i, resolveShot(f.ships, new Set(g.shots.guest.map(x => x.i)).add(i), i));
+  } else {
+    if (pendingShot !== null) return;
+    pendingShot = i;
+    send({ t: 'shot', i, turnId: g.turnId });
+    setTimeout(() => { if (pendingShot === i) { pendingShot = null; render(); } }, 6000);
+  }
+}
+const validCells = (a, min, max) => Array.isArray(a) && a.length >= min && a.length <= max
+  && a.every(c => Number.isInteger(c) && c >= 0 && c < SEA_N * SEA_N) && new Set(a).size === a.length;
+function hostShotResult(d) {
+  const g = S.sea;
+  if (!g || g.phase !== 'firing' || pendingShot === null || d.i !== pendingShot) return;
+  const i = pendingShot, hit = d.hit === true;
+  pendingShot = null;
+  const sunk = hit && validCells(d.sunk, 2, 5) && d.sunk.includes(i) ? d.sunk.slice() : null;
+  applyShot('host', i, { hit, sunk }, d.fleet);
+}
+function applyShot(role, i, res, oppFleet) {
+  const g = S.sea;
+  g.shots[role].push({ i, hit: res.hit });
+  if (res.sunk) g.sunk[role].push(res.sunk);
+  g.last = { by: role, i, hit: res.hit, sunk: !!res.sunk };
+  if (g.shots[role].filter(x => x.hit).length >= FLEET_CELLS) {
+    g.phase = 'over'; g.winner = role;
+    record(role);
+    const f = myFleet();
+    g.fleets.host = f ? fleetCells(f.ships) : null;
+    if (role === 'host' && validCells(oppFleet, FLEET_CELLS, FLEET_CELLS)) g.fleets.guest = oppFleet.slice();
+  } else if (!res.hit) g.turn = other(role);
+  push();
+}
+function hostFleet(d) {                         // the guest shows its surviving ships after winning
+  const g = S.sea;
+  if (!g || g.phase !== 'over' || g.fleets.guest || !validCells(d.cells, FLEET_CELLS, FLEET_CELLS)) return;
+  g.fleets.guest = d.cells.slice();
   push();
 }
 
@@ -592,6 +745,8 @@ function hostOnData(d) {
       S.connected = true;
       const g = S.guess;                       // a rejoining guest has lost the secret it set
       if (g && g.phase !== 'matchover' && (g.phase !== 'setting' || g.ready.guest)) { S.guess = freshGuess(S.game); pendingGuess = null; }
+      const w = S.sea;                         // ...and the fleet it placed
+      if (w && w.phase !== 'over' && (w.phase !== 'placing' || w.ready.guest)) { S.sea = freshSea(S.rounds[S.game]); pendingShot = null; }
       send({ t: 'chatHistory', items: chatLog });
       push();
       break;
@@ -604,6 +759,10 @@ function hostOnData(d) {
     case 'secretReady': hostSecretReady('guest', d.len); break;
     case 'guess': hostGuess('guest', d.text); break;
     case 'marks': hostMarks(d); break;
+    case 'seaReady': hostSeaReady('guest'); break;
+    case 'shot': hostShot('guest', d.i); break;
+    case 'shotResult': hostShotResult(d); break;
+    case 'fleet': hostFleet(d); break;
     case 'chat': hostChat('guest', d.text); break;
   }
 }
@@ -616,7 +775,7 @@ function validState(s) {
     const isResult = r => isRole(r) || r === 'draw';
     const out = {
       names: { host: cleanName(s.names.host, 'Host'), guest: cleanName(s.names.guest, 'Friend') },
-      connected: true, game: s.game, scores: {}, board: null, guess: null,
+      connected: true, game: s.game, scores: {}, board: null, guess: null, sea: null,
       history: (Array.isArray(s.history) ? s.history : []).slice(-HISTORY_KEEP)
         .filter(h => h && Object.hasOwn(GAMES, h.game) && isResult(h.result))
         .map(h => ({ game: h.game, result: h.result })),
@@ -626,7 +785,7 @@ function validState(s) {
       out.scores[g] = { host: cnt(x.host), guest: cnt(x.guest), draws: cnt(x.draws) };
     }
     if (GAMES[s.game].kind === 'board') {
-      const b = s.board, n = GAMES[s.game].size ** 2;
+      const b = s.board, n = GAMES[s.game].cols * GAMES[s.game].rows;
       if (!Array.isArray(b.cells) || b.cells.length !== n) return null;
       if (!b.cells.every(c => c === '' || c === 'X' || c === 'O')) return null;
       if (!isRole(b.turn) || !isRole(b.starter)) return null;
@@ -637,19 +796,19 @@ function validState(s) {
         line: Array.isArray(b.line) ? b.line.filter(i => Number.isInteger(i) && i >= 0 && i < n).slice(0, n) : [],
         last: Number.isInteger(b.last) && b.last >= 0 && b.last < n ? b.last : -1,
       };
-    } else {
+    } else if (GAMES[s.game].kind === 'guess') {
       const g = s.guess;
       if (!['setting', 'countdown', 'guessing', 'matchover'].includes(g.phase)) return null;
       if (!Number.isInteger(g.len) || g.len < WORD_MIN || g.len > WORD_MAX) return null;
       const str = x => (typeof x === 'string' ? chars(x).slice(0, 8).join('') : '?');
       const board = b => {
-        if (!Array.isArray(b.guesses) || b.guesses.length > MAX_TRIES) throw 0;
+        if (!Array.isArray(b.guesses) || b.guesses.length > tries(s.game)) throw 0;
         return {
           done: b.done === true, solved: b.solved === true, secret: b.done === true ? str(b.secret) : '',
           guesses: b.guesses.map(x => {
             const text = str(x.text);
-            if (chars(text).length !== g.len || !Array.isArray(x.marks) || x.marks.length !== g.len) throw 0;
-            return { text, marks: x.marks.map(m => (m === 2 ? 2 : m === 1 ? 1 : 0)) };
+            if (chars(text).length !== g.len || !validMarks(s.game, x.marks, g.len)) throw 0;
+            return { text, marks: x.marks.slice() };
           }),
         };
       };
@@ -658,6 +817,22 @@ function validState(s) {
         ready: { host: g.ready.host === true, guest: g.ready.guest === true },
         boards: { host: board(g.boards.host), guest: board(g.boards.guest) },
         result: isResult(g.result) ? g.result : null,
+      };
+    } else {
+      const g = s.sea, cellOk = c => Number.isInteger(c) && c >= 0 && c < SEA_N * SEA_N;
+      if (!['placing', 'firing', 'over'].includes(g.phase) || !isRole(g.turn)) return null;
+      const shots = a => { if (!Array.isArray(a) || a.length > SEA_N * SEA_N) throw 0; return a.map(x => { if (!cellOk(x.i)) throw 0; return { i: x.i, hit: x.hit === true }; }); };
+      const lists = a => { if (!Array.isArray(a) || a.length > SHIPS.length) throw 0; return a.map(l => { if (!Array.isArray(l) || l.length > 5 || !l.every(cellOk)) throw 0; return l.slice(); }); };
+      const cells = a => (Array.isArray(a) && a.length <= FLEET_CELLS && a.every(cellOk) ? a.slice() : null);
+      const l = g.last;
+      out.sea = {
+        phase: g.phase, turn: g.turn, turnId: cnt(g.turnId),
+        ready: { host: g.ready.host === true, guest: g.ready.guest === true },
+        shots: { host: shots(g.shots.host), guest: shots(g.shots.guest) },
+        sunk: { host: lists(g.sunk.host), guest: lists(g.sunk.guest) },
+        last: l && isRole(l.by) && cellOk(l.i) ? { by: l.by, i: l.i, hit: l.hit === true, sunk: l.sunk === true } : null,
+        winner: isRole(g.winner) ? g.winner : null,
+        fleets: { host: cells(g.fleets.host), guest: cells(g.fleets.guest) },
       };
     }
     return out;
@@ -676,6 +851,7 @@ function guestOnData(d) {
       S = s; me = 'guest'; hadSession = true; attempts = 0; setWaiting(false);
       if (first) { hideNotice(); showApp(); }
       render();
+      if (S.sea && S.sea.phase === 'over' && !S.sea.fleets.guest && myFleet()) send({ t: 'fleet', cells: fleetCells(fleet.ships) });
       break;
     }
     case 'guess': {                            // the host is guessing the secret held here
@@ -684,9 +860,16 @@ function guestOnData(d) {
       if (!mySecret || mySecret.turnId !== g.turnId || d.turnId !== g.turnId) return;
       const text = normSecret(S.game, d.text);
       if (!text || chars(text).length !== chars(mySecret.text).length) return;
-      const marks = markGuess(mySecret.text, text);
-      const end = marks.every(x => x === 2) || g.boards.host.guesses.length + 1 >= MAX_TRIES;
+      const marks = marksFor(S.game, mySecret.text, text);
+      const end = isSolved(S.game, marks) || g.boards.host.guesses.length + 1 >= tries(S.game);
       send({ t: 'marks', text, marks, secret: end ? mySecret.text : undefined });
+      break;
+    }
+    case 'shot': {                             // the host fires at the fleet held here
+      const g = S && S.sea, f = g && myFleet();
+      if (!f || g.phase !== 'firing' || d.turnId !== g.turnId || !Number.isInteger(d.i) || d.i < 0 || d.i >= SEA_N * SEA_N) return;
+      const set = new Set(g.shots.host.map(x => x.i)).add(d.i), res = resolveShot(f.ships, set, d.i), cells = fleetCells(f.ships);
+      send({ t: 'shotResult', i: d.i, hit: res.hit, sunk: res.sunk, fleet: cells.every(c => set.has(c)) ? cells : undefined });
       break;
     }
     case 'chat':
@@ -724,7 +907,8 @@ $('board').addEventListener('click', e => {
   const btn = e.target.closest('button');
   if (!btn || !S || !S.board) return;
   const i = Number(btn.dataset.i), b = S.board;
-  if (b.status !== 'playing' || b.turn !== me || b.cells[i]) return;
+  if (b.status !== 'playing' || b.turn !== me) return;
+  if (GAMES[S.game].gravity ? b.cells[i % GAMES[S.game].cols] : b.cells[i]) return;   // column full, or cell taken
   act({ t: 'move', i }, () => hostMove('host', i));
 });
 
@@ -733,6 +917,7 @@ $('nextBtn').addEventListener('click', () => act({ t: 'next' }, hostNext));
 function roundInProgress() {
   const b = S.board, g = S.guess;
   if (b) return b.status === 'playing' && b.cells.some(Boolean);
+  if (S.sea) return S.sea.phase === 'firing';
   return g.phase === 'countdown' || g.phase === 'guessing';
 }
 
@@ -770,7 +955,7 @@ function showErr(text) {
 
 function typeChar(ch) {
   if (!formMode() || entry.length >= entryMax()) return;
-  if (S.game === 'word' ? !/^[A-Z]$/.test(ch) : !/^[0-9+\-*\/=]$/.test(ch)) return;
+  if (!(S.game === 'word' ? /^[A-Z]$/ : S.game === 'code' ? /^[0-9]$/ : /^[0-9+\-*\/=]$/).test(ch)) return;
   entry.push(ch);
   $('gErr').textContent = '';
   renderGuess();
@@ -836,6 +1021,66 @@ $('chatForm').addEventListener('submit', e => {
   if (me === 'host') hostChat('host', text); else send({ t: 'chat', text });
 });
 
+/* ---------- sea battle: placing and firing ---------- */
+const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
+let fleet = null;        // { turnId, ships: [{ len, r, c, h }], sel }: never leaves this browser during a battle
+let pendingShot = null;  // host only: shot waiting for the guest's answer
+
+const shipCells = s => Array.from({ length: s.len }, (_, k) => (s.h ? s.r * SEA_N + s.c + k : (s.r + k) * SEA_N + s.c));
+const fleetCells = ships => ships.flatMap(shipCells);
+function shipFits(ships, skip, s) {
+  if (s.r < 0 || s.c < 0 || (s.h ? s.c + s.len : s.c + 1) > SEA_N || (s.h ? s.r + 1 : s.r + s.len) > SEA_N) return false;
+  const taken = new Set(ships.flatMap((o, k) => (k === skip ? [] : shipCells(o))));
+  return shipCells(s).every(c => !taken.has(c));
+}
+function randomFleet() {
+  const ships = [], rnd = n => Math.floor(Math.random() * n);
+  for (const len of SHIPS) for (;;) {
+    const h = Math.random() < 0.5, s = { len, h, r: rnd(h ? SEA_N : SEA_N - len + 1), c: rnd(h ? SEA_N - len + 1 : SEA_N) };
+    if (shipFits(ships, -1, s)) { ships.push(s); break; }
+  }
+  return ships;
+}
+function resolveShot(ships, shotSet, i) {
+  const ship = ships.find(s => shipCells(s).includes(i));
+  if (!ship) return { hit: false, sunk: null };
+  const cells = shipCells(ship);
+  return { hit: true, sunk: cells.every(c => shotSet.has(c)) ? cells : null };
+}
+const myFleet = () => (fleet && S && S.sea && fleet.turnId === S.sea.turnId ? fleet : null);
+const seaEditing = () => !!(S && S.sea && S.sea.phase === 'placing' && !S.sea.ready[me] && !(me === 'host' && !S.connected) && myFleet());
+
+$('seaOwn').addEventListener('click', e => {
+  const cell = e.target.closest('button');
+  if (!cell || !seaEditing()) return;
+  const i = Number(cell.dataset.i), ships = fleet.ships, at = ships.findIndex(s => shipCells(s).includes(i));
+  const clamp = s => { if (s.h) s.c = Math.min(s.c, SEA_N - s.len); else s.r = Math.min(s.r, SEA_N - s.len); return s; };
+  let err = '';
+  if (at >= 0 && at !== fleet.sel) fleet.sel = at;
+  else if (at >= 0) {
+    const turned = clamp({ ...ships[at], h: !ships[at].h });
+    if (shipFits(ships, at, turned)) ships[at] = turned; else err = 'No room to turn it there. Move it first.';
+  } else if (fleet.sel !== null) {
+    const moved = clamp({ ...ships[fleet.sel], r: Math.floor(i / SEA_N), c: i % SEA_N });
+    if (shipFits(ships, fleet.sel, moved)) ships[fleet.sel] = moved; else err = 'It would overlap another ship there.';
+  } else err = 'Tap a ship first.';
+  $('seaErr').textContent = err;
+  renderSea(false);
+});
+$('shuffleBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  fleet.ships = randomFleet(); fleet.sel = null; $('seaErr').textContent = '';
+  renderSea(false);
+});
+$('readyBtn').addEventListener('click', () => { if (seaEditing()) act({ t: 'seaReady' }, () => hostSeaReady('host')); });
+$('seaTarget').addEventListener('click', e => {
+  const cell = e.target.closest('button'), g = S && S.sea;
+  if (!cell || !g || g.phase !== 'firing' || g.turn !== me) return;
+  const i = Number(cell.dataset.i);
+  if (g.shots[me].some(x => x.i === i)) return;
+  act({ t: 'shot', i }, () => hostShot('host', i));
+});
+
 /* ---------- rendering (text only goes in through textContent) ---------- */
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -850,6 +1095,7 @@ const who = r => (r === me ? 'You' : nameOf(r));
 function isActive(r) {
   if (me === 'host' && !S.connected) return false;
   if (S.board) return S.board.status === 'playing' && S.board.turn === r;
+  if (S.sea) return S.sea.phase === 'placing' ? !S.sea.ready[r] : S.sea.phase === 'firing' && S.sea.turn === r;
   const g = S.guess;
   return g.phase === 'setting' ? !g.ready[r] : g.phase === 'guessing' ? !g.boards[r].done : false;
 }
@@ -866,13 +1112,18 @@ function render() {
   renderSheet();
 
   const tabs = $('tabs');
-  tabs.textContent = '';
-  for (const g in GAMES) {
-    const b = el('button', g === S.game ? 'on' : '', GAMES[g].label);
+  if (!tabs.children.length) for (const g in GAMES) {
+    const b = el('button', '', GAMES[g].label);
     b.type = 'button'; b.dataset.game = g;
-    if (g === S.game) b.setAttribute('aria-current', 'true');
     tabs.append(b);
   }
+  for (const b of tabs.children) {
+    const on = b.dataset.game === S.game;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    if (on && tabs.dataset.game !== S.game) tabs.scrollLeft = b.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2;
+  }
+  tabs.dataset.game = S.game;
   $('helpText').textContent = GAMES[S.game].help;
 
   let status = '', detail = '', next = '', tone = '';
@@ -883,6 +1134,7 @@ function render() {
 
   $('board').hidden = !S.board;
   $('guessPanel').hidden = !S.guess;
+  $('seaPanel').hidden = !S.sea;
   if (S.board) {
     const b = S.board, mark = r => (r === b.starter ? '✕' : '○');
     if (b.status === 'over') {
@@ -890,26 +1142,26 @@ function render() {
       tone = b.winner === 'draw' ? 'draw' : b.winner === me ? 'good' : 'bad';
       detail = ''; next = 'Play again';
     } else if (!away) {
-      status = b.turn === me ? `Your turn: place your ${mark(me)}` : `${nameOf(b.turn)}'s turn`;
+      status = b.turn !== me ? `${nameOf(b.turn)}'s turn` : GAMES[S.game].gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${mark(me)}`;
       tone = b.turn === me ? 'mine' : '';
       detail = b.turn === me ? '' : 'Waiting for their move…';
     }
     renderBoard(away);
-  } else {
-    const g = S.guess, isWord = S.game === 'word', thing = isWord ? 'word' : 'equation';
+  } else if (S.guess) {
+    const g = S.guess, isWord = S.game === 'word', thing = { word: 'word', eq: 'equation', code: 'code' }[S.game], T = tries(S.game);
     const opp = other(me), mb = g.boards[me], ob = g.boards[opp];
     const mine = mySecret && mySecret.turnId === g.turnId ? mySecret.text : '';
     if (g.phase === 'setting' && !away) {
       if (!g.ready[me]) {
         status = `Pick a secret ${thing} for ${nameOf(opp)}`; tone = 'mine';
-        detail = (isWord ? `A real English word of ${g.len} letters.` : 'A true equation of exactly 8 characters, like 12+35=47.')
+        detail = (isWord ? `A real English word of ${g.len} letters.` : S.game === 'code' ? 'Four different digits, like 4071.' : 'A true equation of exactly 8 characters, like 12+35=47.')
           + (g.ready[opp] ? ` ${nameOf(opp)} is ready.` : ' You both pick at the same time.');
       } else { status = `Waiting for ${nameOf(opp)} to pick`; detail = `Your secret is ${dispText(mine)}.`; }
     } else if (g.phase === 'countdown' && !away) {
       status = 'Get ready…'; detail = `Guess ${nameOf(opp)}'s ${thing} before they guess yours.`;
     } else if (g.phase === 'guessing' && !away) {
-      const theirs = ob.done ? `${nameOf(opp)} ${ob.solved ? `solved yours in ${ob.guesses.length}` : 'ran out of tries'}.` : `${nameOf(opp)} is on try ${ob.guesses.length + 1} of ${MAX_TRIES}.`;
-      if (!mb.done) { status = `Guess ${nameOf(opp)}'s ${thing}: try ${mb.guesses.length + 1} of ${MAX_TRIES}`; tone = 'mine'; detail = theirs; }
+      const theirs = ob.done ? `${nameOf(opp)} ${ob.solved ? `solved yours in ${ob.guesses.length}` : 'ran out of tries'}.` : `${nameOf(opp)} is on try ${ob.guesses.length + 1} of ${T}.`;
+      if (!mb.done) { status = `Guess ${nameOf(opp)}'s ${thing}: try ${mb.guesses.length + 1} of ${T}`; tone = 'mine'; detail = theirs; }
       else { status = mb.solved ? `Solved in ${mb.guesses.length}! Waiting for ${nameOf(opp)}` : `Out of tries: it was ${dispText(mb.secret)}`; detail = theirs; }
     } else if (g.phase === 'matchover') {
       const line = r => { const b = g.boards[r]; return `${who(r)} ${b.solved ? `solved ${dispText(b.secret)} in ${b.guesses.length}` : `did not solve ${dispText(b.secret)}`}`; };
@@ -920,6 +1172,28 @@ function render() {
       next = 'New match';
     }
     renderGuess();
+  } else {
+    const g = S.sea, opp = other(me);
+    if (g.phase === 'placing' && !away) {
+      if (!g.ready[me]) {
+        status = 'Place your fleet'; tone = 'mine';
+        detail = 'Tap a ship to pick it, tap a square to move it there, tap the ship again to turn it.' + (g.ready[opp] ? ` ${nameOf(opp)} is ready.` : '');
+      } else { status = `Waiting for ${nameOf(opp)} to place their fleet`; detail = 'Your fleet is locked in.'; }
+    } else if (g.phase === 'firing' && !away) {
+      const l = g.last;
+      const what = !l ? '' : l.by === me ? (l.sunk ? 'You sank a ship!' : l.hit ? 'Hit!' : 'You missed.')
+        : l.sunk ? `${nameOf(opp)} sank one of your ships.` : l.hit ? `${nameOf(opp)} hit one of your ships.` : `${nameOf(opp)} missed.`;
+      if (g.turn === me) {
+        status = l && l.by === me && l.hit ? `${what} Fire again` : `Your turn: fire at ${nameOf(opp)}'s waters`; tone = 'mine';
+        detail = l && l.by !== me ? what : 'Tap a square to fire. A hit gives you another shot.';
+      } else { status = `${nameOf(opp)} is aiming…`; detail = what; }
+    } else if (g.phase === 'over') {
+      status = g.winner === me ? 'You won the battle!' : `${nameOf(g.winner)} won the battle`;
+      tone = g.winner === me ? 'good' : 'bad';
+      detail = `${who(g.winner)} sank all ${SHIPS.length} ships in ${g.shots[g.winner].length} shots.`;
+      next = 'New battle';
+    }
+    renderSea(away);
   }
   $('banner').className = tone;
   $('status').textContent = status;
@@ -928,7 +1202,7 @@ function render() {
   $('nextBtn').hidden = !next;
   $('nextBtn').textContent = next;
   $('restartBtn').hidden = !!next;
-  $('restartBtn').textContent = S.board ? 'Restart round' : 'Restart match';
+  $('restartBtn').textContent = S.board ? 'Restart round' : S.sea ? 'Restart battle' : 'Restart match';
 }
 
 function totals() {
@@ -947,11 +1221,12 @@ function renderScores() {
     const w = el('div', 'who');
     let sub = '';
     if (offline) sub = S.names.guest ? 'disconnected' : 'not here yet';
-    else if (S.board) sub = (r === S.board.starter ? '✕' : '○') + (active ? (r === me ? ' · your turn' : ' · their turn') : '');
+    else if (S.board) sub = [GAMES[S.game].gravity ? '' : r === S.board.starter ? '✕' : '○', active ? (r === me ? 'your turn' : 'their turn') : ''].filter(Boolean).join(' · ');
+    else if (S.sea) sub = S.sea.phase === 'placing' ? (S.sea.ready[r] ? 'ready' : 'placing…') : `sunk ${S.sea.sunk[r].length} of ${SHIPS.length}`;
     else {
       const g = S.guess, b = g.boards[r];
       if (g.phase === 'setting') sub = g.ready[r] ? 'ready' : 'picking…';
-      else if (g.phase !== 'countdown') sub = b.done ? (b.solved ? `solved in ${b.guesses.length}` : 'out of tries') : `try ${b.guesses.length + 1} of ${MAX_TRIES}`;
+      else if (g.phase !== 'countdown') sub = b.done ? (b.solved ? `solved in ${b.guesses.length}` : 'out of tries') : `try ${b.guesses.length + 1} of ${tries(S.game)}`;
     }
     w.append(el('b', '', (offline && !S.names.guest ? 'Friend' : nameOf(r)) + (r === me ? ' (you)' : '')), el('span', '', sub));
     d.append(el('span', 'n', String(t[r])), w);
@@ -985,25 +1260,68 @@ function renderSheet() {
 }
 
 function renderBoard(away) {
-  const b = S.board, size = GAMES[S.game].size, board = $('board');
-  board.style.setProperty('--n', size);
-  board.classList.toggle('big', size > 3);
+  const b = S.board, { cols, gravity } = GAMES[S.game], board = $('board');
+  board.style.setProperty('--n', cols);
+  board.classList.toggle('big', cols > 7);
+  board.classList.toggle('drop', !!gravity);
   board.classList.toggle('myturn', !away && b.status === 'playing' && b.turn === me);
   board.classList.toggle('dim', away);
   const win = new Set(b.line);
   board.textContent = '';
   b.cells.forEach((c, i) => {
     const owner = !c ? '' : (c === 'X') === (b.starter === 'host') ? 'host' : 'guest';
-    const btn = el('button', owner + (win.has(i) ? ' win' : '') + (i === b.last ? ' last' : ''), c === 'X' ? '✕' : c === 'O' ? '○' : '');
+    const btn = el('button', owner + (win.has(i) ? ' win' : '') + (i === b.last ? ' last' : ''), gravity ? '' : c === 'X' ? '✕' : c === 'O' ? '○' : '');
     btn.type = 'button'; btn.dataset.i = i;
-    btn.setAttribute('aria-label', `Row ${Math.floor(i / size) + 1}, column ${i % size + 1}${c ? ', ' + c : ', empty'}`);
+    btn.setAttribute('aria-label', `Row ${Math.floor(i / cols) + 1}, column ${i % cols + 1}${owner ? ', ' + nameOf(owner) : ', empty'}`);
     board.append(btn);
   });
+}
+
+// A 10 by 10 grid of buttons, rebuilt only when its look changes so a tap is never lost mid-update.
+function seaGrid(box, clsOf, active) {
+  const cls = Array.from({ length: SEA_N * SEA_N }, (_, i) => clsOf(i).trim()), sig = cls.join(',') + active;
+  box.classList.toggle('live', active);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.textContent = '';
+  cls.forEach((c, i) => {
+    const b = el('button', c);
+    b.type = 'button'; b.dataset.i = i;
+    b.setAttribute('aria-label', `${String.fromCharCode(65 + i % SEA_N)}${Math.floor(i / SEA_N) + 1}${c ? ', ' + c.replace(/host|guest|last|ghost/g, '').trim() : ''}`);
+    box.append(b);
+  });
+}
+
+function renderSea(away) {
+  const g = S.sea, opp = other(me);
+  if (!fleet || fleet.turnId !== g.turnId) fleet = { turnId: g.turnId, ships: randomFleet(), sel: null };
+  const placing = g.phase === 'placing', editing = placing && !g.ready[me] && !away;
+  $('seaA').hidden = placing;
+  $('seaB').classList.toggle('small', !placing);
+  $('seaBtns').hidden = !editing;
+  if (!editing) $('seaErr').textContent = '';
+  $('seaALabel').textContent = `${nameOf(opp)}'s waters`;
+  $('seaBLabel').textContent = 'Your fleet';
+
+  const mine = new Map();
+  fleet.ships.forEach((s, k) => shipCells(s).forEach(c => mine.set(c, k)));
+  const incoming = new Map(g.shots[opp].map(x => [x.i, x.hit])), lost = new Set(g.sunk[opp].flat());
+  seaGrid($('seaOwn'), i => (mine.has(i) ? ' ship ' + me + (editing && mine.get(i) === fleet.sel ? ' sel' : '') : '')
+    + (incoming.has(i) ? (incoming.get(i) ? ' hit' : ' miss') : '') + (lost.has(i) ? ' sunk' : '')
+    + (g.last && g.last.by === opp && g.last.i === i ? ' last' : ''), editing);
+
+  if (placing) return;
+  const fired = new Map(g.shots[me].map(x => [x.i, x.hit])), sunk = new Set(g.sunk[me].flat());
+  const shown = new Set(g.phase === 'over' && g.fleets[opp] ? g.fleets[opp] : []);
+  seaGrid($('seaTarget'), i => (fired.has(i) ? (fired.get(i) ? ' hit' : ' miss') : shown.has(i) ? ' ship ghost ' + opp : '')
+    + (sunk.has(i) ? ' sunk' : '') + (g.last && g.last.by === me && g.last.i === i ? ' last' : ''),
+    g.phase === 'firing' && g.turn === me && !away);
 }
 
 const KEY_ROWS = {
   word: ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'],
   eq: ['1234567890', '+-*/=', '><'],
+  code: ['12345', '67890', '><'],
 };
 let lastFormKey = '';
 function renderGuess() {
@@ -1017,9 +1335,16 @@ function renderGuess() {
     return row;
   };
   const plain = text => chars(text).map(c => ({ c }));
+  const isCode = S.game === 'code', T = tries(S.game);
+  const counts = (marks, small) => {            // bulls and cows: two numbers instead of coloured tiles
+    const f = el('span', 'fb' + (small ? ' small' : ''));
+    if (marks) f.append(el('i', 'pb', String(marks[0])), el('i', 'pc', String(marks[1])));
+    return f;
+  };
+  const guessRow = gu => { if (!isCode) return tileRow(plain(gu.text), gu.marks); const row = tileRow(plain(gu.text), null); row.append(counts(gu.marks)); return row; };
   const opp = other(me), mb = g.boards[me], ob = g.boards[opp];
   if (entry.length > g.len) entry.length = g.len;
-  const entryRow = () => tileRow(Array.from({ length: g.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry');
+  const entryRow = () => { const row = tileRow(Array.from({ length: g.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry'); if (isCode && g.phase === 'guessing') row.append(counts(null)); return row; };
   const blankRow = () => tileRow(Array.from({ length: g.len }, () => ({})), null);
 
   // word length is agreed before anyone locks in
@@ -1034,7 +1359,7 @@ function renderGuess() {
   }
   $('lenNote').textContent = g.ready.host || g.ready.guest ? 'locked' : 'either of you can change it';
 
-  $('myWrap').style.setProperty('--len', g.len);
+  $('myWrap').style.setProperty('--len', g.len + (isCode && g.phase !== 'setting' ? 1.7 : 0));
   rows.textContent = '';
   let label = '';
   if (g.phase === 'setting') {
@@ -1045,10 +1370,11 @@ function renderGuess() {
     rows.append(el('div', 'count', String(g.count)));
   } else {
     label = 'Your guesses';
-    const total = g.phase === 'guessing' ? MAX_TRIES : mb.guesses.length;
+    // bulls and cows has 10 tries, so only the rows in use are shown
+    const total = g.phase !== 'guessing' ? mb.guesses.length : isCode ? mb.guesses.length + (mode === 'guess' ? 1 : 0) : T;
     for (let r = 0; r < total; r++) {
       const gu = mb.guesses[r];
-      rows.append(gu ? tileRow(plain(gu.text), gu.marks) : r === mb.guesses.length && mode === 'guess' ? entryRow() : blankRow());
+      rows.append(gu ? guessRow(gu) : r === mb.guesses.length && mode === 'guess' ? entryRow() : blankRow());
     }
   }
   $('entryLabel').textContent = label;
@@ -1060,16 +1386,20 @@ function renderGuess() {
   $('oppLabel').textContent = `${nameOf(opp)}'s guesses`;
   const orows = $('oppRows');
   orows.textContent = '';
-  if (showOpp) for (let r = 0; r < MAX_TRIES; r++) {
+  if (showOpp) for (let r = 0; r < (isCode ? ob.guesses.length : T); r++) {
     const gu = ob.guesses[r], row = el('div', 'mrow');
-    for (let i = 0; i < g.len; i++) row.append(el('span', 'mt' + (gu ? ' m' + gu.marks[i] : '')));
+    if (isCode) row.append(el('span', 'mnum', `${r + 1}.`), counts(gu.marks, true));
+    else for (let i = 0; i < g.len; i++) row.append(el('span', 'mt' + (gu ? ' m' + gu.marks[i] : '')));
     orows.append(row);
   }
-  $('legend').hidden = mb.guesses.length === 0 && ob.guesses.length === 0;
+  if (showOpp && isCode && !ob.guesses.length) orows.append(el('div', 'mnum', 'no guesses yet'));
+  const any = mb.guesses.length > 0 || ob.guesses.length > 0;
+  $('legend').hidden = isCode || !any;
+  $('legendCode').hidden = !isCode || !any;
 
   // on-screen keys, coloured by what the guesses have shown so far
   const best = {};
-  if (mode === 'guess') for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
+  if (mode === 'guess' && !isCode) for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
   const keys = $('keys');
   keys.hidden = !mode;
   const sig = mode ? S.game + mode + JSON.stringify(best) : '';
