@@ -425,7 +425,7 @@ function seatSub(r, s) {
   const turn = isActive(r, s.id) ? (s.id === me ? 'your turn' : 'their turn') : '';
   const join = (a, b) => [a, b].filter(Boolean).join(' · ');
   switch (r.kind) {
-    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
+    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} ${r.pts[s.id] === 1 ? 'line' : 'lines'}` : ''), turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
     case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
@@ -550,7 +550,8 @@ const tallyLine = r => r.players.map(p => `${who(p)} ${tally(r, p)}`).join(' · 
 function statusOf(r) {
   switch (r.kind) {
     case 'board':
-      if (r.over) return overSt(r, '', 'round', 'Play again');
+      if (r.over) return overSt(r, r.pts ? r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ') + ' lines' : '', 'round', 'Play again');
+      if (r.pts) return turnSt(r, `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, `Every five scores a point. ${r.left} ${r.left === 1 ? 'mark' : 'marks'} left in all.`, `${r.left} ${r.left === 1 ? 'mark' : 'marks'} left in all.`);
       return turnSt(r, r.gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, r.queue && r.queue[me].length === 3 ? 'Your faded mark disappears when you play.' : '');
     case 'nest': {
       if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${countOf(r.won, p)}`).join(' · ') + ' boards', 'round', 'Play again');

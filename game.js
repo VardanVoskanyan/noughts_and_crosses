@@ -28,6 +28,8 @@ const GAMES = {
              { id: 'classic', label: 'Classic', blurb: '15 by 15 board.' },
              { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
                help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
+             { id: 'points', label: 'Keep going', blurb: 'A five scores a point and play carries on. Most lines wins.',
+               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. Each player has a fixed number of marks (30 each with two players, 24 with three, 20 with four); when they run out, whoever made the most lines wins.' },
              { id: 'endless', label: 'Endless', blurb: 'The board grows whenever play gets near an edge.',
                help: 'Starts on a 15 by 15 board. Whenever a mark is placed close to an edge, the board grows on every side (up to 39 by 39), so you can never be cornered. The first to get five in a line wins. Scroll to move around the board.' },
            ] },
@@ -179,6 +181,7 @@ function freshRound(game, players, mode) {
       const r = { ...base, cols, rows, need, gravity: game === 'four', cells: Array(cols * rows).fill(-1), line: [], last: -1 };
       if (mode === 'fade') r.queue = fill(players, () => []);     // each player's marks, oldest first
       if (mode === 'endless') r.grow = true;
+      if (mode === 'points') { r.pts = fill(players, () => 0); r.used = Array(cols * rows).fill(0); r.left = n * (n === 2 ? 30 : n === 3 ? 24 : 20); }
       return r;
     }
     case 'nest':
@@ -257,6 +260,19 @@ function hostPlay(sid, d) {
       } else if (r.cells[at] !== -1) return;
       r.cells[at] = sid; r.last = at;
       if (r.queue) { const q = r.queue[sid]; q.push(at); if (q.length > 3) r.cells[q.shift()] = -1; }   // vanishing: the oldest mark goes
+      if (r.pts) {                               // keep going: count every new line, end when the marks run out
+        [[0, 1], [1, 0], [1, 1], [1, -1]].forEach(([dr, dc], k) => {
+          const run = [at], r0 = Math.floor(at / r.cols), c0 = at % r.cols;
+          for (const sg of [1, -1]) {
+            let y = r0 + dr * sg, x = c0 + dc * sg;
+            while (y >= 0 && y < r.rows && x >= 0 && x < r.cols && r.cells[y * r.cols + x] === sid && !(r.used[y * r.cols + x] & 1 << k)) { run.push(y * r.cols + x); y += dr * sg; x += dc * sg; }
+          }
+          if (run.length >= r.need) { r.pts[sid]++; for (const c of run) { r.used[c] |= 1 << k; if (!r.line.includes(c)) r.line.push(c); } }
+        });
+        if (--r.left <= 0 || r.cells.every(c => c !== -1)) { const top = Math.max(...r.players.map(p => r.pts[p])); finish(top ? r.players.filter(p => r.pts[p] === top) : []); }
+        else r.turn = nxt;
+        break;
+      }
       const line = findLine(r.cells, r.cols, r.rows, r.need, at);
       if (line) { r.line = line; finish([sid]); }
       else if (r.cells.every(c => c !== -1)) finish([]);
