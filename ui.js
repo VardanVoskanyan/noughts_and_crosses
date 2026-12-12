@@ -1,0 +1,837 @@
+'use strict';
+/* Everything the player sees and taps. Anything that came over the network goes into the page as text, never as markup. */
+
+/* ---------- helpers ---------- */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const nameOf = id => (seatOf(id) ? seatOf(id).name : 'Player');
+const who = id => (id === me ? 'You' : nameOf(id));
+const cOf = id => (seatOf(id) ? 'c' + seatOf(id).c : '');
+const own = id => (id === -1 || id === undefined ? '' : 'own ' + cOf(id));
+const listNames = ids => { const n = ids.map(nameOf); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || ''; };
+// Rebuild a part of the page only when its look changes, so a tap is never lost mid-update.
+function paint(box, sig, build) {
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.textContent = '';
+  build(box);
+}
+function btn(cls, i, label, text) {
+  const b = el('button', cls, text);
+  b.type = 'button'; b.dataset.i = i;
+  if (label) b.setAttribute('aria-label', label);
+  return b;
+}
+
+function toast(text) {
+  const p = el('p', '', text), box = $('toasts');
+  box.append(p);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => p.classList.add('out'), 2800);
+  setTimeout(() => p.remove(), 3300);
+}
+
+/* sound and celebration */
+let soundOn = true, actx = null;
+function beep(freqs, dur = 0.1) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    freqs.forEach((f, k) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + k * dur;
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.07, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.6);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + dur * 1.7);
+    });
+  } catch (e) {}
+}
+$('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn;
+  $('soundBtn').setAttribute('aria-pressed', String(soundOn));
+  $('soundBtn').setAttribute('aria-label', soundOn ? 'Sound on' : 'Sound off');
+  if (soundOn) beep([660, 880]);
+});
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = $('confetti'), ctx = cv.getContext('2d'), W = cv.width = innerWidth, H = cv.height = innerHeight;
+  const cols = ['#ff7d5c', '#2ed8c3', '#ffc83a', '#ff72b6', '#7481ff'];
+  const bits = Array.from({ length: 130 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 15 - 4,
+    s: 5 + Math.random() * 6, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: cols[Math.floor(Math.random() * cols.length)] }));
+  const t0 = performance.now();
+  (function frame(t) {
+    const age = t - t0;
+    ctx.clearRect(0, 0, W, H);
+    if (age > 2600) return;
+    ctx.globalAlpha = Math.max(0, 1 - age / 2600);
+    for (const b of bits) {
+      b.vy += 0.42; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.a += b.va;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 3, b.s, b.s * 0.66); ctx.restore();
+    }
+    requestAnimationFrame(frame);
+  })(t0);
+}
+
+/* ---------- what is expected of whom ---------- */
+function isActive(r, p) {
+  if (!r || r.over || !r.players.includes(p)) return false;
+  if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done;
+  if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
+  return r.turn === p;
+}
+const canPlay = r => !!r && !r.over && inRound(me) && !awayIn(r).length;
+
+function roundInProgress() {
+  const r = S && S.r;
+  if (!r || r.over) return false;
+  switch (r.kind) {
+    case 'board': return r.cells.some(c => c !== -1);
+    case 'rev': return r.last >= 0;
+    case 'dots': return !!r.last;
+    case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
+    case 'dice': return r.rolls > 0;
+    case 'guess': return r.phase === 'countdown' || r.phase === 'guessing';
+    default: return r.phase === 'firing';
+  }
+}
+
+/* ---------- actions ---------- */
+let inviteOpen = false;
+function openInvite() { inviteOpen = true; render(); $('share').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+$('inviteBtn').addEventListener('click', () => { inviteOpen = !inviteOpen; render(); });
+$('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); });
+
+$('gallery').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !S) return;
+  if (S.seats.filter(s => s.on).length < 2) { toast('Invite a friend first: every game needs at least two players.'); return openInvite(); }
+  act({ t: 'pick', game: b.dataset.game });
+});
+$('homeBtn').addEventListener('click', () => {
+  if (!S || (roundInProgress() && !confirm('Leave this game? The current round will be dropped. Scores are kept.'))) return;
+  act({ t: 'home' });
+});
+$('nextBtn').addEventListener('click', () => act({ t: 'next' }));
+$('restartBtn').addEventListener('click', () => {
+  if (!S || (roundInProgress() && !confirm('Start over? The current round will be dropped. Scores are kept.'))) return;
+  act({ t: 'restart' });
+});
+
+$('board').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !canPlay(r) || r.kind !== 'board' || r.turn !== me) return;
+  const i = Number(b.dataset.i);
+  if (r.cells[r.gravity ? i % r.cols : i] !== -1) return;   // column full, or cell taken
+  act({ t: 'play', i });
+});
+
+$('tgrid').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !canPlay(r) || r.turn !== me) return;
+  const i = Number(b.dataset.i), k = b.dataset.k;
+  if (r.kind === 'rev' ? !revFlips(r.cells, i, me).length : r.kind === 'dots' ? !(k === 'h' || k === 'v') || r[k][i] !== -1 : r.hold || r.faces[i] !== -1) return;
+  act({ t: 'play', i, k });
+});
+
+$('rollBtn').addEventListener('click', () => act({ t: 'play', a: 'roll' }));
+$('bankBtn').addEventListener('click', () => act({ t: 'play', a: 'bank' }));
+
+/* typing a secret or a guess */
+function formMode() {
+  const r = S && S.r;
+  if (!r || r.kind !== 'guess' || !canPlay(r)) return null;
+  if (r.phase === 'setting' && !r.ready[me]) return 'secret';
+  if (r.phase === 'guessing' && !r.boards[me].done) return 'guess';
+  return null;
+}
+function showErr(text) {
+  $('gErr').textContent = text;
+  if (text) {
+    const row = document.querySelector('#rows .grow.entry');
+    if (row) { row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
+  }
+}
+function typeChar(ch) {
+  const r = S && S.r;
+  if (!formMode() || entry.length >= r.len) return;
+  if (!(r.game === 'word' ? /^[A-Z]$/ : r.game === 'code' ? /^[0-9]$/ : /^[0-9+\-*\/=]$/).test(ch)) return;
+  entry.push(ch);
+  $('gErr').textContent = '';
+  renderGuess(r);
+}
+function backspace() {
+  if (!formMode() || !entry.length) return;
+  entry.pop();
+  $('gErr').textContent = '';
+  renderGuess(S.r);
+}
+function submitEntry() {
+  const mode = formMode();
+  if (!mode) return;
+  const r = S.r, typed = entry.join('');
+  if (entry.length !== r.len) return showErr(`Fill all ${r.len} boxes first.`);
+  const res = checkEntry(r.game, typed);
+  if (res.error) return showErr(res.error);
+  if (mode === 'secret') {
+    mySecret = { turnId: r.turnId, text: res.text };
+    entry = [];
+    act({ t: 'secretReady', len: chars(res.text).length });
+  } else {
+    if (isHost ? pending[me] : waiting) return;
+    entry = [];
+    act({ t: 'guess', text: res.text });
+  }
+  if (S.r === r) renderGuess(r);
+}
+$('lenBtns').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && S && S.r && S.r.kind === 'guess') act({ t: 'setLen', len: Number(b.dataset.len) });
+});
+$('keys').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const k = b.dataset.k;
+  if (k === 'enter') submitEntry(); else if (k === 'back') backspace(); else typeChar(k);
+});
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !formMode()) return;
+  if (e.target.closest && e.target.closest('input, textarea, summary, header, #banner, #foot, #share, #seats, .stagehead')) return;
+  let k = e.key;
+  if (k === 'Enter') { e.preventDefault(); return submitEntry(); }
+  if (k === 'Backspace') { e.preventDefault(); return backspace(); }
+  if (k.length !== 1) return;
+  if (S.r.game === 'eq') k = { x: '*', X: '*', '×': '*', '÷': '/', '−': '-' }[k] || k;
+  else k = k.toUpperCase();
+  e.preventDefault();
+  typeChar(k);
+});
+
+$('chatForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('chatInput').value.trim();
+  if (!text || !S) return;
+  $('chatInput').value = '';
+  if (isHost) hostChat(me, text); else send({ t: 'chat', text });
+});
+
+/* sea battle: placing and firing */
+const seaEditing = () => { const r = S && S.r; return !!(r && r.kind === 'sea' && r.phase === 'placing' && canPlay(r) && !r.ready[me] && myFleet()); };
+const fleetPlaced = () => fleet.ships.every(s => s.on !== false);
+const clampShip = s => { if (s.h) s.c = Math.min(s.c, SEA_N - s.len); else s.r = Math.min(s.r, SEA_N - s.len); return s; };
+// Where the selected ship would go if dropped on square i.
+const shipAt = (s, i) => clampShip({ ...s, r: Math.floor(i / SEA_N), c: i % SEA_N, on: true });
+function turnShip(k) {
+  const ships = fleet.ships, s = ships[k];
+  if (s.on === false) { s.h = !s.h; return ''; }
+  const turned = clampShip({ ...s, h: !s.h });
+  if (!shipFits(ships, k, turned)) return 'No room to turn it there. Move it first.';
+  ships[k] = turned;
+  return '';
+}
+const redrawSea = () => { render(); };
+
+$('seaOwn').addEventListener('click', e => {
+  const cell = e.target.closest('button');
+  if (!cell || !seaEditing()) return;
+  const i = Number(cell.dataset.i), ships = fleet.ships, at = ships.findIndex(s => shipCells(s).includes(i));
+  let err = '';
+  if (at >= 0 && at !== fleet.sel) fleet.sel = at;                 // pick up another ship
+  else if (at >= 0) err = turnShip(at);                            // tap the selected ship again: turn it
+  else if (fleet.sel !== null) {                                   // drop the selected ship here
+    const moved = shipAt(ships[fleet.sel], i);
+    if (shipFits(ships, fleet.sel, moved)) {
+      const fresh = ships[fleet.sel].on === false;
+      ships[fleet.sel] = moved;
+      const next = ships.findIndex(s => s.on === false);
+      if (fresh && next >= 0) fleet.sel = next;                    // carry on with the next ship in the tray
+    } else err = 'It would overlap another ship there.';
+  } else err = 'Pick a ship first.';
+  $('seaErr').textContent = err;
+  redrawSea();
+});
+// On a desktop, show where the selected ship would land.
+const clearPreview = () => { for (const b of document.querySelectorAll('#seaOwn .pre')) b.classList.remove('pre', 'bad'); };
+$('seaOwn').addEventListener('pointermove', e => {
+  const cell = e.target.closest('button');
+  clearPreview();
+  if (!cell || e.pointerType !== 'mouse' || !seaEditing() || fleet.sel === null) return;
+  const i = Number(cell.dataset.i), ships = fleet.ships;
+  if (ships.some(s => shipCells(s).includes(i))) return;
+  const moved = shipAt(ships[fleet.sel], i), ok = shipFits(ships, fleet.sel, moved);
+  for (const c of shipCells(moved)) $('seaOwn').children[c].classList.add('pre', ...(ok ? [] : ['bad']));
+});
+$('seaOwn').addEventListener('pointerleave', clearPreview);
+$('seaTray').addEventListener('click', e => {
+  const chip = e.target.closest('button');
+  if (!chip || !seaEditing()) return;
+  fleet.sel = Number(chip.dataset.k);
+  $('seaErr').textContent = '';
+  redrawSea();
+});
+$('turnBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  $('seaErr').textContent = fleet.sel === null ? 'Pick a ship first.' : turnShip(fleet.sel);
+  redrawSea();
+});
+$('clearBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  fleet.ships = SHIPS.map(len => ({ len, r: 0, c: 0, h: true, on: false })); fleet.sel = 0; $('seaErr').textContent = '';
+  redrawSea();
+});
+$('shuffleBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  fleet.ships = randomFleet(); fleet.sel = null; $('seaErr').textContent = '';
+  redrawSea();
+});
+$('readyBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  if (!fleetPlaced()) { $('seaErr').textContent = 'Place all 5 ships first.'; return; }
+  act({ t: 'seaReady' });
+});
+$('seaTarget').addEventListener('click', e => {
+  const cell = e.target.closest('button'), r = S && S.r;
+  if (!cell || !canPlay(r) || r.kind !== 'sea' || r.phase !== 'firing' || r.turn !== me) return;
+  const i = Number(cell.dataset.i);
+  if (r.shots[me].some(x => x.i === i) || (isHost && pendingShot)) return;
+  act({ t: 'shot', i });
+});
+
+/* ---------- the room ---------- */
+const ICONS = {
+  ttt: '<path class="i-sg" d="M18 6v36M30 6v36M6 18h36M6 30h36"/><path class="i-sa" d="M8 8l6 6m0-6-6 6M34 34l6 6m0-6-6 6"/><circle class="i-sb" cx="24" cy="24" r="3.6"/>',
+  five: '<path class="i-sg" d="M6 16h36M6 32h36M16 6v36M32 6v36"/><circle class="i-fa" cx="8" cy="40" r="3.8"/><circle class="i-fa" cx="16" cy="32" r="3.8"/><circle class="i-fa" cx="24" cy="24" r="3.8"/><circle class="i-fa" cx="32" cy="16" r="3.8"/><circle class="i-fa" cx="40" cy="8" r="3.8"/><circle class="i-fb" cx="24" cy="8" r="3.8"/><circle class="i-fb" cx="40" cy="24" r="3.8"/>',
+  four: '<rect class="i-fg" x="4" y="8" width="40" height="32" rx="8"/><circle class="i-fa" cx="13" cy="31" r="4.6"/><circle class="i-fb" cx="24" cy="31" r="4.6"/><circle class="i-fa" cx="35" cy="31" r="4.6"/><circle class="i-fa" cx="24" cy="18" r="4.6"/><circle class="i-fb" cx="35" cy="18" r="4.6"/>',
+  rev: '<circle class="i-fb" cx="17" cy="24" r="12"/><circle class="i-fa" cx="31" cy="24" r="12"/>',
+  dots: '<rect class="i-fc" x="10" y="10" width="12" height="12" rx="2" opacity=".55"/><path class="i-sa" d="M8 8h16M8 8v16"/><path class="i-sb" d="M8 24h16M24 8v16M24 24h16"/><g class="i-fi"><circle cx="8" cy="8" r="2.8"/><circle cx="24" cy="8" r="2.8"/><circle cx="40" cy="8" r="2.8"/><circle cx="8" cy="24" r="2.8"/><circle cx="24" cy="24" r="2.8"/><circle cx="40" cy="24" r="2.8"/><circle cx="8" cy="40" r="2.8"/><circle cx="24" cy="40" r="2.8"/><circle cx="40" cy="40" r="2.8"/></g>',
+  pairs: '<rect class="i-fd" x="5" y="10" width="20" height="28" rx="5" transform="rotate(-9 15 24)"/><rect class="i-fg" x="23" y="10" width="20" height="28" rx="5" transform="rotate(9 33 24)"/><circle class="i-fc" cx="33" cy="24" r="5"/>',
+  dice: '<rect class="i-fi" x="8" y="8" width="32" height="32" rx="9"/><g class="i-fx"><circle cx="16" cy="16" r="3"/><circle cx="32" cy="16" r="3"/><circle cx="24" cy="24" r="3"/><circle cx="16" cy="32" r="3"/><circle cx="32" cy="32" r="3"/></g>',
+  word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
+  eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
+  code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
+  sea: '<path class="i-fa" d="M9 26h30l-5 9H14z"/><path class="i-si" d="M24 10v16"/><path class="i-fc" d="M26 11l9 11h-9z"/><path class="i-sb" d="M4 40c3-3 6-3 9 0s6 3 9 0 6-3 9 0 6 3 9 0"/>',
+};
+
+function renderHome(on) {
+  $('homeNote').textContent = on < 2 ? 'Invite a friend to start' : `${on} players here`;
+  paint($('gallery'), String(on), box => {
+    Object.keys(GAMES).forEach((g, k) => {
+      const G = GAMES[g], b = el('button', 'tile-g');
+      b.type = 'button'; b.dataset.game = g;
+      b.style.setProperty('--tc', G.hue);
+      b.style.animationDelay = k * 30 + 'ms';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = ICONS[g];                  // fixed drawings from this file
+      const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
+      b.append(svg, el('b', '', G.label), el('small', '', G.blurb), el('em', '', note));
+      box.append(b);
+    });
+  });
+}
+
+function seatSub(r, s) {
+  if (!s.on) return 'away';
+  if (!r) return s.id === me ? 'you' : 'here';
+  if (!r.players.includes(s.id)) return 'watching';
+  const turn = isActive(r, s.id) ? (s.id === me ? 'your turn' : 'their turn') : '';
+  const join = (a, b) => [a, b].filter(Boolean).join(' · ');
+  switch (r.kind) {
+    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
+    case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
+    case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
+    case 'guess': {
+      const b = r.boards[s.id];
+      if (r.phase === 'setting') return r.ready[s.id] ? 'ready' : 'picking…';
+      if (r.phase === 'countdown') return 'ready';
+      return b.done ? (b.solved ? `solved in ${b.guesses.length}` : 'out of tries') : `try ${b.guesses.length + 1} of ${tries(r.game)}`;
+    }
+    default: return r.phase === 'placing' ? (r.ready[s.id] ? 'ready' : 'placing…') : `sunk ${r.sunk[s.id].length} of ${SHIPS.length}`;
+  }
+}
+const winsOf = id => Object.keys(GAMES).reduce((n, g) => n + (S.scores[g].w[id] || 0), 0);
+
+function renderSeats() {
+  const r = S.r, box = $('seats');
+  const data = S.seats.map(s => [s.id, s.name, s.c, s.on, winsOf(s.id), seatSub(r, s), isActive(r, s.id) && s.on, !!r && r.over && r.winners.includes(s.id)]);
+  paint(box, JSON.stringify([data, me]), () => {
+    for (const [id, name, c, on, wins, sub, active, won] of data) {
+      const d = el('div', `seat c${c}${active ? ' active' : ''}${on ? '' : ' off'}${won ? ' won' : ''}${id === me ? ' me' : ''}`);
+      const w = el('div', 'who');
+      w.append(el('b', '', name + (id === me ? ' (you)' : '')), el('span', '', sub));
+      d.append(el('span', 'av', chars(name)[0].toUpperCase()), w, el('span', 'n', String(wins)));
+      d.dataset.seat = id;
+      box.append(d);
+    }
+    for (let k = S.seats.length; k < MAX_SEATS; k++) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
+  });
+}
+
+// Tell the room when someone arrives or leaves.
+let seenSeats = null;
+function notifySeats() {
+  const now = new Map(S.seats.map(s => [s.id, s]));
+  if (seenSeats) {
+    for (const [id, s] of now) { const old = seenSeats.get(id); if (id !== me && s.on && (!old || !old.on)) { inviteOpen = false; toast(`${s.name} ${old ? 'is back' : 'joined'}`); beep([523, 784]); } }
+    for (const [id, old] of seenSeats) { const s = now.get(id); if (id !== me && old.on && (!s || !s.on)) toast(`${old.name} left`); }
+  }
+  seenSeats = new Map(S.seats.map(s => [s.id, { on: s.on, name: s.name }]));
+}
+
+function renderSheet() {
+  const head = $('sheetHead'), body = $('sheetBody'), foot = $('sheetFoot');
+  const played = Object.keys(GAMES).filter(g => S.scores[g].d > 0 || Object.values(S.scores[g].w).some(n => n > 0));
+  $('sheetEmpty').hidden = played.length > 0;
+  $('sheetWrap').hidden = !played.length;
+  head.textContent = ''; body.textContent = ''; foot.textContent = '';
+  head.append(el('th', '', 'Game'));
+  for (const s of S.seats) head.append(el('th', 'own c' + s.c, s.name));
+  head.append(el('th', '', 'Draws'));
+  let draws = 0;
+  for (const g of played) {
+    const sc = S.scores[g], tr = el('tr', g === S.game ? 'now' : '');
+    tr.append(el('td', '', GAMES[g].label));
+    for (const s of S.seats) tr.append(el('td', '', String(sc.w[s.id] || 0)));
+    tr.append(el('td', '', String(sc.d)));
+    draws += sc.d;
+    body.append(tr);
+  }
+  foot.append(el('td', '', 'Total'));
+  for (const s of S.seats) foot.append(el('td', '', String(winsOf(s.id))));
+  foot.append(el('td', '', String(draws)));
+
+  const list = $('history');
+  list.textContent = '';
+  S.history.forEach((h, i) => {
+    if (!h || !Object.hasOwn(GAMES, h.game) || !Array.isArray(h.w)) return;
+    const li = el('li'), w = h.w.filter(x => x && typeof x.name === 'string');
+    const res = !w.length ? el('span', '', 'draw') : el('b', w.length === 1 ? cOf(w[0].id) : '', w.map(x => cleanName(x.name, 'Player')).join(' & ') + ' won');
+    li.append(el('span', '', `${i + 1}. ${GAMES[h.game].label}`), res);
+    list.prepend(li);
+  });
+  while (list.children.length > 6) list.lastChild.remove();
+}
+
+function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
+function showApp() { $('lobby').hidden = true; $('app').hidden = false; renderChat(); }
+
+function render() {
+  if (!S) return;
+  const r = S.r, on = S.seats.filter(s => s.on).length;
+  const online = isHost ? on > 1 : !!link;
+  setConn(isHost && on < 2 ? 'Waiting for friends' : online ? `${on} players` : 'Reconnecting…', online ? 'ok' : 'warn');
+  $('inviteBtn').hidden = $('soundBtn').hidden = false;
+  notifySeats();
+  $('share').hidden = !(inviteOpen || on < 2);
+  if (S.game === 'word') loadWords();
+  renderSeats();
+  renderSheet();
+  $('home').hidden = !!r;
+  $('play').hidden = !r;
+  if (r) renderRound(r); else renderHome(on);
+  effects(r);
+}
+
+let fxKey = '';
+function effects(r) {
+  const mine = !!r && isActive(r, me) && !awayIn(r).length;
+  document.title = (mine ? '● Your turn · ' : '') + 'Noughts & more';
+  const key = r ? `${r.turnId}:${r.over}:${mine}` : '';
+  if (key === fxKey) return;
+  const prev = fxKey;
+  fxKey = key;
+  if (!r) return;
+  if (r.over) {
+    if (prev.startsWith(`${r.turnId}:true`) || !prev) return;
+    if (r.winners.includes(me)) { confetti(); beep([523, 659, 784, 1047]); }
+    else if (inRound(me)) beep(r.winners.length ? [392, 330] : [440, 440]);
+  } else if (mine) beep([660, 880]);
+}
+
+/* ---------- one round ---------- */
+const overSt = (r, detail, noun, next) => {
+  const w = r.winners;
+  return { status: !w.length ? `The ${noun} is a draw` : w.includes(me) ? `You won the ${noun}!` : `${listNames(w)} won the ${noun}`,
+           tone: !w.length ? 'draw' : w.includes(me) ? 'good' : inRound(me) ? 'bad' : 'draw', detail, next };
+};
+const turnSt = (r, mine, mineDetail, theirDetail) => (r.turn === me
+  ? { status: mine, detail: mineDetail, tone: 'mine' }
+  : { status: `${nameOf(r.turn)}'s turn`, detail: inRound(me) ? theirDetail || 'Waiting for their move…' : theirDetail || '', tone: '' });
+const tallyLine = r => r.players.map(p => `${who(p)} ${tally(r, p)}`).join(' · ') + ' ' + GAMES[r.game].unit;
+
+function statusOf(r) {
+  switch (r.kind) {
+    case 'board':
+      if (r.over) return overSt(r, '', 'round', 'Play again');
+      return turnSt(r, r.gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, '');
+    case 'rev': {
+      if (r.over) return overSt(r, tallyLine(r), 'round', 'Play again');
+      const st = turnSt(r, 'Your turn: place a disc', 'Tap a marked square to trap their discs between yours.');
+      if (r.passed) { const o = nextP(r, r.turn); st.detail = `${o === me ? 'You have' : nameOf(o) + ' has'} no legal move, so ${r.turn === me ? 'you go' : nameOf(r.turn) + ' goes'} again.`; }
+      return st;
+    }
+    case 'dots':
+      if (r.over) return overSt(r, tallyLine(r), 'round', 'Play again');
+      return turnSt(r, 'Your turn: draw a line', 'Close a box to claim it and draw again.');
+    case 'pairs': {
+      if (r.over) return overSt(r, tallyLine(r), 'round', 'Play again');
+      if (r.hold) { const n = nextP(r, r.turn); return { status: 'No match', detail: `Remember them. ${n === me ? 'You go' : nameOf(n) + ' goes'} next.`, tone: '' }; }
+      return turnSt(r, r.open.length ? 'Your turn: turn over a second card' : 'Your turn: turn over a card', 'Find a pair to keep it and go again.',
+        r.open.length ? 'They turned over one card…' : 'Watch which cards they turn over.');
+    }
+    case 'dice': {
+      if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${r.score[p]}`).join(' · ') + ' points', 'race', 'Play again');
+      const n = r.note, said = !n ? '' : n.lost !== undefined ? `${who(n.by)} rolled a 1 and lost ${n.lost} points.` : `${who(n.by)} banked ${n.banked} points.`;
+      return turnSt(r, 'Your turn: roll or bank', r.pot ? `${r.pot} points at risk. Roll again, or bank them.` : said || 'Roll the die to start your turn.',
+        r.pot ? `${nameOf(r.turn)} has ${r.pot} points at risk.` : said || `${nameOf(r.turn)} is about to roll.`);
+    }
+    case 'guess': return guessStatus(r);
+    default: return seaStatus(r);
+  }
+}
+
+function guessStatus(r) {
+  const thing = { word: 'word', eq: 'equation', code: 'code' }[r.game], T = tries(r.game), playing = inRound(me);
+  const tgt = playing ? nextP(r, me) : null, from = playing ? prevP(r, me) : null;
+  if (r.phase === 'setting') {
+    const left = r.players.filter(p => !r.ready[p]), done = r.players.filter(p => r.ready[p] && p !== me);
+    if (playing && !r.ready[me]) return { status: `Pick a secret ${thing} for ${nameOf(from)}`, tone: 'mine',
+      detail: (r.game === 'word' ? `A real English word of ${r.len} letters.` : r.game === 'code' ? 'Four different digits, like 4071.' : 'A true equation of exactly 8 characters, like 12+35=47.')
+        + (done.length ? ` ${listNames(done)} ${done.length > 1 ? 'are' : 'is'} ready.` : ' Everyone picks at the same time.') };
+    return { status: `Waiting for ${listNames(left)} to pick`, detail: playing ? `Your secret is ${dispText(mySecretFor(r))}.` : '', tone: '' };
+  }
+  if (r.phase === 'countdown') return { status: 'Get ready…', tone: '', detail: playing ? `Guess ${nameOf(tgt)}'s ${thing} before ${r.players.length > 2 ? 'the others finish' : nameOf(from) + ' guesses yours'}.` : '' };
+  if (r.phase === 'guessing') {
+    const others = r.players.filter(p => p !== me).map(p => { const b = r.boards[p]; return b.done ? `${nameOf(p)} ${b.solved ? 'solved in ' + b.guesses.length : 'ran out of tries'}` : `${nameOf(p)} is on try ${b.guesses.length + 1} of ${T}`; }).join(' · ');
+    if (!playing) return { status: 'Everyone is guessing', detail: others, tone: '' };
+    const b = r.boards[me];
+    if (!b.done) return { status: `Guess ${nameOf(tgt)}'s ${thing}: try ${b.guesses.length + 1} of ${T}`, tone: 'mine', detail: others + '.' };
+    return { status: b.solved ? `Solved in ${b.guesses.length}! Waiting for the rest` : `Out of tries: it was ${dispText(b.secret)}`, detail: others + '.', tone: '' };
+  }
+  const line = p => { const b = r.boards[p]; return `${who(p)} ${b.solved ? `solved ${dispText(b.secret)} in ${b.guesses.length}` : `did not solve ${dispText(b.secret)}`}`; };
+  const w = r.winners[0], tied = w !== undefined && r.players.some(p => p !== w && r.boards[p].solved && r.boards[p].guesses.length === r.boards[w].guesses.length);
+  return overSt(r, r.players.map(line).join(' · ') + (tied ? ' · same tries, so the faster player wins' : ''), 'match', 'New match');
+}
+
+function seaStatus(r) {
+  const playing = inRound(me), opp = playing ? nextP(r, me) : null;
+  if (r.over) return overSt(r, `${who(r.winners[0])} sank all ${SHIPS.length} ships in ${r.shots[r.winners[0]].length} shots.`, 'battle', 'New battle');
+  if (r.phase === 'placing') {
+    if (!playing) return { status: 'They are placing their fleets', detail: '', tone: '' };
+    if (!r.ready[me]) return { status: 'Place your fleet', tone: 'mine', detail: 'Keep the random layout, shuffle it, or clear the grid and place each ship yourself.' + (r.ready[opp] ? ` ${nameOf(opp)} is ready.` : '') };
+    return { status: `Waiting for ${nameOf(opp)} to place their fleet`, detail: 'Your fleet is locked in.', tone: '' };
+  }
+  const l = r.last;
+  if (!playing) return { status: `${nameOf(r.turn)} is aiming…`, detail: !l ? '' : `${nameOf(l.by)} ${l.sunk ? 'sank a ship' : l.hit ? 'scored a hit' : 'missed'}.`, tone: '' };
+  const what = !l ? '' : l.by === me ? (l.sunk ? 'You sank a ship!' : l.hit ? 'Hit!' : 'You missed.')
+    : l.sunk ? `${nameOf(opp)} sank one of your ships.` : l.hit ? `${nameOf(opp)} hit one of your ships.` : `${nameOf(opp)} missed.`;
+  if (r.turn === me) return { status: l && l.by === me && l.hit ? `${what} Fire again` : `Your turn: fire at ${nameOf(opp)}'s waters`, tone: 'mine', detail: l && l.by !== me ? what : 'Tap a square to fire. A hit gives you another shot.' };
+  return { status: `${nameOf(opp)} is aiming…`, detail: what, tone: '' };
+}
+
+function renderRound(r) {
+  const away = awayIn(r), playing = inRound(me), can = canPlay(r), watchers = S.seats.filter(s => s.on && !r.players.includes(s.id)).length;
+  $('gameTitle').textContent = GAMES[r.game].label;
+  $('gameMeta').textContent = r.players.map(nameOf).join(r.players.length === 2 ? ' vs ' : ' · ') + (watchers ? ` · ${watchers} watching` : '');
+  $('helpText').textContent = GAMES[r.game].help;
+  $('board').hidden = r.kind !== 'board';
+  $('tgrid').hidden = !['rev', 'dots', 'pairs'].includes(r.kind);
+  $('dicePanel').hidden = r.kind !== 'dice';
+  $('guessPanel').hidden = r.kind !== 'guess';
+  $('seaPanel').hidden = r.kind !== 'sea';
+
+  let st = statusOf(r);
+  if (!r.over && away.length) st = { status: `Waiting for ${listNames(away)} to come back`, detail: 'The round carries on when they reopen the link. You can also go back to the games.', tone: '' };
+  else if (!r.over && !playing) st.detail = [st.detail, 'You are watching this round.'].filter(Boolean).join(' ');
+  else if (r.over && !playing && S.seats.filter(s => s.on).length > GAMES[r.game].max) st.detail = [st.detail, 'Seats rotate in the next round.'].filter(Boolean).join(' ');
+
+  if (r.kind === 'board') renderBoard(r, can);
+  else if (r.kind === 'dice') renderDice(r, can);
+  else if (r.kind === 'guess') renderGuess(r);
+  else if (r.kind === 'sea') renderSea(r, can);
+  else renderTable(r, can);
+
+  $('banner').className = st.tone || '';
+  $('status').textContent = st.status;
+  $('detail').textContent = st.detail || '';
+  $('detail').hidden = !st.detail;
+  $('nextBtn').hidden = !st.next;
+  $('nextBtn').textContent = st.next || '';
+  $('restartBtn').hidden = r.over;
+  $('restartBtn').textContent = r.kind === 'guess' ? 'Restart match' : r.kind === 'sea' ? 'Restart battle' : 'Restart round';
+}
+
+function renderBoard(r, can) {
+  const board = $('board'), live = can && r.turn === me, dim = !r.over && awayIn(r).length > 0;
+  board.style.setProperty('--n', r.cols);
+  paint(board, JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, S.seats.map(s => s.c)]), () => {
+    board.className = (r.cols > 9 ? 'big' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
+    const win = new Set(r.line);
+    r.cells.forEach((c, i) => {
+      const b = btn(own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : ''), i,
+        `Row ${Math.floor(i / r.cols) + 1}, column ${i % r.cols + 1}, ${c === -1 ? 'empty' : nameOf(c)}`, r.gravity || c === -1 ? '' : MARKS[r.players.indexOf(c)]);
+      board.append(b);
+    });
+  });
+}
+
+// Reversi, dots and boxes, memory pairs.
+function renderTable(r, can) {
+  const box = $('tgrid'), live = can && r.turn === me && !r.hold, dim = !r.over && awayIn(r).length > 0;
+  box.style.setProperty('--n', r.kind === 'dots' ? r.n : r.kind === 'pairs' ? r.cols : 8);
+  paint(box, JSON.stringify([r, live, dim, S.seats]), () => {
+    box.className = r.kind + (live ? ' live' : '') + (dim ? ' dim' : '');
+    if (r.kind === 'rev') {
+      const flipped = new Set(r.flipped), hints = new Set(live ? revMoves(r.cells, me) : []);
+      r.cells.forEach((c, i) => box.append(btn(own(c) + (i === r.last ? ' last' : '') + (flipped.has(i) ? ' flip' : '') + (hints.has(i) ? ' hint' : ''), i,
+        `Row ${Math.floor(i / REV_N) + 1}, column ${i % REV_N + 1}, ${c !== -1 ? nameOf(c) : hints.has(i) ? 'you can move here' : 'empty'}`)));
+    } else if (r.kind === 'dots') {
+      const n = r.n;
+      const line = (k, i) => { const o = r[k][i], b = btn(`${k} ${o === -1 ? 'free' : own(o)}` + (r.last && r.last.k === k && r.last.i === i ? ' last' : ''), i, `${k === 'h' ? 'Across' : 'Down'} line ${i + 1}, ${o === -1 ? 'free' : nameOf(o)}`); b.dataset.k = k; return b; };
+      for (let y = 0; y <= 2 * n; y++) for (let x = 0; x <= 2 * n; x++) {
+        const R = y >> 1, C = x >> 1;
+        if (y % 2 === 0 && x % 2 === 0) box.append(el('i'));
+        else if (y % 2 === 0) box.append(line('h', R * n + C));
+        else if (x % 2 === 0) box.append(line('v', R * (n + 1) + C));
+        else { const o = r.boxes[R * n + C]; box.append(el('div', own(o), o === -1 ? '' : chars(nameOf(o))[0].toUpperCase())); }
+      }
+    } else {
+      r.faces.forEach((f, i) => box.append(btn(f === -1 ? 'down' : 'up ' + own(r.owner[i]) + (r.hold && r.open.includes(i) ? ' miss' : ''), i,
+        `Card ${i + 1}, ${f === -1 ? 'face down' : PAIR_FACES[f] + (r.owner[i] !== -1 ? ', found by ' + nameOf(r.owner[i]) : '')}`, f === -1 ? '' : PAIR_FACES[f])));
+    }
+  });
+}
+
+const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+function renderDice(r, can) {
+  const die = $('die'), mine = can && r.turn === me;
+  paint(die, `${r.turnId}:${r.rolls}:${r.die}`, () => {
+    const on = new Set(PIPS[r.die] || []);
+    for (let k = 0; k < 9; k++) die.append(el('i', on.has(k) ? 'on' : ''));
+    die.className = (r.die === 1 ? 'one' : '');
+    die.setAttribute('aria-label', r.die ? `The die shows ${r.die}` : 'The die has not been rolled');
+    if (r.rolls) { void die.offsetWidth; die.classList.add('rolling'); }
+  });
+  $('pot').textContent = String(r.pot);
+  $('diceBtns').hidden = !inRound(me) || r.over;
+  $('rollBtn').disabled = !mine;
+  $('bankBtn').disabled = !mine || r.pot === 0;
+  $('bankBtn').textContent = r.pot && mine ? `Bank ${r.pot}` : 'Bank';
+  paint($('race'), JSON.stringify([r.score, r.pot, r.turn, r.over, S.seats]), box => {
+    for (const p of r.players) {
+      const lane = el('div', 'lane ' + cOf(p)), bar = el('div', 'bar'), done = el('i'), risk = el('u');
+      const pct = v => Math.min(100, v / r.target * 100);
+      done.style.width = pct(r.score[p]) + '%';
+      risk.style.left = pct(r.score[p]) + '%';
+      risk.style.width = (p === r.turn && !r.over ? Math.min(100 - pct(r.score[p]), pct(r.pot)) : 0) + '%';
+      bar.append(done, risk);
+      lane.append(el('span', '', nameOf(p)), bar, el('b', '', String(r.score[p])));
+      box.append(lane);
+    }
+  });
+}
+
+const KEY_ROWS = {
+  word: ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'],
+  eq: ['1234567890', '+-*/=', '><'],
+  code: ['12345', '67890', '><'],
+};
+let lastFormKey = '';
+function renderGuess(r) {
+  const mode = formMode(), rows = $('rows'), isCode = r.game === 'code', T = tries(r.game), playing = inRound(me);
+  const key = mode + ':' + r.turnId;
+  if (key !== lastFormKey) { lastFormKey = key; entry = []; $('gErr').textContent = ''; }
+
+  const tileRow = (cs, marks, cls) => {
+    const row = el('div', 'grow' + (cls ? ' ' + cls : ''));
+    cs.forEach((ch, i) => row.append(el('span', 'tile' + (marks ? ' m' + marks[i] : ch.c ? ' filled' : '') + (ch.cls ? ' ' + ch.cls : ''), disp(ch.c || ''))));
+    return row;
+  };
+  const plain = text => chars(text).map(c => ({ c }));
+  const counts = (marks, small) => {            // bulls and cows: two numbers instead of coloured tiles
+    const f = el('span', 'fb' + (small ? ' small' : ''));
+    if (marks) f.append(el('i', 'pb', String(marks[0])), el('i', 'pc', String(marks[1])));
+    return f;
+  };
+  const guessRow = gu => { if (!isCode) return tileRow(plain(gu.text), gu.marks); const row = tileRow(plain(gu.text), null); row.append(counts(gu.marks)); return row; };
+  if (entry.length > r.len) entry.length = r.len;
+  const entryRow = () => { const row = tileRow(Array.from({ length: r.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry'); if (isCode && r.phase === 'guessing') row.append(counts(null)); return row; };
+  const blankRow = () => tileRow(Array.from({ length: r.len }, () => ({})), null);
+
+  // word length is agreed before anyone locks in
+  const locked = r.players.some(p => r.ready[p]);
+  $('lenPick').hidden = !(r.game === 'word' && r.phase === 'setting');
+  paint($('lenBtns'), `${r.len}:${locked}:${playing}`, box => {
+    for (let n = WORD_MIN; n <= WORD_MAX; n++) {
+      const b = el('button', n === r.len ? 'on' : '', String(n));
+      b.type = 'button'; b.dataset.len = n; b.disabled = locked || !playing;
+      b.setAttribute('aria-label', `${n} letters`);
+      box.append(b);
+    }
+  });
+  $('lenNote').textContent = locked ? 'locked' : 'anyone playing can change it';
+
+  const mb = playing ? r.boards[me] : null;
+  $('myWrap').hidden = !playing && r.phase !== 'countdown';
+  $('myWrap').style.setProperty('--len', r.len + (isCode && r.phase !== 'setting' ? 1.7 : 0));
+  rows.textContent = '';
+  let label = '';
+  if (r.phase === 'countdown') rows.append(el('div', 'count', String(r.count)));
+  else if (playing && r.phase === 'setting') {
+    label = 'Your secret';
+    const mine = r.ready[me] ? mySecretFor(r) : '';
+    rows.append(mode === 'secret' ? entryRow() : mine ? tileRow(plain(mine), null) : blankRow());
+  } else if (playing) {
+    label = 'Your guesses';
+    // bulls and cows has 10 tries, so only the rows in use are shown
+    const total = r.phase !== 'guessing' ? mb.guesses.length : isCode ? mb.guesses.length + (mode === 'guess' ? 1 : 0) : T;
+    for (let k = 0; k < total; k++) {
+      const gu = mb.guesses[k];
+      rows.append(gu ? guessRow(gu) : k === mb.guesses.length && mode === 'guess' ? entryRow() : blankRow());
+    }
+  }
+  $('entryLabel').textContent = label;
+  $('entryLabel').hidden = !label;
+
+  // everyone else's progress: colours or counts only
+  const opps = $('opps'), showOpp = r.phase === 'guessing' || r.phase === 'over';
+  opps.textContent = '';
+  let any = !!mb && mb.guesses.length > 0;
+  if (showOpp) for (const p of r.players) {
+    if (p === me) continue;
+    const ob = r.boards[p], t = nextP(r, p), box = el('div', 'opp ' + cOf(p));
+    box.append(el('p', 'lbl', r.players.length === 2 && playing ? `${nameOf(p)}'s guesses` : `${nameOf(p)} → ${t === me ? 'you' : nameOf(t)}`));
+    for (let k = 0; k < (isCode ? ob.guesses.length : T); k++) {
+      const gu = ob.guesses[k], row = el('div', 'mrow');
+      if (isCode) row.append(el('span', 'mnum', `${k + 1}.`), counts(gu.marks, true));
+      else for (let i = 0; i < r.len; i++) row.append(el('span', 'mt' + (gu ? ' m' + gu.marks[i] : '')));
+      box.append(row);
+    }
+    if (isCode && !ob.guesses.length) box.append(el('div', 'mnum', 'no guesses yet'));
+    any = any || ob.guesses.length > 0;
+    opps.append(box);
+  }
+  $('legend').hidden = isCode || !any;
+  $('legendCode').hidden = !isCode || !any;
+
+  // on-screen keys, coloured by what the guesses have shown so far
+  const best = {};
+  if (mode === 'guess' && !isCode) for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
+  const keys = $('keys');
+  keys.hidden = !mode;
+  paint(keys, mode ? r.game + mode + JSON.stringify(best) : '', () => {
+    if (mode) for (const line of KEY_ROWS[r.game]) {
+      const row = el('div', 'krow');
+      for (const k of line) {
+        const special = k === '>' ? 'enter' : k === '<' ? 'back' : null;
+        const b = el('button', special ? 'wide' + (special === 'enter' ? ' go' : '') : best[k] !== undefined ? 'm' + best[k] : '',
+          special === 'enter' ? (mode === 'secret' ? 'Lock in' : 'Guess') : special === 'back' ? '⌫' : disp(k));
+        b.type = 'button'; b.dataset.k = special || k;
+        if (special === 'back') b.setAttribute('aria-label', 'Delete');
+        row.append(b);
+      }
+      keys.append(row);
+    }
+  });
+}
+
+// A 10 by 10 grid of buttons.
+function seaGrid(box, clsOf, active) {
+  const cls = Array.from({ length: SEA_N * SEA_N }, (_, i) => clsOf(i).trim());
+  box.classList.toggle('live', active);
+  paint(box, cls.join(',') + active, () => {
+    cls.forEach((c, i) => box.append(btn(c, i, `${String.fromCharCode(65 + i % SEA_N)}${Math.floor(i / SEA_N) + 1}${c ? ', ' + c.replace(/own|c\d|last|ghost|ship/g, '').trim() : ''}`)));
+  });
+}
+// How the waters of `owner` look to someone who only knows the shots fired at them.
+function seaTargetCls(r, owner, shooter) {
+  const fired = new Map(r.shots[shooter].map(x => [x.i, x.hit])), sunk = new Set(r.sunk[shooter].flat());
+  const shown = new Set(r.over && Array.isArray(r.fleets[owner]) ? r.fleets[owner] : []);
+  return i => (fired.has(i) ? (fired.get(i) ? ' hit' : ' miss') : shown.has(i) ? ' ship ghost ' + cOf(owner) : '')
+    + (sunk.has(i) ? ' sunk' : '') + (r.last && r.last.by === shooter && r.last.i === i ? ' last' : '');
+}
+
+function renderSea(r, can) {
+  const playing = inRound(me), placing = r.phase === 'placing';
+  if (!playing) {                                // watching: both grids as their attackers see them
+    const [a, b] = r.players;
+    $('seaA').hidden = $('seaB').hidden = placing;
+    $('seaB').classList.remove('small');
+    $('seaBtns').hidden = $('seaEdit').hidden = true;
+    $('seaLegend').hidden = placing;
+    $('seaErr').textContent = '';
+    $('seaALabel').textContent = `${nameOf(b)}'s waters`;
+    $('seaBLabel').textContent = `${nameOf(a)}'s waters`;
+    if (!placing) { seaGrid($('seaTarget'), seaTargetCls(r, b, a), false); seaGrid($('seaOwn'), seaTargetCls(r, a, b), false); }
+    return;
+  }
+  const opp = nextP(r, me);
+  if (!fleet || fleet.turnId !== r.turnId) fleet = { turnId: r.turnId, ships: randomFleet(), sel: null };
+  const editing = placing && !r.ready[me] && can;
+  $('seaA').hidden = placing;
+  $('seaB').hidden = false;
+  $('seaB').classList.toggle('small', !placing);
+  $('seaBtns').hidden = !editing;
+  $('seaEdit').hidden = !editing;
+  $('seaLegend').hidden = placing;
+  if (editing) {
+    paint($('seaTray'), JSON.stringify([fleet.ships.map(s => [s.on !== false, s.h]), fleet.sel, cOf(me)]), tray => {
+      fleet.ships.forEach((s, k) => {
+        const chip = el('button', 'chipShip ' + cOf(me) + (k === fleet.sel ? ' sel' : '') + (s.on === false ? '' : ' placed'));
+        chip.type = 'button'; chip.dataset.k = k;
+        chip.setAttribute('aria-label', `Ship of ${s.len} squares, ${s.on === false ? 'not placed' : 'placed'}`);
+        for (let n = 0; n < s.len; n++) chip.append(el('i'));
+        tray.append(chip);
+      });
+    });
+    const sel = fleet.sel === null ? null : fleet.ships[fleet.sel], left = fleet.ships.filter(s => s.on === false).length;
+    $('turnBtn').textContent = sel ? `Turn ship: now ${sel.h ? 'across' : 'down'}` : 'Turn ship';
+    $('turnBtn').disabled = !sel;
+    $('readyBtn').disabled = left > 0;
+    $('trayNote').textContent = left ? `${left} ${left === 1 ? 'ship' : 'ships'} left to place: pick one, then tap a square.` : 'All ships placed. Tap a ship to move or turn it.';
+  } else $('seaErr').textContent = '';
+  $('seaALabel').textContent = `${nameOf(opp)}'s waters`;
+  $('seaBLabel').textContent = 'Your fleet';
+
+  const mine = new Map();
+  fleet.ships.forEach((s, k) => shipCells(s).forEach(c => mine.set(c, k)));
+  const incoming = new Map(r.shots[opp].map(x => [x.i, x.hit])), lost = new Set(r.sunk[opp].flat());
+  seaGrid($('seaOwn'), i => (mine.has(i) ? ' ship ' + cOf(me) + (editing && mine.get(i) === fleet.sel ? ' sel' : '') : '')
+    + (incoming.has(i) ? (incoming.get(i) ? ' hit' : ' miss') : '') + (lost.has(i) ? ' sunk' : '')
+    + (r.last && r.last.by === opp && r.last.i === i ? ' last' : ''), editing);
+  if (!placing) seaGrid($('seaTarget'), seaTargetCls(r, opp, me), can && r.phase === 'firing' && r.turn === me);
+}
+
+function renderChat(fresh) {
+  const log = $('chatLog');
+  log.textContent = '';
+  if (!chatLog.length) log.append(el('p', 'empty', 'No messages yet.'));
+  for (const m of chatLog) {
+    const p = el('p', 'c' + m.c + (m.from === me ? ' me' : ''));
+    p.append(el('b', '', m.from === me ? 'You' : m.name), document.createTextNode(m.text));
+    log.append(p);
+  }
+  log.scrollTop = log.scrollHeight;
+  if (fresh && fresh.from !== me) {              // the chat may be off screen on a phone
+    const box = log.getBoundingClientRect();
+    if (box.top > innerHeight || box.bottom < 0) toast(`${fresh.name}: ${fresh.text}`);
+  }
+}
+
+let noticeFn = null;
+function notice(text, label, fn) {
+  $('noticeText').textContent = text;
+  $('noticeBtn').textContent = label || '';
+  $('noticeBtn').hidden = !label;
+  noticeFn = fn || null;
+  $('notice').hidden = false;
+}
+function hideNotice() { $('notice').hidden = true; }
+$('noticeBtn').addEventListener('click', () => { const fn = noticeFn; hideNotice(); if (fn) fn(); });
