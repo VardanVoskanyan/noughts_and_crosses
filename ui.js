@@ -502,7 +502,7 @@ function renderSheet() {
 }
 
 function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
-function showApp() { $('lobby').hidden = true; $('app').hidden = false; document.body.classList.add('in-room'); renderChat(); if (isHost) openInvite(); }
+function showApp() { $('lobby').hidden = true; $('app').hidden = false; document.body.classList.add('in-room'); renderChat(); loadWords(); if (isHost) openInvite(); }
 
 function render() {
   if (!S) return;
