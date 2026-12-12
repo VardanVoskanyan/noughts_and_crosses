@@ -94,7 +94,7 @@ function roundInProgress() {
   if (!r || r.over) return false;
   switch (r.kind) {
     case 'board': return r.cells.some(c => c !== -1);
-    case 'rev': return r.last >= 0;
+    case 'rev': case 'nest': return r.last >= 0;
     case 'dots': return !!r.last;
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
@@ -104,17 +104,83 @@ function roundInProgress() {
 }
 
 /* ---------- actions ---------- */
-let inviteOpen = false;
-function openInvite() { inviteOpen = true; render(); $('share').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-$('inviteBtn').addEventListener('click', () => { inviteOpen = !inviteOpen; render(); });
+const openDlg = d => { if (!d.open) d.showModal(); };
+const closeDlg = d => { if (d.open) d.close(); };
+for (const d of document.querySelectorAll('dialog')) {
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });   // backdrop or a close button
+}
+function openInvite() { closeDlg($('setup')); openDlg($('share')); }
+$('inviteBtn').addEventListener('click', openInvite);
 $('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); });
 
+/* choosing a game and its mode */
+let setupGame = null;
+const lastMode = {};
+function renderSetup() {
+  const g = setupGame, G = GAMES[g];
+  if (!g || !S) return;
+  const on = S.seats.filter(s => s.on), modes = G.modes || [], cur = (modeOf(g, lastMode[g]) || {}).id || null;
+  $('setupTitle').textContent = G.label;
+  $('setupIcon').style.setProperty('--tc', G.hue);
+  paint($('setupIcon'), g, box => box.append(iconOf(g)));
+  $('setupWho').textContent = on.length < 2 ? 'Needs at least two players. Invite a friend to start.'
+    : on.length > G.max ? `${G.max} play at a time, ${on.length - G.max} ${on.length - G.max === 1 ? 'watches' : 'watch'}. Seats rotate every round.`
+    : `${listNames(on.map(x => x.id))} play.`;
+  $('modes').hidden = !modes.length;
+  paint($('modes'), g + ':' + cur, box => {
+    for (const m of modes) {
+      const b = el('button', 'mode' + (m.id === cur ? ' on' : ''));
+      b.type = 'button'; b.dataset.mode = m.id;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(m.id === cur));
+      b.append(el('b', '', m.label), el('small', '', m.blurb));
+      box.append(b);
+    }
+  });
+  $('setupHelp').textContent = helpOf(g, cur);
+  $('startBtn').textContent = on.length < 2 ? 'Invite a friend' : 'Start';
+}
 $('gallery').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || !S) return;
-  if (S.seats.filter(s => s.on).length < 2) { toast('Invite a friend first: every game needs at least two players.'); return openInvite(); }
-  act({ t: 'pick', game: b.dataset.game });
+  setupGame = b.dataset.game;
+  renderSetup();
+  openDlg($('setup'));
 });
+$('modes').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !setupGame) return;
+  lastMode[setupGame] = b.dataset.mode;
+  renderSetup();
+});
+$('startBtn').addEventListener('click', () => {
+  if (!S || !setupGame) return;
+  if (S.seats.filter(s => s.on).length < 2) return openInvite();
+  closeDlg($('setup'));
+  act({ t: 'pick', game: setupGame, mode: (modeOf(setupGame, lastMode[setupGame]) || {}).id });
+});
+$('helpBtn').addEventListener('click', () => {
+  const r = S && S.r;
+  if (!r) return;
+  const m = modeOf(r.game, r.mode);
+  $('helpTitle').textContent = GAMES[r.game].label + (m && m.id !== 'classic' ? ' · ' + m.label : '');
+  $('helpText').textContent = helpOf(r.game, r.mode);
+  openDlg($('helpDlg'));
+});
+
+/* chat and scores slide up from the bottom on small screens */
+let unread = 0;
+function setSide(tab) {
+  document.body.classList.toggle('side-open', !!tab);
+  $('scrim').hidden = !tab;
+  if (tab) { $('side').dataset.tab = tab; for (const b of document.querySelectorAll('#sideHead [data-tab]')) b.classList.toggle('on', b.dataset.tab === tab); }
+  if (tab === 'chat') { unread = 0; $('chatBadge').hidden = true; $('chatLog').scrollTop = $('chatLog').scrollHeight; }
+}
+const sideIsDrawer = () => getComputedStyle($('sideHead')).display !== 'none';
+$('chatBtn').addEventListener('click', () => setSide('chat'));
+$('scoresBtn').addEventListener('click', () => setSide('scores'));
+$('sideClose').addEventListener('click', () => setSide(null));
+$('scrim').addEventListener('click', () => setSide(null));
+$('sideHead').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setSide(b.dataset.tab); });
 $('homeBtn').addEventListener('click', () => {
   if (!S || (roundInProgress() && !confirm('Leave this game? The current round will be dropped. Scores are kept.'))) return;
   act({ t: 'home' });
@@ -130,6 +196,14 @@ $('board').addEventListener('click', e => {
   if (!b || !canPlay(r) || r.kind !== 'board' || r.turn !== me) return;
   const i = Number(b.dataset.i);
   if (r.cells[r.gravity ? i % r.cols : i] !== -1) return;   // column full, or cell taken
+  act({ t: 'play', i });
+});
+
+$('nest').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !canPlay(r) || r.kind !== 'nest' || r.turn !== me) return;
+  const i = Number(b.dataset.i), z = Math.floor(i / 9);
+  if (r.cells[i] !== -1 || r.won[z] !== -1 || (r.zone !== -1 && r.zone !== z)) return;
   act({ t: 'play', i });
 });
 
@@ -203,7 +277,7 @@ $('keys').addEventListener('click', e => {
 });
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !formMode()) return;
-  if (e.target.closest && e.target.closest('input, textarea, summary, header, #banner, #foot, #share, #seats, .stagehead')) return;
+  if (e.target.closest && e.target.closest('input, textarea, summary, header, #banner, dialog, #seats, .stagehead')) return;
   let k = e.key;
   if (k === 'Enter') { e.preventDefault(); return submitEntry(); }
   if (k === 'Backspace') { e.preventDefault(); return backspace(); }
@@ -319,22 +393,29 @@ const ICONS = {
   sea: '<path class="i-fa" d="M9 26h30l-5 9H14z"/><path class="i-si" d="M24 10v16"/><path class="i-fc" d="M26 11l9 11h-9z"/><path class="i-sb" d="M4 40c3-3 6-3 9 0s6 3 9 0 6-3 9 0 6 3 9 0"/>',
 };
 
+function iconOf(g) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ICONS[g];                      // fixed drawings from this file
+  return svg;
+}
 function renderHome(on) {
   $('homeNote').textContent = on < 2 ? 'Invite a friend to start' : `${on} players here`;
   paint($('gallery'), String(on), box => {
     Object.keys(GAMES).forEach((g, k) => {
-      const G = GAMES[g], b = el('button', 'tile-g');
+      const G = GAMES[g], b = el('button', 'tile-g'), n = (G.modes || []).length;
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
       b.style.animationDelay = k * 30 + 'ms';
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
-      svg.innerHTML = ICONS[g];                  // fixed drawings from this file
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
-      b.append(svg, el('b', '', G.label), el('small', '', G.blurb), el('em', '', note));
+      const foot = el('span', 'tags');
+      foot.append(el('em', '', note));
+      if (n > 1) foot.append(el('em', 'm', `${n} modes`));
+      b.append(iconOf(g), el('b', '', G.label), el('small', '', G.blurb), foot);
       box.append(b);
     });
   });
+  if ($('setup').open) renderSetup();
 }
 
 function seatSub(r, s) {
@@ -347,6 +428,7 @@ function seatSub(r, s) {
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
+    case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
     case 'guess': {
       const b = r.boards[s.id];
       if (r.phase === 'setting') return r.ready[s.id] ? 'ready' : 'picking…';
@@ -370,7 +452,7 @@ function renderSeats() {
       d.dataset.seat = id;
       box.append(d);
     }
-    for (let k = S.seats.length; k < MAX_SEATS; k++) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
+    if (S.seats.length < MAX_SEATS) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
   });
 }
 
@@ -379,7 +461,7 @@ let seenSeats = null;
 function notifySeats() {
   const now = new Map(S.seats.map(s => [s.id, s]));
   if (seenSeats) {
-    for (const [id, s] of now) { const old = seenSeats.get(id); if (id !== me && s.on && (!old || !old.on)) { inviteOpen = false; toast(`${s.name} ${old ? 'is back' : 'joined'}`); beep([523, 784]); } }
+    for (const [id, s] of now) { const old = seenSeats.get(id); if (id !== me && s.on && (!old || !old.on)) { closeDlg($('share')); toast(`${s.name} ${old ? 'is back' : 'joined'}`); beep([523, 784]); } }
     for (const [id, old] of seenSeats) { const s = now.get(id); if (id !== me && old.on && (!s || !s.on)) toast(`${old.name} left`); }
   }
   seenSeats = new Map(S.seats.map(s => [s.id, { on: s.on, name: s.name }]));
@@ -420,16 +502,15 @@ function renderSheet() {
 }
 
 function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
-function showApp() { $('lobby').hidden = true; $('app').hidden = false; renderChat(); }
+function showApp() { $('lobby').hidden = true; $('app').hidden = false; document.body.classList.add('in-room'); renderChat(); if (isHost) openInvite(); }
 
 function render() {
   if (!S) return;
   const r = S.r, on = S.seats.filter(s => s.on).length;
   const online = isHost ? on > 1 : !!link;
   setConn(isHost && on < 2 ? 'Waiting for friends' : online ? `${on} players` : 'Reconnecting…', online ? 'ok' : 'warn');
-  $('inviteBtn').hidden = $('soundBtn').hidden = false;
+  $('inviteBtn').hidden = $('soundBtn').hidden = $('chatBtn').hidden = $('scoresBtn').hidden = false;
   notifySeats();
-  $('share').hidden = !(inviteOpen || on < 2);
   if (S.game === 'word') loadWords();
   renderSeats();
   renderSheet();
@@ -470,7 +551,11 @@ function statusOf(r) {
   switch (r.kind) {
     case 'board':
       if (r.over) return overSt(r, '', 'round', 'Play again');
-      return turnSt(r, r.gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, '');
+      return turnSt(r, r.gravity ? 'Your turn: drop a disc into a column' : `Your turn: place your ${MARKS[r.players.indexOf(me)]}`, r.queue && r.queue[me].length === 3 ? 'Your faded mark disappears when you play.' : '');
+    case 'nest': {
+      if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${countOf(r.won, p)}`).join(' · ') + ' boards', 'round', 'Play again');
+      return turnSt(r, r.zone === -1 ? 'Your turn: play in any open board' : 'Your turn: play in the lit board', 'Where you play inside it decides the board they get next.');
+    }
     case 'rev': {
       if (r.over) return overSt(r, tallyLine(r), 'round', 'Play again');
       const st = turnSt(r, 'Your turn: place a disc', 'Tap a marked square to trap their discs between yours.');
@@ -532,16 +617,18 @@ function seaStatus(r) {
   if (!playing) return { status: `${nameOf(r.turn)} is aiming…`, detail: !l ? '' : `${nameOf(l.by)} ${l.sunk ? 'sank a ship' : l.hit ? 'scored a hit' : 'missed'}.`, tone: '' };
   const what = !l ? '' : l.by === me ? (l.sunk ? 'You sank a ship!' : l.hit ? 'Hit!' : 'You missed.')
     : l.sunk ? `${nameOf(opp)} sank one of your ships.` : l.hit ? `${nameOf(opp)} hit one of your ships.` : `${nameOf(opp)} missed.`;
-  if (r.turn === me) return { status: l && l.by === me && l.hit ? `${what} Fire again` : `Your turn: fire at ${nameOf(opp)}'s waters`, tone: 'mine', detail: l && l.by !== me ? what : 'Tap a square to fire. A hit gives you another shot.' };
-  return { status: `${nameOf(opp)} is aiming…`, detail: what, tone: '' };
+  if (r.turn === me) return { status: l && l.by === me && l.hit && r.again ? `${what} Fire again` : `Your turn: fire at ${nameOf(opp)}'s waters`, tone: 'mine', detail: l && l.by !== me ? what : r.again ? 'Tap a square to fire. A hit gives you another shot.' : 'Tap a square to fire.' };
+  return { status: `${nameOf(opp)} is aiming…`, detail: what, tone: l && l.by === me && l.hit ? 'good' : '' };
 }
 
 function renderRound(r) {
   const away = awayIn(r), playing = inRound(me), can = canPlay(r), watchers = S.seats.filter(s => s.on && !r.players.includes(s.id)).length;
-  $('gameTitle').textContent = GAMES[r.game].label;
+  const md = modeOf(r.game, r.mode);
+  $('gameTitle').textContent = GAMES[r.game].label + (md && md.id !== 'classic' ? ' · ' + md.label : '');
   $('gameMeta').textContent = r.players.map(nameOf).join(r.players.length === 2 ? ' vs ' : ' · ') + (watchers ? ` · ${watchers} watching` : '');
-  $('helpText').textContent = GAMES[r.game].help;
+  $('arena').dataset.kind = r.kind;
   $('board').hidden = r.kind !== 'board';
+  $('nest').hidden = r.kind !== 'nest';
   $('tgrid').hidden = !['rev', 'dots', 'pairs'].includes(r.kind);
   $('dicePanel').hidden = r.kind !== 'dice';
   $('guessPanel').hidden = r.kind !== 'guess';
@@ -549,10 +636,11 @@ function renderRound(r) {
 
   let st = statusOf(r);
   if (!r.over && away.length) st = { status: `Waiting for ${listNames(away)} to come back`, detail: 'The round carries on when they reopen the link. You can also go back to the games.', tone: '' };
-  else if (!r.over && !playing) st.detail = [st.detail, 'You are watching this round.'].filter(Boolean).join(' ');
+  else if (!r.over && !playing) st.detail = [st.detail, r.players.length < GAMES[r.game].max ? 'You joined mid-round, so you are watching. You play from the next round.' : 'You are watching this round.'].filter(Boolean).join(' ');
   else if (r.over && !playing && S.seats.filter(s => s.on).length > GAMES[r.game].max) st.detail = [st.detail, 'Seats rotate in the next round.'].filter(Boolean).join(' ');
 
   if (r.kind === 'board') renderBoard(r, can);
+  else if (r.kind === 'nest') renderNest(r, can);
   else if (r.kind === 'dice') renderDice(r, can);
   else if (r.kind === 'guess') renderGuess(r);
   else if (r.kind === 'sea') renderSea(r, can);
@@ -565,33 +653,55 @@ function renderRound(r) {
   $('nextBtn').hidden = !st.next;
   $('nextBtn').textContent = st.next || '';
   $('restartBtn').hidden = r.over;
-  $('restartBtn').textContent = r.kind === 'guess' ? 'Restart match' : r.kind === 'sea' ? 'Restart battle' : 'Restart round';
 }
 
 function renderBoard(r, can) {
   const board = $('board'), live = can && r.turn === me, dim = !r.over && awayIn(r).length > 0;
   board.style.setProperty('--n', r.cols);
+  board.style.setProperty('--ar', r.cols / r.rows);
+  const going = new Set(r.queue && !r.over ? r.players.filter(p => r.queue[p].length === 3).map(p => r.queue[p][0]) : []);
   paint(board, JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, S.seats.map(s => s.c)]), () => {
-    board.className = (r.cols > 9 ? 'big' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
+    board.className = (r.cols > 10 ? 'big' : '') + (r.cols > 15 ? ' pan' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
     const win = new Set(r.line);
     r.cells.forEach((c, i) => {
-      const b = btn(own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : ''), i,
+      const b = btn(own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''), i,
         `Row ${Math.floor(i / r.cols) + 1}, column ${i % r.cols + 1}, ${c === -1 ? 'empty' : nameOf(c)}`, r.gravity || c === -1 ? '' : MARKS[r.players.indexOf(c)]);
       board.append(b);
     });
+    if (r.cols > 15) { const l = board.querySelector('.last') || board.children[Math.floor(r.cells.length / 2)]; l.scrollIntoView({ block: 'center', inline: 'center' }); }
+  });
+}
+
+// Nested noughts and crosses: nine small boards inside a big one.
+function renderNest(r, can) {
+  const box = $('nest'), live = can && r.turn === me, dim = !r.over && awayIn(r).length > 0;
+  paint(box, JSON.stringify([r.turnId, r.cells, r.won, r.zone, r.line, r.last, live, dim, S.seats.map(s => s.c)]), () => {
+    box.className = (live ? 'live' : '') + (dim ? ' dim' : '');
+    const win = new Set(r.line);
+    for (let z = 0; z < 9; z++) {
+      const w = r.won[z], open = !r.over && w === -1 && (r.zone === -1 || r.zone === z);
+      const zone = el('div', 'zone' + (open ? ' open' : '') + (w !== -1 ? ' done ' + own(w === -2 ? -1 : w) : '') + (win.has(z) ? ' win' : ''));
+      for (let c = 0; c < 9; c++) {
+        const i = z * 9 + c, o = r.cells[i];
+        zone.append(btn(own(o) + (i === r.last ? ' last' : ''), i, `Board ${z + 1}, square ${c + 1}, ${o === -1 ? 'empty' : nameOf(o)}`, o === -1 ? '' : MARKS[r.players.indexOf(o)]));
+      }
+      if (w !== -1) zone.append(el('span', 'big', w === -2 ? '–' : MARKS[r.players.indexOf(w)]));
+      box.append(zone);
+    }
   });
 }
 
 // Reversi, dots and boxes, memory pairs.
 function renderTable(r, can) {
   const box = $('tgrid'), live = can && r.turn === me && !r.hold, dim = !r.over && awayIn(r).length > 0;
-  box.style.setProperty('--n', r.kind === 'dots' ? r.n : r.kind === 'pairs' ? r.cols : 8);
+  box.style.setProperty('--n', r.kind === 'pairs' ? r.cols : r.n);
+  box.style.setProperty('--ar', r.kind === 'pairs' ? r.cols * 4 / (r.faces.length / r.cols * 5) : 1);
   paint(box, JSON.stringify([r, live, dim, S.seats]), () => {
     box.className = r.kind + (live ? ' live' : '') + (dim ? ' dim' : '');
     if (r.kind === 'rev') {
       const flipped = new Set(r.flipped), hints = new Set(live ? revMoves(r.cells, me) : []);
       r.cells.forEach((c, i) => box.append(btn(own(c) + (i === r.last ? ' last' : '') + (flipped.has(i) ? ' flip' : '') + (hints.has(i) ? ' hint' : ''), i,
-        `Row ${Math.floor(i / REV_N) + 1}, column ${i % REV_N + 1}, ${c !== -1 ? nameOf(c) : hints.has(i) ? 'you can move here' : 'empty'}`)));
+        `Row ${Math.floor(i / r.n) + 1}, column ${i % r.n + 1}, ${c !== -1 ? nameOf(c) : hints.has(i) ? 'you can move here' : 'empty'}`)));
     } else if (r.kind === 'dots') {
       const n = r.n;
       const line = (k, i) => { const o = r[k][i], b = btn(`${k} ${o === -1 ? 'free' : own(o)}` + (r.last && r.last.k === k && r.last.i === i ? ' last' : ''), i, `${k === 'h' ? 'Across' : 'Down'} line ${i + 1}, ${o === -1 ? 'free' : nameOf(o)}`); b.dataset.k = k; return b; };
@@ -681,6 +791,7 @@ function renderGuess(r) {
   const mb = playing ? r.boards[me] : null;
   $('myWrap').hidden = !playing && r.phase !== 'countdown';
   $('myWrap').style.setProperty('--len', r.len + (isCode && r.phase !== 'setting' ? 1.7 : 0));
+  $('guessPanel').style.setProperty('--rows', playing && r.phase !== 'setting' ? Math.max(isCode ? r.boards[me].guesses.length + 1 : T, 1) : 1);
   rows.textContent = '';
   let label = '';
   if (r.phase === 'countdown') rows.append(el('div', 'count', String(r.count)));
@@ -760,6 +871,7 @@ function seaTargetCls(r, owner, shooter) {
 
 function renderSea(r, can) {
   const playing = inRound(me), placing = r.phase === 'placing';
+  $('seaWrap').classList.toggle('watch', !playing);
   if (!playing) {                                // watching: both grids as their attackers see them
     const [a, b] = r.players;
     $('seaA').hidden = $('seaB').hidden = placing;
@@ -819,9 +931,10 @@ function renderChat(fresh) {
     log.append(p);
   }
   log.scrollTop = log.scrollHeight;
-  if (fresh && fresh.from !== me) {              // the chat may be off screen on a phone
-    const box = log.getBoundingClientRect();
-    if (box.top > innerHeight || box.bottom < 0) toast(`${fresh.name}: ${fresh.text}`);
+  if (fresh && fresh.from !== me && sideIsDrawer() && !(document.body.classList.contains('side-open') && $('side').dataset.tab === 'chat')) {
+    unread++;                                    // the chat is tucked away on a small screen
+    $('chatBadge').textContent = String(unread); $('chatBadge').hidden = false;
+    toast(`${fresh.name}: ${fresh.text}`);
   }
 }
 

@@ -6,25 +6,50 @@ const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT
 const PEER_PREFIX = 'xo-room-';
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
-const REV_N = 8, PAIRS_SHOW_MS = 1400, DICE_TARGET = 50;
-const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓'];
+const PAIRS_SHOW_MS = 1400, GROW_MAX = 39;
+const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
 
 // max: how many can play one round. With more people in the room, the others watch and the seats rotate.
 const GAMES = {
   ttt:   { label: 'Noughts & crosses', kind: 'board', max: 2, hue: 'var(--p0)', blurb: 'Three in a line on a 3 by 3 board.',
-           help: 'Take turns placing your mark. The first to get three in a line (across, down or diagonal) wins the round. The starter alternates each round.' },
+           help: 'Take turns placing your mark. The first to get three in a line (across, down or diagonal) wins the round. The starter alternates each round.',
+           modes: [
+             { id: 'classic', label: 'Classic', blurb: '3 by 3, three in a line.' },
+             { id: 'nested', label: 'Nested', blurb: 'Nine boards in one. Your move decides where the other player goes next.', kind: 'nest',
+               help: 'The big board is made of nine small boards. Your mark\'s position inside a small board decides which small board the other player must play in next: play in the top-right square and they go to the top-right board. If that board is already decided, they may play anywhere. Win a small board with three in a line; win the round with three small boards in a line. If nobody manages that, whoever won more small boards wins.' },
+             { id: 'fade', label: 'Vanishing', blurb: 'Three marks each. Place a fourth and your oldest disappears.',
+               help: 'Classic rules on a 3 by 3 board, but each player can only have three marks down. When you place a fourth, your oldest mark disappears (it is shown faded when it is next to go). There are no draws: play until someone gets three in a line.' },
+             { id: 'big', label: 'Big', blurb: '5 by 5, four in a line.',
+               help: 'Take turns placing your mark on a 5 by 5 board. The first to get four in a line (across, down or diagonal) wins the round.' },
+           ] },
   five:  { label: 'Five in a row', kind: 'board', max: 4, hue: 'var(--p1)', blurb: 'Line up five on a big 15 by 15 board.',
-           help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round. With three or four players, everyone blocks everyone.' },
+           help: 'Take turns placing your mark on the 15 by 15 board. The first to get five in a line (across, down or diagonal) wins the round. With three or four players, everyone blocks everyone.',
+           modes: [
+             { id: 'classic', label: 'Classic', blurb: '15 by 15 board.' },
+             { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
+               help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
+             { id: 'endless', label: 'Endless', blurb: 'The board grows whenever play gets near an edge.',
+               help: 'Starts on a 15 by 15 board. Whenever a mark is placed close to an edge, the board grows on every side (up to 39 by 39), so you can never be cornered. The first to get five in a line wins. Scroll to move around the board.' },
+           ] },
   four:  { label: 'Four in a row', kind: 'board', max: 4, hue: 'var(--accent)', blurb: 'Drop discs, connect four.',
-           help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round. With three or four players the board is 9 by 7.' },
+           help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round. With three or four players the board is 9 by 7.',
+           modes: [
+             { id: 'classic', label: 'Classic', blurb: 'Four in a line.' },
+             { id: 'wide', label: 'Long line', blurb: '10 by 8 board, five in a line.',
+               help: 'Take turns dropping a disc into a column of the 10 by 8 board; it falls to the lowest free space. The first to get five in a line (across, down or diagonal) wins the round.' },
+           ] },
   rev:   { label: 'Reversi', kind: 'rev', max: 2, unit: 'discs', hue: 'var(--hit)', blurb: 'Trap discs to flip them.',
-           help: 'Take turns placing a disc on the 8 by 8 board. A move must trap one or more straight lines of the other player\'s discs between the new disc and another of yours; the trapped discs become yours. Legal squares are marked. If you have no legal move, your turn is skipped. When neither player can move, whoever has more discs wins.' },
+           help: 'Take turns placing a disc on the 8 by 8 board. A move must trap one or more straight lines of the other player\'s discs between the new disc and another of yours; the trapped discs become yours. Legal squares are marked. If you have no legal move, your turn is skipped. When neither player can move, whoever has more discs wins.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: '8 by 8 board.' }, { id: 'small', label: 'Quick', blurb: '6 by 6 board, a faster game.' }] },
   dots:  { label: 'Dots & boxes', kind: 'dots', max: 4, unit: 'boxes', hue: 'var(--p2)', blurb: 'Close boxes one line at a time.',
-           help: 'Take turns drawing one line between two neighbouring dots. If your line closes the fourth side of a box, the box is yours and you draw again. When every box is taken, whoever has most wins. With three or four players the grid is larger.' },
+           help: 'Take turns drawing one line between two neighbouring dots. If your line closes the fourth side of a box, the box is yours and you draw again. When every box is taken, whoever has most wins. With three or four players the grid is larger.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: '25 boxes, or 36 with three or four players.' }, { id: 'small', label: 'Small', blurb: '16 boxes, over in a few minutes.' }, { id: 'large', label: 'Large', blurb: '64 boxes, long chains and big swings.' }] },
   pairs: { label: 'Memory pairs', kind: 'pairs', max: 4, unit: 'pairs', hue: 'var(--p3)', blurb: 'Find matching cards.',
-           help: 'Cards lie face down, hiding pairs of pictures. On your turn, turn over two cards. If they match you keep the pair and go again; if not, they are turned back and the turn passes. When every pair is found, whoever has most pairs wins.' },
-  dice:  { label: 'Dice race', kind: 'dice', max: 4, hue: 'var(--p0)', blurb: 'Roll on or bank? First to 50.',
-           help: 'On your turn, roll the die as often as you like. Each roll adds to this turn\'s points, but a 1 wipes them out and ends your turn. Bank to keep the points and pass the die. The first to reach 50 banked points wins.' },
+           help: 'Cards lie face down, hiding pairs of pictures. On your turn, turn over two cards. If they match you keep the pair and go again; if not, they are turned back and the turn passes. When every pair is found, whoever has most pairs wins.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: '10 pairs, or 12 with three or four players.' }, { id: 'small', label: 'Small', blurb: '6 pairs.' }, { id: 'large', label: 'Large', blurb: '15 pairs.' }] },
+  dice:  { label: 'Dice race', kind: 'dice', max: 4, hue: 'var(--p0)', blurb: 'Roll on or bank? Push your luck.',
+           help: 'On your turn, roll the die as often as you like. Each roll adds to this turn\'s points, but a 1 wipes them out and ends your turn. Bank to keep the points and pass the die. The first to reach the target with banked points wins.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'First to 50.' }, { id: 'sprint', label: 'Sprint', blurb: 'First to 30.' }, { id: 'long', label: 'Marathon', blurb: 'First to 100.' }] },
   word:  { label: 'Word guess', kind: 'guess', max: 4, hue: 'var(--hit)', blurb: 'Crack a secret word in 6 tries.',
            help: 'Everyone picks a secret English word of the same length at the same time. After a countdown each player tries to guess the secret of the next player in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewest tries wins; with the same number of tries, whoever finished first wins.' },
   eq:    { label: 'Equation guess', kind: 'guess', max: 4, hue: 'var(--p1)', blurb: 'Same idea, with sums.',
@@ -32,9 +57,15 @@ const GAMES = {
   code:  { label: 'Bulls & cows', kind: 'guess', max: 4, tries: 10, hue: 'var(--p2)', blurb: 'Break a 4-digit code.',
            help: 'Everyone picks a secret code of 4 different digits at the same time. After a countdown each player tries to crack the next player\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewest tries wins; with the same number of tries, whoever finished first wins.' },
   sea:   { label: 'Sea battle', kind: 'sea', max: 2, hue: 'var(--accent)', blurb: 'Hide a fleet, sink theirs.',
-           help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.' },
+           help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'A hit gives you another shot.' },
+                   { id: 'single', label: 'One shot each', blurb: 'Turns alternate, hit or miss.',
+                     help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing one shot at the other grid, hit or miss. The first to sink all 5 ships wins.' }] },
 };
 const tries = game => GAMES[game].tries || MAX_TRIES;
+const modeOf = (game, id) => (GAMES[game].modes || []).find(m => m.id === id) || (GAMES[game].modes || [])[0] || null;
+const kindOf = (game, id) => (modeOf(game, id) || {}).kind || GAMES[game].kind;
+const helpOf = (game, id) => (modeOf(game, id) || {}).help || GAMES[game].help;
 
 const $ = id => document.getElementById(id);
 const chars = s => [...s];
@@ -48,7 +79,7 @@ const fill = (players, make) => Object.fromEntries(players.map(p => [p, make(p)]
 // Discs that a move on square i would turn over; empty if the move is not legal.
 function revFlips(cells, i, p) {
   if (cells[i] !== -1) return [];
-  const r0 = Math.floor(i / REV_N), c0 = i % REV_N, out = [];
+  const REV_N = Math.round(Math.sqrt(cells.length)), r0 = Math.floor(i / REV_N), c0 = i % REV_N, out = [];
   const on = (r, c) => r >= 0 && r < REV_N && c >= 0 && c < REV_N;
   for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1], [-1, 1]]) {
     const run = [];
@@ -137,42 +168,50 @@ function initState() {
   me = 0;
 }
 
-function freshRound(game, players) {
-  const n = players.length, kind = GAMES[game].kind;
-  const base = { game, kind, players, turnId: ++turnSeq, turn: players[0], over: false, winners: [] };
+function freshRound(game, players, mode) {
+  const n = players.length, kind = kindOf(game, mode);
+  const base = { game, mode, kind, players, turnId: ++turnSeq, turn: players[0], over: false, winners: [] };
   switch (kind) {
     case 'board': {
-      const [cols, rows, need] = game === 'ttt' ? [3, 3, 3] : game === 'five' ? [15, 15, 5] : n > 2 ? [9, 7, 4] : [7, 6, 4];
-      return { ...base, cols, rows, need, gravity: game === 'four', cells: Array(cols * rows).fill(-1), line: [], last: -1 };
+      const [cols, rows, need] = game === 'ttt' ? (mode === 'big' ? [5, 5, 4] : [3, 3, 3])
+        : game === 'five' ? (mode === 'large' ? [23, 23, 5] : [15, 15, 5])
+        : mode === 'wide' ? [10, 8, 5] : n > 2 ? [9, 7, 4] : [7, 6, 4];
+      const r = { ...base, cols, rows, need, gravity: game === 'four', cells: Array(cols * rows).fill(-1), line: [], last: -1 };
+      if (mode === 'fade') r.queue = fill(players, () => []);     // each player's marks, oldest first
+      if (mode === 'endless') r.grow = true;
+      return r;
     }
+    case 'nest':
+      return { ...base, cells: Array(81).fill(-1), won: Array(9).fill(-1), zone: -1, line: [], last: -1 };
     case 'rev': {
-      const cells = Array(REV_N * REV_N).fill(-1);
-      cells[27] = cells[36] = players[1]; cells[28] = cells[35] = players[0];
-      return { ...base, cells, last: -1, flipped: [], passed: false };
+      const N = mode === 'small' ? 6 : 8, a = N / 2 - 1, b = N / 2, cells = Array(N * N).fill(-1);
+      cells[a * N + a] = cells[b * N + b] = players[1]; cells[a * N + b] = cells[b * N + a] = players[0];
+      return { ...base, n: N, cells, last: -1, flipped: [], passed: false };
     }
     case 'dots': {
-      const N = n > 2 ? 6 : 5;
+      const N = mode === 'small' ? 4 : mode === 'large' ? 8 : n > 2 ? 6 : 5;
       return { ...base, n: N, h: Array(N * (N + 1)).fill(-1), v: Array(N * (N + 1)).fill(-1), boxes: Array(N * N).fill(-1), last: null };
     }
     case 'pairs': {
-      const count = n > 2 ? 24 : 20;
+      const count = mode === 'small' ? 12 : mode === 'large' ? 30 : n > 2 ? 24 : 20;
       deck = { turnId: base.turnId, cards: shuffledPairs(count) };
-      return { ...base, cols: n > 2 ? 6 : 5, faces: Array(count).fill(-1), owner: Array(count).fill(-1), open: [], hold: false };
+      return { ...base, cols: count === 12 ? 4 : count === 20 ? 5 : 6, faces: Array(count).fill(-1), owner: Array(count).fill(-1), open: [], hold: false };
     }
     case 'dice':
-      return { ...base, target: DICE_TARGET, score: fill(players, () => 0), pot: 0, die: 0, rolls: 0, note: null };
+      return { ...base, target: mode === 'sprint' ? 30 : mode === 'long' ? 100 : 50, score: fill(players, () => 0), pot: 0, die: 0, rolls: 0, note: null };
     case 'guess':
       return { ...base, phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : wordLen, ready: fill(players, () => false), count: 0,
                boards: fill(players, () => ({ guesses: [], done: false, solved: false, secret: '' })), finished: [] };
     default:
-      return { ...base, phase: 'placing', ready: fill(players, () => false), shots: fill(players, () => []), sunk: fill(players, () => []),
+      return { ...base, again: mode !== 'single', phase: 'placing', ready: fill(players, () => false), shots: fill(players, () => []), sunk: fill(players, () => []),
                last: null, fleets: fill(players, () => null) };
   }
 }
 
 // Starts a round. Without `keep`, the seats that play and the one that starts rotate from round to round.
-function startRound(game, keep) {
+function startRound(game, keep, mode) {
   let players = keep;
+  mode = (modeOf(game, mode) || {}).id || null;
   if (!players) {
     const on = S.seats.filter(s => s.on).map(s => s.id);
     if (on.length < 2) return false;
@@ -180,7 +219,7 @@ function startRound(game, keep) {
     players = Array.from({ length: n }, (_, i) => on[(k + i) % on.length]);
   }
   S.game = game; pending = {}; pendingShot = null;
-  S.r = freshRound(game, players.slice());
+  S.r = freshRound(game, players.slice(), mode);
   return true;
 }
 
@@ -205,7 +244,7 @@ function push() {
 // Turn-based games: one move by seat `sid`.
 function hostPlay(sid, d) {
   const r = S.r;
-  if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea') return;
+  if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || !d) return;
   const i = d.i, int = n => Number.isInteger(i) && i >= 0 && i < n, nxt = nextP(r, sid);
   switch (r.kind) {
     case 'board': {
@@ -217,10 +256,33 @@ function hostPlay(sid, d) {
         if (at < 0) return;
       } else if (r.cells[at] !== -1) return;
       r.cells[at] = sid; r.last = at;
+      if (r.queue) { const q = r.queue[sid]; q.push(at); if (q.length > 3) r.cells[q.shift()] = -1; }   // vanishing: the oldest mark goes
       const line = findLine(r.cells, r.cols, r.rows, r.need, at);
       if (line) { r.line = line; finish([sid]); }
       else if (r.cells.every(c => c !== -1)) finish([]);
-      else r.turn = nxt;
+      else {
+        r.turn = nxt;
+        const row = Math.floor(at / r.cols), col = at % r.cols, pad = 3;
+        if (r.grow && r.cols < GROW_MAX && (row < 2 || col < 2 || row > r.rows - 3 || col > r.cols - 3)) {   // endless: grow on every side
+          const cols = r.cols + 2 * pad, cells = Array(cols * cols).fill(-1);
+          r.cells.forEach((c, k) => { if (c !== -1) cells[(Math.floor(k / r.cols) + pad) * cols + k % r.cols + pad] = c; });
+          r.last = (row + pad) * cols + col + pad;
+          r.cells = cells; r.cols = r.rows = cols;
+        }
+      }
+      break;
+    }
+    case 'nest': {                                // i = small board * 9 + square inside it
+      if (!int(81) || r.cells[i] !== -1) return;
+      const b = Math.floor(i / 9), c = i % 9;
+      if (r.won[b] !== -1 || (r.zone !== -1 && r.zone !== b)) return;
+      r.cells[i] = sid; r.last = i;
+      const sub = r.cells.slice(b * 9, b * 9 + 9);
+      if (findLine(sub, 3, 3, 3, c)) r.won[b] = sid; else if (sub.every(x => x !== -1)) r.won[b] = -2;   // -2: nobody's
+      const line = r.won[b] === sid ? findLine(r.won, 3, 3, 3, b) : null;
+      if (line) { r.line = line; r.zone = -1; finish([sid]); }
+      else if (r.won.every(w => w !== -1)) { const top = Math.max(...r.players.map(p => countOf(r.won, p))); r.zone = -1; finish(r.players.filter(p => countOf(r.won, p) === top)); }
+      else { r.zone = r.won[c] === -1 ? c : -1; r.turn = nxt; }
       break;
     }
     case 'rev': {
@@ -386,7 +448,7 @@ function applyShot(p, i, res) {
     const f = myFleet();
     if (f && r.players.includes(me)) r.fleets[me] = fleetCells(f.ships);
     finish([p]);
-  } else if (!res.hit) r.turn = nextP(r, p);
+  } else if (!res.hit || !r.again) r.turn = nextP(r, p);
   push();
 }
 function hostFleet(from, d) {                    // after the battle everyone shows where their ships were
@@ -435,10 +497,21 @@ function hostHello(c, d) {
   if (old && old.c !== c) { try { old.c.close(); } catch (e) {} }
   s.on = true;
   const r = S.r;                                 // a returning player has lost the secret or the fleet it held
-  if (r && !r.over && r.players.includes(s.id) && ((r.kind === 'guess' && (r.phase !== 'setting' || r.ready[s.id])) || (r.kind === 'sea' && (r.phase !== 'placing' || r.ready[s.id])))) startRound(r.game, r.players);
+  if (r && !r.over && r.players.includes(s.id) && ((r.kind === 'guess' && (r.phase !== 'setting' || r.ready[s.id])) || (r.kind === 'sea' && (r.phase !== 'placing' || r.ready[s.id])))) startRound(r.game, r.players, r.mode);
+  dealIn();
   sendTo(s.id, { t: 'chatHistory', items: chatLog });
   push();
   return s.id;
+}
+
+// Everyone who could play this round: its players, then anyone else present, up to the game's limit.
+const widened = r => r.players.concat(S.seats.filter(s => s.on && !r.players.includes(s.id)).map(s => s.id)).slice(0, GAMES[r.game].max);
+// If someone arrives before a round has really begun and there is room, deal them in.
+function dealIn() {
+  const r = S.r;
+  if (!r || r.over || roundInProgress() || r.players.some(p => r.ready && r.ready[p])) return;
+  const all = widened(r);
+  if (all.length > r.players.length) startRound(r.game, all, r.mode);
 }
 
 function hostSeatLeft(sid) {
@@ -454,10 +527,10 @@ function hostOnData(sid, d) {
   if (!d || typeof d !== 'object' || typeof d.t !== 'string' || !seatOf(sid)) return;
   const r = S.r;
   switch (d.t) {
-    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game)) push(); break;
+    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode)) push(); break;
     case 'home': if (S.game) { S.game = null; S.r = null; pending = {}; pendingShot = null; push(); } break;
-    case 'next': if (r && r.over && startRound(r.game)) push(); break;
-    case 'restart': if (r && !r.over) { startRound(r.game, r.players); push(); } break;
+    case 'next': if (r && r.over && startRound(r.game, null, r.mode)) push(); break;
+    case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode); push(); } break;
     case 'play': hostPlay(sid, d); break;
     case 'setLen': hostSetLen(d.len); break;
     case 'secretReady': hostSecretReady(sid, d.len); break;
@@ -485,7 +558,7 @@ function saneState(s, you) {
   for (const g in GAMES) if (!s.scores[g] || typeof s.scores[g].w !== 'object' || !s.scores[g].w) return null;
   if (s.game) {
     const r = s.r;
-    if (!r || r.game !== s.game || r.kind !== GAMES[s.game].kind || !Array.isArray(r.players) || !Array.isArray(r.winners)) return null;
+    if (!r || r.game !== s.game || r.kind !== kindOf(s.game, r.mode) || !Array.isArray(r.players) || !Array.isArray(r.winners)) return null;
   } else s.r = null;
   return s;
 }

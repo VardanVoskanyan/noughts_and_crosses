@@ -14,6 +14,12 @@
   <h1><span class="logo"><i>✕</i><i>○</i></span><span class="brand">Noughts &amp; more</span></h1>
   <div class="tools">
     <span id="conn" class="pill">Not connected</span>
+    <button id="scoresBtn" type="button" class="icon drawerBtn" hidden aria-label="Score sheet" title="Score sheet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3h3v3a4 4 0 0 1-4 4h-.300A5 5 0 0 1 13 15.900V18h3v3H8v-3h3v-2.100A5 5 0 0 1 8.300 13H8a4 4 0 0 1-4-4V6h3Zm0 5H6v1a2 2 0 0 0 1 1.700Zm10 2.700A2 2 0 0 0 18 9V8h-1Z"/></svg>
+    </button>
+    <button id="chatBtn" type="button" class="icon drawerBtn" hidden aria-label="Chat" title="Chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1Z"/></svg><b id="chatBadge" hidden></b>
+    </button>
     <button id="inviteBtn" type="button" class="icon" hidden aria-label="Invite players" title="Invite players">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.700-4-7-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2Z"/></svg>
     </button>
@@ -51,18 +57,6 @@
   <div id="app" hidden>
     <div id="seats" aria-label="Players"></div>
 
-    <section id="share" class="card" hidden>
-      <div>
-        <h2>Invite your friends</h2>
-        <p>Anyone with this link can join, up to four players. It works until everyone leaves.</p>
-      </div>
-      <div class="row">
-        <input id="shareLink" readonly aria-label="Link to this room">
-        <button id="copyBtn" type="button">Copy link</button>
-        <button id="shareBtn" type="button" class="ghost" hidden>Share…</button>
-      </div>
-    </section>
-
     <div id="grid">
       <section id="stage" class="card">
         <div id="home">
@@ -75,6 +69,10 @@
             <button id="homeBtn" type="button" class="ghost">‹ Games</button>
             <h2 id="gameTitle"></h2>
             <span id="gameMeta"></span>
+            <button id="restartBtn" type="button" class="icon" aria-label="Restart round" title="Restart round">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.700 9h2.100A5 5 0 1 0 12 7v3L7.500 6 12 2Z"/></svg>
+            </button>
+            <button id="helpBtn" type="button" class="icon" aria-label="How to play" title="How to play">?</button>
           </div>
           <div id="banner">
             <p id="status" aria-live="polite"></p>
@@ -82,7 +80,9 @@
             <button id="nextBtn" type="button" hidden></button>
           </div>
 
+          <div id="arena">
           <div id="board" hidden></div>
+          <div id="nest" hidden></div>
           <div id="tgrid" hidden></div>
 
           <div id="dicePanel" hidden>
@@ -139,15 +139,17 @@
             </div>
           </div>
 
-          <div id="foot">
-            <details id="help"><summary>How to play</summary><p id="helpText"></p></details>
-            <button id="restartBtn" type="button" class="ghost" hidden>Restart round</button>
           </div>
         </div>
       </section>
 
       <div id="side">
-        <section class="card">
+        <div id="sideHead">
+          <button type="button" data-tab="chat" class="ghost">Chat</button>
+          <button type="button" data-tab="scores" class="ghost">Scores</button>
+          <button id="sideClose" type="button" class="icon" aria-label="Close">×</button>
+        </div>
+        <section id="sheet" class="card">
           <h2>Score sheet</h2>
           <p id="sheetEmpty" class="muted">No rounds finished yet.</p>
           <div id="sheetWrap" hidden>
@@ -172,6 +174,35 @@
     </div>
   </div>
 </main>
+<div id="scrim" hidden></div>
+
+<dialog id="share">
+  <h2>Invite your friends</h2>
+  <p>Anyone with this link can join, up to four players. It works until everyone leaves.</p>
+  <input id="shareLink" readonly aria-label="Link to this room">
+  <div class="row">
+    <button id="copyBtn" type="button">Copy link</button>
+    <button id="shareBtn" type="button" class="alt" hidden>Share…</button>
+    <button type="button" class="ghost" data-close>Close</button>
+  </div>
+</dialog>
+
+<dialog id="setup">
+  <div class="dlgHead"><span id="setupIcon"></span><div><h2 id="setupTitle"></h2><p id="setupWho"></p></div></div>
+  <div id="modes" role="radiogroup" aria-label="Game mode"></div>
+  <p id="setupHelp"></p>
+  <div class="row">
+    <button id="startBtn" type="button">Start</button>
+    <button type="button" class="ghost" data-close>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="helpDlg">
+  <h2 id="helpTitle"></h2>
+  <p id="helpText"></p>
+  <div class="row"><button type="button" data-close>Got it</button></div>
+</dialog>
+
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
