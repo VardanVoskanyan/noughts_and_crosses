@@ -41,6 +41,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 14px 32px; }
 
 button { font: inherit; font-weight: 650; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 12px; padding: 11px 18px; cursor: pointer; touch-action: manipulation; }
 button:hover { filter: brightness(1.07); }
+button:disabled { opacity: .45; cursor: default; filter: none; }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; font-size: .9rem; padding: 7px 12px; }
 input { font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; min-width: 0; }
@@ -143,7 +144,16 @@ input { font: inherit; color: var(--ink); background: var(--soft); border: 1px s
 .sea button.hit::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: .7em; }
 .sea button.last { box-shadow: 0 0 0 2px var(--accent); z-index: 1; }
 #seaErr { text-align: center; min-height: 1.5em; margin: 2px 0; }
-#seaBtns { display: flex; justify-content: center; gap: 8px; margin-bottom: 8px; }
+#seaBtns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 8px; }
+#seaTray { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 6px; }
+.chipShip { display: flex; gap: 2px; padding: 6px; background: var(--soft); border: 2px solid var(--line); border-radius: 9px; }
+.chipShip i { width: 14px; height: 14px; border-radius: 3px; background: var(--muted); }
+.chipShip.host i { background: var(--host); } .chipShip.guest i { background: var(--guest); }
+.chipShip.placed { opacity: .45; }
+.chipShip.sel { border-color: var(--accent); opacity: 1; }
+#trayNote { text-align: center; color: var(--muted); font-size: .9rem; margin: 0 0 8px; }
+.sea button.pre { background: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+.sea button.pre.bad { background: color-mix(in srgb, var(--warn) 45%, var(--card)); }
 #seaLegend, #legendCode { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .82rem; color: var(--muted); margin: 8px 0 0; }
 #seaLegend span, #legendCode span { display: inline-flex; align-items: center; gap: 5px; }
 #seaLegend .k { width: 1rem; height: 1rem; border-radius: 4px; border: 1px solid var(--line); background: var(--soft); position: relative; }
@@ -304,7 +314,13 @@ tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line)
             <div id="seaB"><p id="seaBLabel" class="lbl"></p><div id="seaOwn" class="sea"></div></div>
           </div>
           <p id="seaErr" class="err" aria-live="polite"></p>
+          <div id="seaEdit" hidden>
+            <div id="seaTray" aria-label="Your ships"></div>
+            <p id="trayNote"></p>
+          </div>
           <div id="seaBtns" hidden>
+            <button id="turnBtn" type="button" class="ghost">Turn ship</button>
+            <button id="clearBtn" type="button" class="ghost">Clear grid</button>
             <button id="shuffleBtn" type="button" class="ghost">Shuffle ships</button>
             <button id="readyBtn" type="button">Ready</button>
           </div>
@@ -1026,12 +1042,13 @@ const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 let fleet = null;        // { turnId, ships: [{ len, r, c, h }], sel }: never leaves this browser during a battle
 let pendingShot = null;  // host only: shot waiting for the guest's answer
 
-const shipCells = s => Array.from({ length: s.len }, (_, k) => (s.h ? s.r * SEA_N + s.c + k : (s.r + k) * SEA_N + s.c));
+// A ship with on === false is still in the tray, not on the grid.
+const shipCells = s => (s.on === false ? [] : Array.from({ length: s.len }, (_, k) => (s.h ? s.r * SEA_N + s.c + k : (s.r + k) * SEA_N + s.c)));
 const fleetCells = ships => ships.flatMap(shipCells);
 function shipFits(ships, skip, s) {
   if (s.r < 0 || s.c < 0 || (s.h ? s.c + s.len : s.c + 1) > SEA_N || (s.h ? s.r + 1 : s.r + s.len) > SEA_N) return false;
   const taken = new Set(ships.flatMap((o, k) => (k === skip ? [] : shipCells(o))));
-  return shipCells(s).every(c => !taken.has(c));
+  return shipCells({ ...s, on: true }).every(c => !taken.has(c));
 }
 function randomFleet() {
   const ships = [], rnd = n => Math.floor(Math.random() * n);
@@ -1050,21 +1067,66 @@ function resolveShot(ships, shotSet, i) {
 const myFleet = () => (fleet && S && S.sea && fleet.turnId === S.sea.turnId ? fleet : null);
 const seaEditing = () => !!(S && S.sea && S.sea.phase === 'placing' && !S.sea.ready[me] && !(me === 'host' && !S.connected) && myFleet());
 
+const fleetPlaced = () => fleet.ships.every(s => s.on !== false);
+const clampShip = s => { if (s.h) s.c = Math.min(s.c, SEA_N - s.len); else s.r = Math.min(s.r, SEA_N - s.len); return s; };
+// Where the selected ship would go if dropped on square i.
+const shipAt = (s, i) => clampShip({ ...s, r: Math.floor(i / SEA_N), c: i % SEA_N, on: true });
+
+function turnShip(k) {
+  const ships = fleet.ships, s = ships[k];
+  if (s.on === false) { s.h = !s.h; return ''; }
+  const turned = clampShip({ ...s, h: !s.h });
+  if (!shipFits(ships, k, turned)) return 'No room to turn it there. Move it first.';
+  ships[k] = turned;
+  return '';
+}
+
 $('seaOwn').addEventListener('click', e => {
   const cell = e.target.closest('button');
   if (!cell || !seaEditing()) return;
   const i = Number(cell.dataset.i), ships = fleet.ships, at = ships.findIndex(s => shipCells(s).includes(i));
-  const clamp = s => { if (s.h) s.c = Math.min(s.c, SEA_N - s.len); else s.r = Math.min(s.r, SEA_N - s.len); return s; };
   let err = '';
-  if (at >= 0 && at !== fleet.sel) fleet.sel = at;
-  else if (at >= 0) {
-    const turned = clamp({ ...ships[at], h: !ships[at].h });
-    if (shipFits(ships, at, turned)) ships[at] = turned; else err = 'No room to turn it there. Move it first.';
-  } else if (fleet.sel !== null) {
-    const moved = clamp({ ...ships[fleet.sel], r: Math.floor(i / SEA_N), c: i % SEA_N });
-    if (shipFits(ships, fleet.sel, moved)) ships[fleet.sel] = moved; else err = 'It would overlap another ship there.';
-  } else err = 'Tap a ship first.';
+  if (at >= 0 && at !== fleet.sel) fleet.sel = at;                 // pick up another ship
+  else if (at >= 0) err = turnShip(at);                            // tap the selected ship again: turn it
+  else if (fleet.sel !== null) {                                   // drop the selected ship here
+    const moved = shipAt(ships[fleet.sel], i);
+    if (shipFits(ships, fleet.sel, moved)) {
+      const fresh = ships[fleet.sel].on === false;
+      ships[fleet.sel] = moved;
+      const next = ships.findIndex(s => s.on === false);
+      if (fresh && next >= 0) fleet.sel = next;                    // carry on with the next ship in the tray
+    } else err = 'It would overlap another ship there.';
+  } else err = 'Pick a ship first.';
   $('seaErr').textContent = err;
+  renderSea(false);
+});
+// On a desktop, show where the selected ship would land.
+$('seaOwn').addEventListener('pointermove', e => {
+  const cell = e.target.closest('button');
+  for (const b of document.querySelectorAll('#seaOwn .pre')) b.classList.remove('pre', 'bad');
+  if (!cell || e.pointerType !== 'mouse' || !seaEditing() || fleet.sel === null) return;
+  const i = Number(cell.dataset.i), ships = fleet.ships;
+  if (ships.some(s => shipCells(s).includes(i))) return;
+  const moved = shipAt(ships[fleet.sel], i), ok = shipFits(ships, fleet.sel, moved);
+  for (const c of shipCells(moved)) $('seaOwn').children[c].classList.add('pre', ...(ok ? [] : ['bad']));
+});
+$('seaOwn').addEventListener('pointerleave', () => { for (const b of document.querySelectorAll('#seaOwn .pre')) b.classList.remove('pre', 'bad'); });
+
+$('seaTray').addEventListener('click', e => {
+  const chip = e.target.closest('button');
+  if (!chip || !seaEditing()) return;
+  fleet.sel = Number(chip.dataset.k);
+  $('seaErr').textContent = '';
+  renderSea(false);
+});
+$('turnBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  $('seaErr').textContent = fleet.sel === null ? 'Pick a ship first.' : turnShip(fleet.sel);
+  renderSea(false);
+});
+$('clearBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  fleet.ships = SHIPS.map(len => ({ len, r: 0, c: 0, h: true, on: false })); fleet.sel = 0; $('seaErr').textContent = '';
   renderSea(false);
 });
 $('shuffleBtn').addEventListener('click', () => {
@@ -1072,7 +1134,11 @@ $('shuffleBtn').addEventListener('click', () => {
   fleet.ships = randomFleet(); fleet.sel = null; $('seaErr').textContent = '';
   renderSea(false);
 });
-$('readyBtn').addEventListener('click', () => { if (seaEditing()) act({ t: 'seaReady' }, () => hostSeaReady('host')); });
+$('readyBtn').addEventListener('click', () => {
+  if (!seaEditing()) return;
+  if (!fleetPlaced()) { $('seaErr').textContent = 'Place all 5 ships first.'; return; }
+  act({ t: 'seaReady' }, () => hostSeaReady('host'));
+});
 $('seaTarget').addEventListener('click', e => {
   const cell = e.target.closest('button'), g = S && S.sea;
   if (!cell || !g || g.phase !== 'firing' || g.turn !== me) return;
@@ -1177,7 +1243,7 @@ function render() {
     if (g.phase === 'placing' && !away) {
       if (!g.ready[me]) {
         status = 'Place your fleet'; tone = 'mine';
-        detail = 'Tap a ship to pick it, tap a square to move it there, tap the ship again to turn it.' + (g.ready[opp] ? ` ${nameOf(opp)} is ready.` : '');
+        detail = 'Keep the random layout, shuffle it, or clear the grid and place each ship yourself.' + (g.ready[opp] ? ` ${nameOf(opp)} is ready.` : '');
       } else { status = `Waiting for ${nameOf(opp)} to place their fleet`; detail = 'Your fleet is locked in.'; }
     } else if (g.phase === 'firing' && !away) {
       const l = g.last;
@@ -1299,6 +1365,27 @@ function renderSea(away) {
   $('seaA').hidden = placing;
   $('seaB').classList.toggle('small', !placing);
   $('seaBtns').hidden = !editing;
+  $('seaEdit').hidden = !editing;
+  $('seaLegend').hidden = placing;
+  if (editing) {
+    const tray = $('seaTray'), sig = JSON.stringify([fleet.ships.map(s => [s.on !== false, s.h]), fleet.sel]);
+    if (tray.dataset.sig !== sig) {                // rebuilt only on change so a tap is never lost
+      tray.dataset.sig = sig;
+      tray.textContent = '';
+      fleet.ships.forEach((s, k) => {
+        const chip = el('button', 'chipShip ' + me + (k === fleet.sel ? ' sel' : '') + (s.on === false ? '' : ' placed'));
+        chip.type = 'button'; chip.dataset.k = k;
+        chip.setAttribute('aria-label', `Ship of ${s.len} squares, ${s.on === false ? 'not placed' : 'placed'}`);
+        for (let n = 0; n < s.len; n++) chip.append(el('i'));
+        tray.append(chip);
+      });
+    }
+    const sel = fleet.sel === null ? null : fleet.ships[fleet.sel], left = fleet.ships.filter(s => s.on === false).length;
+    $('turnBtn').textContent = sel ? `Turn ship: now ${sel.h ? 'across' : 'down'}` : 'Turn ship';
+    $('turnBtn').disabled = !sel;
+    $('readyBtn').disabled = left > 0;
+    $('trayNote').textContent = left ? `${left} ${left === 1 ? 'ship' : 'ships'} left to place: pick one, then tap a square.` : 'All ships placed. Tap a ship to move or turn it.';
+  }
   if (!editing) $('seaErr').textContent = '';
   $('seaALabel').textContent = `${nameOf(opp)}'s waters`;
   $('seaBLabel').textContent = 'Your fleet';
