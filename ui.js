@@ -200,6 +200,8 @@ $('homeBtn').addEventListener('click', () => {
   act({ t: 'home' });
 });
 $('nextBtn').addEventListener('click', () => act({ t: 'next' }));
+$('undoBtn').addEventListener('click', () => act({ t: 'undo' }));
+let backSeen = '';
 $('restartBtn').addEventListener('click', () => {
   if (!S || (roundInProgress() && !confirm('Start over? The current round will be dropped. Scores are kept.'))) return;
   act({ t: 'restart' });
@@ -665,6 +667,10 @@ function renderRound(r) {
   $('status').textContent = st.status;
   $('detail').textContent = st.detail || '';
   $('detail').hidden = !st.detail;
+  $('undoBtn').hidden = r.over || r.undo !== me || !playing;
+  const bk = r.back ? `${r.turnId}:${r.back.n}` : '';
+  if (bk && bk !== backSeen && r.back.by !== me) toast(`${nameOf(r.back.by)} took back a move`);
+  backSeen = bk;
   $('nextBtn').hidden = !st.next;
   $('nextBtn').textContent = st.next || '';
   $('restartBtn').hidden = r.over;

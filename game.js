@@ -144,6 +144,8 @@ let isHost = false;
 let S = null;           // { seats, game, r (the round), scores, rounds, history }
 let mySecret = null;    // { turnId, text }: stays in this browser until the round ends
 let fleet = null;       // { turnId, ships, sel }: stays in this browser during a battle
+let undo = null;        // host only: { turnId, by, snap }, the round as it was before the last move
+const UNDO_KINDS = ['board', 'nest', 'rev', 'dots'];   // games with nothing hidden and no luck
 let deck = null;        // host only: where the memory cards are; only turned-over cards are sent
 let entry = [];         // characters typed for the current secret or guess
 let chatLog = [];
@@ -252,6 +254,7 @@ function hostPlay(sid, d) {
   const r = S.r;
   if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || !d) return;
   const i = d.i, int = n => Number.isInteger(i) && i >= 0 && i < n, nxt = nextP(r, sid);
+  const snap = UNDO_KINDS.includes(r.kind) ? JSON.stringify(r) : null;
   switch (r.kind) {
     case 'board': {
       if (!int(r.cells.length)) return;
@@ -359,6 +362,7 @@ function hostPlay(sid, d) {
       break;
     }
   }
+  if (snap && !r.over) { undo = { turnId: r.turnId, by: sid, snap }; r.undo = sid; } else { undo = null; r.undo = null; }
   push();
 }
 
@@ -551,6 +555,13 @@ function hostOnData(sid, d) {
     case 'next': if (r && r.over && startRound(r.game, null, r.mode, r.goal)) push(); break;
     case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); push(); } break;
     case 'play': hostPlay(sid, d); break;
+    case 'undo':                                 // take back your last move, until the next move is made
+      if (r && !r.over && undo && undo.turnId === r.turnId && undo.by === sid && r.undo === sid) {
+        const n = (r.back ? r.back.n : 0) + 1;
+        S.r = JSON.parse(undo.snap); S.r.undo = null; S.r.back = { by: sid, n };
+        undo = null; push();
+      }
+      break;
     case 'setLen': hostSetLen(d.len); break;
     case 'secretReady': hostSecretReady(sid, d.len); break;
     case 'guess': hostGuess(sid, d.text); break;

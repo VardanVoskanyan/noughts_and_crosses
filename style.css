@@ -321,6 +321,7 @@ body.in-room main { flex: 1; min-height: 0; width: 100%; display: flex; flex-dir
 #helpBtn { font-weight: 800; font-size: 1rem; flex: none; } #restartBtn, #homeBtn { flex: none; }
 #banner { padding: 9px 12px; margin-bottom: 10px; }
 #nextBtn { margin-top: 8px; padding: 8px 16px; }
+#undoBtn { margin-top: 6px; padding: 5px 12px; font-size: .82rem; background: var(--soft2); color: var(--ink); border: 1px solid var(--line); }
 
 /* boards take whatever room the arena has */
 #board { width: min(100cqw, calc(100cqh * var(--ar, 1)), 540px); }
