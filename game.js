@@ -6,7 +6,7 @@ const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT
 const PEER_PREFIX = 'xo-room-';
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
-const PAIRS_SHOW_MS = 1400, GROW_MAX = 39;
+const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
 
 // max: how many can play one round. With more people in the room, the others watch and the seats rotate.
@@ -28,11 +28,11 @@ const GAMES = {
              { id: 'classic', label: 'Classic', blurb: '15 by 15 board.' },
              { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
                help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
-             { id: 'points', label: 'Keep going', blurb: 'A five scores a point and play carries on. You choose how many lines to play to.',
+             { id: 'points', label: 'Keep going', blurb: 'Open board. A five scores a point and play carries on to the number of lines you choose.', open: true,
                goal: { label: 'Play to', unit: 'lines', values: [1, 3, 5, 10], def: 3, min: 1, max: 50 },
-               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. If the board fills up first, whoever has the most lines wins.' },
-             { id: 'endless', label: 'Endless', blurb: 'The board grows whenever play gets near an edge.',
-               help: 'Starts on a 15 by 15 board. Whenever a mark is placed close to an edge, the board grows on every side (up to 39 by 39), so you can never be cornered. The first to get five in a line wins. Scroll to move around the board.' },
+               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. The board is open: it grows whenever play gets near an edge. Drag or scroll to move around, and use the buttons in the corner to zoom or jump to the last move.' },
+             { id: 'endless', label: 'Endless', blurb: 'Open board that grows whenever play gets near an edge. First five wins.', open: true,
+               help: 'The board is open: whenever a mark is placed near an edge it grows on every side, so you can never be cornered. The first to get five in a line wins. Drag or scroll to move around, and use the buttons in the corner to zoom or jump to the last move.' },
            ] },
   four:  { label: 'Four in a row', kind: 'board', max: 4, hue: 'var(--accent)', blurb: 'Drop discs, connect four.',
            help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round. With three or four players the board is 9 by 7.',
@@ -180,11 +180,11 @@ function freshRound(game, players, mode, goal) {
   switch (kind) {
     case 'board': {
       const [cols, rows, need] = game === 'ttt' ? (mode === 'big' ? [5, 5, 4] : [3, 3, 3])
-        : game === 'five' ? (mode === 'large' ? [23, 23, 5] : [15, 15, 5])
+        : game === 'five' ? (mode === 'large' ? [23, 23, 5] : (modeOf(game, mode) || {}).open ? [GROW_START, GROW_START, 5] : [15, 15, 5])
         : mode === 'wide' ? [10, 8, 5] : n > 2 ? [9, 7, 4] : [7, 6, 4];
       const r = { ...base, cols, rows, need, gravity: game === 'four', cells: Array(cols * rows).fill(-1), line: [], last: -1 };
       if (mode === 'fade') r.queue = fill(players, () => []);     // each player's marks, oldest first
-      if (mode === 'endless') r.grow = true;
+      if ((modeOf(game, mode) || {}).open) r.grow = true;
       if (mode === 'points') { r.pts = fill(players, () => 0); r.used = Array(cols * rows).fill(0); r.goal = goal; }
       return r;
     }
@@ -251,6 +251,17 @@ function push() {
 }
 
 // Turn-based games: one move by seat `sid`.
+// Open boards: when a mark lands near an edge, add room on every side so a line can always run on.
+function growBoard(r, at) {
+  const n = r.cols, row = Math.floor(at / n), col = at % n, pad = GROW_PAD;
+  if (!r.grow || n >= GROW_MAX || (row >= pad && col >= pad && row < n - pad && col < n - pad)) return;
+  const cols = n + 2 * pad, map = k => (Math.floor(k / n) + pad) * cols + k % n + pad, cells = Array(cols * cols).fill(-1);
+  r.cells.forEach((c, k) => { if (c !== -1) cells[map(k)] = c; });
+  if (r.used) { const used = Array(cols * cols).fill(0); r.used.forEach((u, k) => { if (u) used[map(k)] = u; }); r.used = used; }
+  r.line = r.line.map(map); r.last = map(at);
+  r.cells = cells; r.cols = r.rows = cols;
+}
+
 function hostPlay(sid, d) {
   const r = S.r;
   if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || !d) return;
@@ -277,21 +288,14 @@ function hostPlay(sid, d) {
           if (run.length >= r.need) { r.pts[sid]++; for (const c of run) { r.used[c] |= 1 << k; if (!r.line.includes(c)) r.line.push(c); } }
         });
         if (r.pts[sid] >= r.goal || r.cells.every(c => c !== -1)) { const top = Math.max(...r.players.map(p => r.pts[p])); finish(top ? r.players.filter(p => r.pts[p] === top) : []); }
-        else r.turn = nxt;
+        else { r.turn = nxt; growBoard(r, at); }
         break;
       }
       const line = findLine(r.cells, r.cols, r.rows, r.need, at);
       if (line) { r.line = line; finish([sid]); }
       else if (r.cells.every(c => c !== -1)) finish([]);
       else {
-        r.turn = nxt;
-        const row = Math.floor(at / r.cols), col = at % r.cols, pad = 3;
-        if (r.grow && r.cols < GROW_MAX && (row < 2 || col < 2 || row > r.rows - 3 || col > r.cols - 3)) {   // endless: grow on every side
-          const cols = r.cols + 2 * pad, cells = Array(cols * cols).fill(-1);
-          r.cells.forEach((c, k) => { if (c !== -1) cells[(Math.floor(k / r.cols) + pad) * cols + k % r.cols + pad] = c; });
-          r.last = (row + pad) * cols + col + pad;
-          r.cells = cells; r.cols = r.rows = cols;
-        }
+        r.turn = nxt; growBoard(r, at);
       }
       break;
     }

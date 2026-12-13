@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -81,6 +81,11 @@
             <button id="undoBtn" type="button" hidden>↶ Take back</button>
           </div>
 
+          <div id="panBar" hidden>
+            <button id="zoomOut" type="button" class="icon" aria-label="Zoom out">−</button>
+            <button id="zoomIn" type="button" class="icon" aria-label="Zoom in">+</button>
+            <button id="findLast" type="button" class="icon" aria-label="Go to the last move">◎</button>
+          </div>
           <div id="arena">
           <div id="board" hidden></div>
           <div id="nest" hidden></div>
@@ -211,9 +216,9 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=13"></script>
-<script src="logic.js?v=13"></script>
-<script src="ui.js?v=13"></script>
-<script src="net.js?v=13"></script>
+<script src="game.js?v=14"></script>
+<script src="logic.js?v=14"></script>
+<script src="ui.js?v=14"></script>
+<script src="net.js?v=14"></script>
 </body>
 </html>

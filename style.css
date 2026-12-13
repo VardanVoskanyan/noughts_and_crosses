@@ -327,8 +327,19 @@ body.in-room main { flex: 1; min-height: 0; width: 100%; display: flex; flex-dir
 #board { width: min(100cqw, calc(100cqh * var(--ar, 1)), 540px); }
 #board.drop { width: min(100cqw, calc(100cqh * var(--ar, 1)), 600px); }
 #board.big { width: min(100cqw, 100cqh, 760px); }
-#board.big.pan { width: max(min(100cqw, 100cqh, 760px), calc(var(--n) * 25px)); }
+#board.big.pan { width: calc(var(--n) * var(--cell, 30px)); border-radius: 4px; border-color: transparent; box-shadow: 0 0 0 1px var(--line); }
+#board.big.pan button.win { box-shadow: inset 0 0 0 .5px color-mix(in srgb, #10122a 35%, transparent); }
+#arena.pan { place-items: safe center; cursor: grab; overscroll-behavior: contain; border-radius: 12px; background: var(--soft); scrollbar-width: thin; touch-action: pan-x pan-y; }
+#arena.pan.dragging { cursor: grabbing; user-select: none; }
+#arena.pan.dragging #board button { pointer-events: none; }
+#play { position: relative; }
+#panBar { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; gap: 6px; padding: 5px; border-radius: 999px; background: color-mix(in srgb, var(--solid) 88%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#panBar button { width: 36px; height: 36px; font-size: 1.15rem; font-weight: 700; }
 #board button.going { opacity: .38; }
+#board.drop button.last { z-index: 1; animation: fall calc(.12s + var(--fall, 1) * .045s) cubic-bezier(.45, 0, .9, .6); }
+@keyframes fall { from { transform: translateY(calc(var(--fall, 1) * -108%)); } }
+#board.drop.myturn button.aim { background: color-mix(in srgb, var(--pc) 45%, var(--bg)); box-shadow: inset 0 0 0 3px var(--pc); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { #board.drop button.last { animation: none; } }
 #tgrid.rev { width: min(100cqw, 100cqh, 540px); }
 #tgrid.dots { width: min(100cqw - 14px, 100cqh - 14px, 540px); }
 #tgrid.pairs { width: min(100cqw, calc(100cqh * var(--ar, 1)), calc(var(--n) * 100px)); }

@@ -214,7 +214,7 @@ $('homeBtn').addEventListener('click', () => {
 });
 $('nextBtn').addEventListener('click', () => act({ t: 'next' }));
 $('undoBtn').addEventListener('click', () => act({ t: 'undo' }));
-let backSeen = '';
+let backSeen = '', ptsSeen = '';
 $('restartBtn').addEventListener('click', () => {
   if (!S || (roundInProgress() && !confirm('Start over? The current round will be dropped. Scores are kept.'))) return;
   act({ t: 'restart' });
@@ -657,6 +657,13 @@ function renderRound(r) {
   $('gameTitle').textContent = GAMES[r.game].label + (md && md.id !== 'classic' ? ' · ' + md.label : '');
   $('gameMeta').textContent = r.players.map(nameOf).join(r.players.length === 2 ? ' vs ' : ' · ') + (watchers ? ` · ${watchers} watching` : '');
   $('arena').dataset.kind = r.kind;
+  $('arena').classList.toggle('pan', isPan(r));
+  $('panBar').hidden = !isPan(r);
+  if (r.pts) {                                 // a line was scored: say so
+    const tot = r.players.reduce((n, p) => n + r.pts[p], 0), key = `${r.turnId}:${tot}`;
+    if (ptsSeen.startsWith(r.turnId + ':') && key !== ptsSeen && tot > Number(ptsSeen.split(':')[1]) && !r.over) { const by = prevP(r, r.turn); toast(`${by === me ? 'You' : nameOf(by)} scored a line: ${r.pts[by]} of ${r.goal}`); beep(by === me ? [659, 880, 1047] : [440, 392]); }
+    ptsSeen = key;
+  }
   $('board').hidden = r.kind !== 'board';
   $('nest').hidden = r.kind !== 'nest';
   $('tgrid').hidden = !['rev', 'dots', 'pairs'].includes(r.kind);
@@ -689,20 +696,98 @@ function renderRound(r) {
   $('restartBtn').hidden = r.over;
 }
 
+const isPan = r => r.kind === 'board' && (!!r.grow || r.cols > 15);
+let cellPx = 30, panSeen = { id: null, cols: 0, last: -1 };
+function boardCell(r, c, i, win, going) {
+  return [own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''),
+    `Row ${Math.floor(i / r.cols) + 1}, column ${i % r.cols + 1}, ${c === -1 ? 'empty' : nameOf(c)}`, r.gravity || c === -1 ? '' : MARKS[r.players.indexOf(c)]];
+}
 function renderBoard(r, can) {
-  const board = $('board'), live = can && r.turn === me, dim = !r.over && awayIn(r).length > 0;
+  const board = $('board'), live = can && r.turn === me, dim = !r.over && awayIn(r).length > 0, pan = isPan(r);
   board.style.setProperty('--n', r.cols);
   board.style.setProperty('--ar', r.cols / r.rows);
+  board.style.setProperty('--cell', cellPx + 'px');
   const going = new Set(r.queue && !r.over ? r.players.filter(p => r.queue[p].length === 3).map(p => r.queue[p][0]) : []);
-  paint(board, JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, S.seats.map(s => s.c)]), () => {
-    board.className = (r.cols > 10 ? 'big' : '') + (r.cols > 15 ? ' pan' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
-    const win = new Set(r.line);
-    r.cells.forEach((c, i) => {
-      const b = btn(own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''), i,
-        `Row ${Math.floor(i / r.cols) + 1}, column ${i % r.cols + 1}, ${c === -1 ? 'empty' : nameOf(c)}`, r.gravity || c === -1 ? '' : MARKS[r.players.indexOf(c)]);
-      board.append(b);
-    });
-    if (r.cols > 15) { const l = board.querySelector('.last') || board.children[Math.floor(r.cells.length / 2)]; l.scrollIntoView({ block: 'center', inline: 'center' }); }
+  const sig = JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, S.seats.map(s => s.c)]), shape = `${r.turnId}:${r.cols}:${r.rows}`;
+  if (board.dataset.sig !== sig) {
+    board.dataset.sig = sig;
+    board.className = (r.cols > 10 ? 'big' : '') + (pan ? ' pan' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
+    const win = new Set(r.line), kids = board.children;
+    if (board.dataset.shape === shape && kids.length === r.cells.length) {       // same board: only touch what changed
+      r.cells.forEach((c, i) => {
+        const [cls, label, txt] = boardCell(r, c, i, win, going), b = kids[i];
+        if (b.className !== cls) { b.className = cls; b.setAttribute('aria-label', label); }
+        if (r.gravity && i === r.last) b.style.setProperty('--fall', Math.floor(i / r.cols) + 1);
+        if (b.textContent !== txt) b.textContent = txt;
+      });
+    } else {
+      board.dataset.shape = shape;
+      const frag = document.createDocumentFragment();
+      r.cells.forEach((c, i) => { const [cls, label, txt] = boardCell(r, c, i, win, going); frag.append(btn(cls, i, label, txt)); });
+      board.textContent = ''; board.append(frag);
+    }
+  }
+  if (pan) keepView(r);
+}
+
+/* four in a row: show where the disc would land in the column under the pointer */
+function aimAt(col) {
+  const board = $('board'), r = S && S.r, old = board.querySelector('.aim');
+  let at = -1;
+  if (col >= 0 && r && r.kind === 'board' && r.gravity && !r.over && r.turn === me && canPlay(r)) for (let row = r.rows - 1; row >= 0; row--) if (r.cells[row * r.cols + col] === -1) { at = row * r.cols + col; break; }
+  const b = at >= 0 ? board.children[at] : null;
+  if (old && old !== b) old.classList.remove('aim', 'c0', 'c1', 'c2', 'c3');
+  if (b) b.classList.add('aim', cOf(me));
+}
+$('board').addEventListener('pointerover', e => { const b = e.target.closest('button'), r = S && S.r; if (b && r && r.gravity && e.pointerType === 'mouse') aimAt(Number(b.dataset.i) % r.cols); });
+$('board').addEventListener('pointerleave', () => aimAt(-1));
+
+/* open boards: keep the view steady when the board grows, and bring a move you cannot see into view */
+function cellBox(i, n) { const s = $('board').clientWidth / n, b = $('board'); return { x: b.offsetLeft + (i % n) * s, y: b.offsetTop + Math.floor(i / n) * s, s }; }
+function showCell(i, n, smooth) {
+  const a = $('arena'), c = cellBox(i, n);
+  a.scrollTo({ left: c.x + c.s / 2 - a.clientWidth / 2, top: c.y + c.s / 2 - a.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
+}
+function keepView(r) {
+  const a = $('arena'), n = r.cols, id = r.turnId;
+  if (panSeen.id !== id) showCell(r.last >= 0 ? r.last : Math.floor(n * n / 2), n, false);
+  else {
+    if (panSeen.cols !== n) { const d = (n - panSeen.cols) / 2 * ($('board').clientWidth / n); a.scrollLeft += d; a.scrollTop += d; }
+    if (r.last >= 0 && r.last !== panSeen.last) {
+      const c = cellBox(r.last, n), m = c.s * 1.5;
+      if (c.x < a.scrollLeft + m || c.y < a.scrollTop + m || c.x + c.s > a.scrollLeft + a.clientWidth - m || c.y + c.s > a.scrollTop + a.clientHeight - m) showCell(r.last, n, true);
+    }
+  }
+  panSeen = { id, cols: n, last: r.last };
+}
+function zoomBy(step) {
+  const r = S && S.r, a = $('arena');
+  if (!r || !isPan(r)) return;
+  const old = $('board').clientWidth / r.cols, next = Math.max(18, Math.min(52, cellPx + step));
+  if (next === cellPx) return;
+  const b = $('board'), fx = (a.scrollLeft + a.clientWidth / 2 - b.offsetLeft) / old, fy = (a.scrollTop + a.clientHeight / 2 - b.offsetTop) / old;   // the cell at the centre stays there
+  cellPx = next;
+  b.style.setProperty('--cell', cellPx + 'px');
+  a.scrollLeft = b.offsetLeft + fx * cellPx - a.clientWidth / 2; a.scrollTop = b.offsetTop + fy * cellPx - a.clientHeight / 2;
+}
+$('zoomIn').addEventListener('click', () => zoomBy(6));
+$('zoomOut').addEventListener('click', () => zoomBy(-6));
+$('findLast').addEventListener('click', () => { const r = S && S.r; if (r && isPan(r)) showCell(r.last >= 0 ? r.last : Math.floor(r.cells.length / 2), r.cols, true); });
+$('arena').addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && S && S.r && isPan(S.r)) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 3 : -3); } }, { passive: false });
+{ // drag with the mouse to move around; a drag never places a mark
+  const a = $('arena');
+  let drag = null;
+  a.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && a.classList.contains('pan')) drag = { x: e.clientX, y: e.clientY, l: a.scrollLeft, t: a.scrollTop, moved: false }; });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true; a.classList.add('dragging');
+    a.scrollLeft = drag.l - dx; a.scrollTop = drag.t - dy;
+  });
+  addEventListener('pointerup', () => {
+    if (drag && drag.moved) { const stop = e => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, { capture: true }), 0); }
+    drag = null; a.classList.remove('dragging');
   });
 }
 
