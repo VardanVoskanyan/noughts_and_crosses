@@ -29,7 +29,7 @@ const GAMES = {
              { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
                help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
              { id: 'points', label: 'Keep going', blurb: 'A five scores a point and play carries on. You choose how many lines to play to.',
-               goal: { label: 'Play to', unit: 'lines', values: [2, 3, 5, 7, 10], def: 3 },
+               goal: { label: 'Play to', unit: 'lines', values: [1, 3, 5, 10], def: 3, min: 1, max: 50 },
                help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. If the board fills up first, whoever has the most lines wins.' },
              { id: 'endless', label: 'Endless', blurb: 'The board grows whenever play gets near an edge.',
                help: 'Starts on a 15 by 15 board. Whenever a mark is placed close to an edge, the board grows on every side (up to 39 by 39), so you can never be cornered. The first to get five in a line wins. Scroll to move around the board.' },
@@ -67,6 +67,7 @@ const GAMES = {
 };
 const tries = game => GAMES[game].tries || MAX_TRIES;
 const modeOf = (game, id) => (GAMES[game].modes || []).find(m => m.id === id) || (GAMES[game].modes || [])[0] || null;
+const goalOk = (G, v) => Number.isInteger(v) && v >= G.min && v <= G.max;
 const kindOf = (game, id) => (modeOf(game, id) || {}).kind || GAMES[game].kind;
 const helpOf = (game, id) => (modeOf(game, id) || {}).help || GAMES[game].help;
 
@@ -219,7 +220,7 @@ function startRound(game, keep, mode, goal) {
   let players = keep;
   mode = (modeOf(game, mode) || {}).id || null;
   const G = (modeOf(game, mode) || {}).goal;
-  goal = G ? (G.values.includes(goal) ? goal : G.def) : null;
+  goal = G ? (goalOk(G, goal) ? goal : G.def) : null;
   if (!players) {
     const on = S.seats.filter(s => s.on).map(s => s.id);
     if (on.length < 2) return false;

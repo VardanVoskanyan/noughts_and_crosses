@@ -116,7 +116,7 @@ $('seats').addEventListener('click', e => { if (e.target.closest('.empty')) open
 /* choosing a game and its mode */
 let setupGame = null;
 const lastMode = {}, lastGoal = {};
-const goalFor = (g, m) => { const G = (modeOf(g, m) || {}).goal; return G ? (G.values.includes(lastGoal[g + m]) ? lastGoal[g + m] : G.def) : undefined; };
+const goalFor = (g, m) => { const G = (modeOf(g, m) || {}).goal; return G ? (goalOk(G, lastGoal[g + m]) ? lastGoal[g + m] : G.def) : undefined; };
 function renderSetup() {
   const g = setupGame, G = GAMES[g];
   if (!g || !S) return;
@@ -141,6 +141,10 @@ function renderSetup() {
   $('goalPick').hidden = !GL;
   if (GL) {
     $('goalLabel').textContent = `${GL.label} (${GL.unit})`;
+    const gi = $('goalInput'), own = !GL.values.includes(goal);
+    gi.min = GL.min; gi.max = GL.max; gi.placeholder = `${GL.min}–${GL.max}`;
+    gi.classList.toggle('on', own);
+    if (document.activeElement !== gi) gi.value = own ? goal : '';
     paint($('goalBtns'), g + cur + goal, box => { for (const v of GL.values) { const b = el('button', v === goal ? 'on' : '', String(v)); b.type = 'button'; b.dataset.goal = v; b.setAttribute('aria-pressed', String(v === goal)); box.append(b); } });
   }
   $('setupHelp').textContent = helpOf(g, cur);
@@ -165,6 +169,15 @@ $('goalBtns').addEventListener('click', e => {
   lastGoal[setupGame + (modeOf(setupGame, lastMode[setupGame]) || {}).id] = Number(b.dataset.goal);
   renderSetup();
 });
+$('goalInput').addEventListener('input', e => {
+  const m = setupGame && (modeOf(setupGame, lastMode[setupGame]) || {});
+  let v = Number(e.target.value);
+  if (!m || !m.goal || !Number.isInteger(v) || v < m.goal.min) return;   // not a usable number yet: keep the last choice
+  if (v > m.goal.max) e.target.value = v = m.goal.max;
+  lastGoal[setupGame + m.id] = v;
+  renderSetup();
+});
+$('goalInput').addEventListener('blur', renderSetup);
 $('startBtn').addEventListener('click', () => {
   if (!S || !setupGame) return;
   if (S.seats.filter(s => s.on).length < 2) return openInvite();

@@ -445,6 +445,9 @@ dialog .row button:first-child { flex: 1 1 auto; }
 .mode small { color: var(--muted); font-size: .85rem; }
 #goalPick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; color: var(--muted); font-size: .92rem; }
 #goalBtns { display: flex; gap: 5px; }
+#goalOwn { display: inline-flex; align-items: center; gap: 8px; }
+#goalInput { width: 4.6rem; height: 38px; margin: 0; padding: 0 8px; text-align: center; }
+#goalInput.on { border-color: var(--accent); }
 #goalBtns button { min-width: 40px; height: 38px; padding: 0 8px; border-radius: 10px; background: var(--soft2); color: var(--ink); }
 #goalBtns button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
 #setupHelp { max-height: 8.5em; overflow: auto; margin: 0; }
