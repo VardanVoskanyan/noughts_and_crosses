@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<title>Noughts &amp; more</title>
+<link rel="stylesheet" href="style.css?v=14">
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<header>
+  <h1><span class="logo"><i>✕</i><i>○</i></span><span class="brand">Noughts &amp; more</span></h1>
+  <div class="tools">
+    <span id="conn" class="pill">Not connected</span>
+    <button id="scoresBtn" type="button" class="icon drawerBtn" hidden aria-label="Score sheet" title="Score sheet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3h3v3a4 4 0 0 1-4 4h-.300A5 5 0 0 1 13 15.900V18h3v3H8v-3h3v-2.100A5 5 0 0 1 8.300 13H8a4 4 0 0 1-4-4V6h3Zm0 5H6v1a2 2 0 0 0 1 1.700Zm10 2.700A2 2 0 0 0 18 9V8h-1Z"/></svg>
+    </button>
+    <button id="chatBtn" type="button" class="icon drawerBtn" hidden aria-label="Chat" title="Chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1Z"/></svg><b id="chatBadge" hidden></b>
+    </button>
+    <button id="inviteBtn" type="button" class="icon" hidden aria-label="Invite players" title="Invite players">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.700-4-7-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2Z"/></svg>
+    </button>
+    <button id="soundBtn" type="button" class="icon" hidden aria-label="Sound on" title="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9v6h4l5 4V5L8 9Z"/><path class="wave" d="M16 8.500a5 5 0 0 1 0 7M18.500 6a8.500 8.500 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main>
+  <noscript><p class="card">This game needs JavaScript.</p></noscript>
+
+  <section id="lobby" class="card">
+    <div class="hero" aria-hidden="true"><span class="c0">✕</span><span class="c1">○</span><span class="c2">△</span><span class="c3">□</span></div>
+    <h2 id="lobbyTitle">Game night, one link away</h2>
+    <p id="lobbyText"></p>
+    <form id="lobbyForm">
+      <label for="nameInput">Your name</label>
+      <div class="row">
+        <input id="nameInput" maxlength="20" autocomplete="off" placeholder="Player">
+        <button id="enterBtn">Create a room</button>
+      </div>
+    </form>
+    <ul id="lobbySteps">
+      <li><b>1</b>Create a room and send the link.</li>
+      <li><b>2</b>Up to four of you join from any phone or computer.</li>
+      <li><b>3</b>Pick a game. No sign-up, nothing to install.</li>
+    </ul>
+  </section>
+
+  <section id="notice" class="card" hidden>
+    <p id="noticeText"></p>
+    <button id="noticeBtn" type="button" hidden></button>
+  </section>
+
+  <div id="app" hidden>
+    <div id="seats" aria-label="Players"></div>
+
+    <div id="grid">
+      <section id="stage" class="card">
+        <div id="home">
+          <div class="stagehead"><h2>Pick a game</h2><p id="homeNote"></p></div>
+          <div id="gallery"></div>
+        </div>
+
+        <div id="play" hidden>
+          <div class="stagehead">
+            <button id="homeBtn" type="button" class="ghost">‹ Games</button>
+            <h2 id="gameTitle"></h2>
+            <span id="gameMeta"></span>
+            <button id="restartBtn" type="button" class="icon" aria-label="Restart round" title="Restart round">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.700 9h2.100A5 5 0 1 0 12 7v3L7.500 6 12 2Z"/></svg>
+            </button>
+            <button id="helpBtn" type="button" class="icon" aria-label="How to play" title="How to play">?</button>
+          </div>
+          <div id="banner">
+            <p id="status" aria-live="polite"></p>
+            <p id="detail"></p>
+            <button id="nextBtn" type="button" hidden></button>
+            <button id="undoBtn" type="button" hidden>↶ Take back</button>
+          </div>
+
+          <div id="panBar" hidden>
+            <button id="zoomOut" type="button" class="icon" aria-label="Zoom out">−</button>
+            <button id="zoomIn" type="button" class="icon" aria-label="Zoom in">+</button>
+            <button id="findLast" type="button" class="icon" aria-label="Go to the last move">◎</button>
+          </div>
+          <div id="arena">
+          <div id="board" hidden></div>
+          <div id="nest" hidden></div>
+          <div id="tgrid" hidden></div>
+
+          <div id="dicePanel" hidden>
+            <div id="diceTop">
+              <div id="die" aria-live="polite"></div>
+              <div id="potBox"><span>This turn</span><b id="pot">0</b></div>
+            </div>
+            <div id="diceBtns">
+              <button id="rollBtn" type="button">Roll</button>
+              <button id="bankBtn" type="button" class="alt">Bank</button>
+            </div>
+            <div id="race"></div>
+          </div>
+
+          <div id="guessPanel" hidden>
+            <div id="lenPick" hidden>
+              <span>Word length</span><div id="lenBtns"></div><small id="lenNote"></small>
+            </div>
+            <div id="boards">
+              <div id="myWrap"><p id="entryLabel" class="lbl"></p><div id="rows"></div></div>
+              <div id="opps"></div>
+            </div>
+            <p id="gErr" class="err" aria-live="polite"></p>
+            <div id="keys" hidden></div>
+            <div id="legend" class="legend">
+              <span><i class="tile m2"></i>right place</span>
+              <span><i class="tile m1"></i>wrong place</span>
+              <span><i class="tile m0"></i>not in it</span>
+            </div>
+            <div id="legendCode" class="legend" hidden>
+              <span><i class="pb"></i>right digit, right place</span>
+              <span><i class="pc"></i>right digit, wrong place</span>
+            </div>
+          </div>
+
+          <div id="seaPanel" hidden>
+            <div id="seaWrap">
+              <div id="seaA"><p id="seaALabel" class="lbl"></p><div id="seaTarget" class="sea"></div></div>
+              <div id="seaB"><p id="seaBLabel" class="lbl"></p><div id="seaOwn" class="sea"></div></div>
+            </div>
+            <p id="seaErr" class="err" aria-live="polite"></p>
+            <div id="seaEdit" hidden>
+              <div id="seaTray" aria-label="Your ships"></div>
+              <p id="trayNote"></p>
+            </div>
+            <div id="seaBtns" hidden>
+              <button id="turnBtn" type="button" class="ghost">Turn ship</button>
+              <button id="clearBtn" type="button" class="ghost">Clear grid</button>
+              <button id="shuffleBtn" type="button" class="ghost">Shuffle ships</button>
+              <button id="readyBtn" type="button">Ready</button>
+            </div>
+            <div id="seaLegend" class="legend">
+              <span><i class="k miss"></i>miss</span><span><i class="k hit"></i>hit</span><span><i class="k sunk"></i>sunk</span>
+            </div>
+          </div>
+
+          </div>
+        </div>
+      </section>
+
+      <div id="side">
+        <div id="sideHead">
+          <button type="button" data-tab="chat" class="ghost">Chat</button>
+          <button type="button" data-tab="scores" class="ghost">Scores</button>
+          <button id="sideClose" type="button" class="icon" aria-label="Close">×</button>
+        </div>
+        <section id="sheet" class="card">
+          <h2>Score sheet</h2>
+          <p id="sheetEmpty" class="muted">No rounds finished yet.</p>
+          <div id="sheetWrap" hidden>
+            <table>
+              <thead><tr id="sheetHead"></tr></thead>
+              <tbody id="sheetBody"></tbody>
+              <tfoot><tr id="sheetFoot"></tr></tfoot>
+            </table>
+          </div>
+          <ol id="history" aria-label="Finished rounds, newest first"></ol>
+        </section>
+
+        <aside id="chat" class="card">
+          <h2>Chat</h2>
+          <div id="chatLog" aria-live="polite"></div>
+          <form id="chatForm" class="row">
+            <input id="chatInput" maxlength="300" autocomplete="off" placeholder="Say something" aria-label="Chat message">
+            <button>Send</button>
+          </form>
+        </aside>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="scrim" hidden></div>
+
+<dialog id="share">
+  <h2>Invite your friends</h2>
+  <p>Anyone with this link can join, up to four players. It works until everyone leaves.</p>
+  <input id="shareLink" readonly aria-label="Link to this room">
+  <div class="row">
+    <button id="copyBtn" type="button">Copy link</button>
+    <button id="shareBtn" type="button" class="alt" hidden>Share…</button>
+    <button type="button" class="ghost" data-close>Close</button>
+  </div>
+</dialog>
+
+<dialog id="setup">
+  <div class="dlgHead"><span id="setupIcon"></span><div><h2 id="setupTitle"></h2><p id="setupWho"></p></div></div>
+  <div id="modes" role="radiogroup" aria-label="Game mode"></div>
+  <div id="goalPick" hidden><span id="goalLabel"></span><div id="goalBtns"></div><label id="goalOwn">or <input id="goalInput" type="number" inputmode="numeric" aria-label="Your own number"></label></div>
+  <p id="setupHelp"></p>
+  <div class="row">
+    <button id="startBtn" type="button">Start</button>
+    <button type="button" class="ghost" data-close>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="helpDlg">
+  <h2 id="helpTitle"></h2>
+  <p id="helpText"></p>
+  <div class="row"><button type="button" data-close>Got it</button></div>
+</dialog>
+
+<div id="toasts" aria-live="polite"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
+        integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
+        crossorigin="anonymous"></script>
+<script src="game.js?v=14"></script>
+<script src="logic.js?v=14"></script>
+<script src="ui.js?v=14"></script>
+<script src="net.js?v=14"></script>
+</body>
+</html>
