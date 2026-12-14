@@ -10,6 +10,8 @@ let hadSession = false;   // has been in a session with a host
 let gotFull = false;
 let idFails = 0;
 let probed = false;       // already fell back to joining after a failed attempt to host
+let linkFails = 0;        // times the room was found but the direct link to its host would not open
+const NO_LINK = 'The room was found, but your device and the host\'s could not reach each other. Some networks block the direct link this game uses: mobile data, office or guest Wi-Fi, a VPN or a private relay. Try this: get both devices on the same Wi-Fi, or have one of you switch between Wi-Fi and mobile data, or turn off the VPN. Then try again.';
 
 function send(obj) { if (link && link.open) { try { link.send(obj); } catch (e) {} } }
 function sendTo(sid, obj) { const k = conns.get(sid); if (k && k.c.open) { try { k.c.send(obj); } catch (e) {} } }
@@ -23,7 +25,7 @@ function dropPeer() {
   if (p) { try { p.destroy(); } catch (e) {} }
 }
 
-function joinRoom() { attempts = 0; probed = false; me = null; isHost = false; S = null; seenSeats = null; $('app').hidden = true; tryHost(); }
+function joinRoom() { attempts = 0; linkFails = 0; probed = false; me = null; isHost = false; S = null; seenSeats = null; $('app').hidden = true; tryHost(); }
 
 function brokerFail(e) {
   dropPeer();
@@ -37,8 +39,10 @@ function tryHost() {
   dropPeer();
   setConn('Connecting…');
   const p = peer = new Peer(PEER_PREFIX + code);
+  const slow = setTimeout(() => { if (p === peer && !(isHost && S) && !p.open) brokerFail(); }, 15000);   // the matchmaking server never answered
   p.on('open', () => {
     if (p !== peer) return;
+    clearTimeout(slow);
     idFails = 0;
     if (isHost && S) return render();            // reconnected to the broker
     isHost = true; hadSession = false; mySecret = null; fleet = null; chatLog = []; entry = [];
@@ -51,6 +55,7 @@ function tryHost() {
   });
   p.on('error', e => {
     if (p !== peer) return;
+    clearTimeout(slow);
     const established = isHost && S;
     if (e.type === 'unavailable-id') {
       if (!established) return tryGuest();
@@ -100,14 +105,22 @@ function tryGuest() {
   dropPeer();
   setConn(hadSession ? 'Reconnecting…' : 'Connecting…', hadSession ? 'warn' : '');
   const p = peer = new Peer();
-  let opened = false;
-  const timer = setTimeout(() => { if (p === peer && !opened) guestRetry(); }, 12000);
+  let opened = false, found = false;
+  const timer = setTimeout(() => {
+    if (p !== peer || opened) return;
+    if (!found || hadSession) return guestRetry();
+    if (++linkFails < 2) return tryGuest();      // the host is there but the link will not open: one more go, then say why
+    dropPeer(); setConn('Could not connect', 'warn');
+    notice(NO_LINK, 'Try again', joinRoom);
+  }, 10000);
   p.on('open', () => {
     if (p !== peer) return;
+    found = true;
+    setConn(hadSession ? 'Reconnecting…' : linkFails ? 'Still connecting to the host…' : 'Connecting to the host…', hadSession ? 'warn' : '');
     const c = p.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
     c.on('open', () => {
       if (p !== peer) return;
-      opened = true; clearTimeout(timer);
+      opened = true; clearTimeout(timer); linkFails = 0;
       link = c; lastSeen = Date.now();
       send({ t: 'hello', name: myName });
     });
@@ -118,6 +131,7 @@ function tryGuest() {
   p.on('error', e => {
     if (p !== peer || opened) return;
     clearTimeout(timer);
+    found = false;
     if (e.type === 'peer-unavailable') guestRetry(); else brokerFail(e);
   });
 }
