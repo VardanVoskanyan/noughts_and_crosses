@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -124,6 +124,15 @@
             </div>
           </div>
 
+          <div id="livePanel" hidden>
+            <canvas id="live" role="img"></canvas>
+            <div id="liveBtns" hidden>
+              <button id="rcDuck" type="button" class="alt">Duck ↓</button>
+              <button id="rcThrow" type="button" class="alt" disabled>Throw ⚡ 0</button>
+              <button id="rcJump" type="button">Jump ↑</button>
+            </div>
+          </div>
+
           <div id="seaPanel" hidden>
             <div id="seaWrap">
               <div id="seaA"><p id="seaALabel" class="lbl"></p><div id="seaTarget" class="sea"></div></div>
@@ -216,9 +225,10 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=14"></script>
-<script src="logic.js?v=14"></script>
-<script src="ui.js?v=14"></script>
-<script src="net.js?v=14"></script>
+<script src="game.js?v=15"></script>
+<script src="logic.js?v=15"></script>
+<script src="ui.js?v=15"></script>
+<script src="arcade.js?v=15"></script>
+<script src="net.js?v=15"></script>
 </body>
 </html>

@@ -64,6 +64,16 @@ const GAMES = {
            modes: [{ id: 'classic', label: 'Classic', blurb: 'A hit gives you another shot.' },
                    { id: 'single', label: 'One shot each', blurb: 'Turns alternate, hit or miss.',
                      help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing one shot at the other grid, hit or miss. The first to sink all 5 ships wins.' }] },
+  trail: { label: 'Light trails', kind: 'trail', max: 4, hue: 'var(--p1)', blurb: 'Steer, leave a wall of light behind you, outlast the rest.',
+           help: 'Everyone moves at once and never stops. You leave a trail behind you, and touching any trail (yours included) or a wall puts you out of the heat. The last one still moving scores a point; if everyone crashes, whoever lasted longest scores. Heats follow one another until someone reaches the number of points you chose. Steer with the arrow keys or WASD. On a phone, swipe in the direction you want to go, or tap the left or right side of the arena to turn that way.',
+           modes: [
+             { id: 'classic', label: 'Classic', blurb: 'A walled arena.', goal: { label: 'Play to', unit: 'points', values: [3, 5, 10], def: 5, min: 1, max: 50 } },
+             { id: 'wrap', label: 'No walls', blurb: 'Leave by one edge and come back on the opposite one.', goal: { label: 'Play to', unit: 'points', values: [3, 5, 10], def: 5, min: 1, max: 50 },
+               help: 'Everyone moves at once and never stops. You leave a trail behind you, and touching any trail (yours included) puts you out of the heat. There are no walls: leave by one edge and you come back on the opposite one. The last one still moving scores a point; heats follow one another until someone reaches the number of points you chose. Steer with the arrow keys or WASD. On a phone, swipe in the direction you want to go, or tap the left or right side of the arena to turn that way.' },
+           ] },
+  race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
+           help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
 };
 const tries = game => GAMES[game].tries || MAX_TRIES;
 const modeOf = (game, id) => (GAMES[game].modes || []).find(m => m.id === id) || (GAMES[game].modes || [])[0] || null;
@@ -206,6 +216,10 @@ function freshRound(game, players, mode, goal) {
     }
     case 'dice':
       return { ...base, target: mode === 'sprint' ? 30 : mode === 'long' ? 100 : 50, score: fill(players, () => 0), pot: 0, die: 0, rolls: 0, note: null };
+    case 'trail':
+      return { ...base, n: TR_N, wrap: mode === 'wrap', goal, pts: fill(players, () => 0), heat: 1, phase: 'count', alive: fill(players, p => isOn(p)), dead: {}, hw: null };
+    case 'race':
+      return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
     case 'guess':
       return { ...base, phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : wordLen, ready: fill(players, () => false), count: 0,
                boards: fill(players, () => ({ guesses: [], done: false, solved: false, secret: '' })), finished: [] };
@@ -229,6 +243,7 @@ function startRound(game, keep, mode, goal) {
   }
   S.game = game; pending = {}; pendingShot = null;
   S.r = freshRound(game, players.slice(), mode, goal);
+  if (isLive(S.r)) hostLiveStart(S.r);
   return true;
 }
 
@@ -264,7 +279,7 @@ function growBoard(r, at) {
 
 function hostPlay(sid, d) {
   const r = S.r;
-  if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || !d) return;
+  if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || isLive(r) || !d) return;
   const i = d.i, int = n => Number.isInteger(i) && i >= 0 && i < n, nxt = nextP(r, sid);
   const snap = UNDO_KINDS.includes(r.kind) ? JSON.stringify(r) : null;
   switch (r.kind) {
@@ -529,6 +544,7 @@ function hostHello(c, d) {
   dealIn();
   sendTo(s.id, { t: 'chatHistory', items: chatLog });
   push();
+  liveSync(s.id);
   return s.id;
 }
 
@@ -548,6 +564,7 @@ function hostSeatLeft(sid) {
   delete pending[sid];
   if (pendingShot && S.r && (pendingShot.p === sid || nextP(S.r, pendingShot.p) === sid)) pendingShot = null;
   push();
+  liveSeatLeft();
 }
 
 // Every action, from the host's own taps as well as from the other players, comes through here.
@@ -576,6 +593,7 @@ function hostOnData(sid, d) {
     case 'shotResult': hostShotResult(sid, d); break;
     case 'fleet': hostFleet(sid, d); break;
     case 'chat': hostChat(sid, d.text); break;
+    case 'lv': hostLive(sid, d); break;
   }
 }
 
@@ -631,6 +649,7 @@ function guestOnData(d) {
       send({ t: 'shotResult', i: d.i, hit: res.hit, sunk: res.sunk });
       break;
     }
+    case 'lv': case 'lvDead': case 'lvSync': liveOnData(d); break;
     case 'chat':
       if (!validChat(d.item)) return;
       chatLog.push(cleanChat(d.item));

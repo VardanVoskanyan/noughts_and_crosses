@@ -82,7 +82,7 @@ function confetti() {
 
 /* ---------- what is expected of whom ---------- */
 function isActive(r, p) {
-  if (!r || r.over || !r.players.includes(p)) return false;
+  if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done;
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
   return r.turn === p;
@@ -98,6 +98,8 @@ function roundInProgress() {
     case 'dots': return !!r.last;
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
+    case 'trail': return r.phase !== 'count' || r.heat > 1;
+    case 'race': return r.phase !== 'count';
     case 'guess': return r.phase === 'countdown' || r.phase === 'guessing';
     default: return r.phase === 'firing';
   }
@@ -419,6 +421,8 @@ const ICONS = {
   word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
+  trail: '<path class="i-sa" d="M6 38h14V22h10"/><circle class="i-fa" cx="30" cy="22" r="4.2"/><path class="i-sb" d="M30 10h12v22h-8"/><circle class="i-fb" cx="34" cy="32" r="4.2"/>',
+  race: '<path class="i-sg" d="M4 40h40"/><rect class="i-fa" x="8" y="20" width="12" height="15" rx="5"/><path class="i-sa" d="M11 35v4M17 35v4"/><path class="i-sb" d="M32 40V27M41 40V27M30 29h13"/><path class="i-fc" d="M30 5l-6 9h4l-2 8 8-10h-4z"/>',
   sea: '<path class="i-fa" d="M9 26h30l-5 9H14z"/><path class="i-si" d="M24 10v16"/><path class="i-fc" d="M26 11l9 11h-9z"/><path class="i-sb" d="M4 40c3-3 6-3 9 0s6 3 9 0 6-3 9 0 6 3 9 0"/>',
 };
 
@@ -454,6 +458,7 @@ function seatSub(r, s) {
   const turn = isActive(r, s.id) ? (s.id === me ? 'your turn' : 'their turn') : '';
   const join = (a, b) => [a, b].filter(Boolean).join(' · ');
   switch (r.kind) {
+    case 'trail': case 'race': return liveSub(r, s);
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} of ${r.goal}` : ''), turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
@@ -545,7 +550,7 @@ function render() {
   renderSheet();
   $('home').hidden = !!r;
   $('play').hidden = !r;
-  if (r) renderRound(r); else renderHome(on);
+  if (r) renderRound(r); else { liveStop(); renderHome(on); }
   effects(r);
 }
 
@@ -608,6 +613,7 @@ function statusOf(r) {
         r.pot ? `${nameOf(r.turn)} has ${r.pot} points at risk.` : said || `${nameOf(r.turn)} is about to roll.`);
     }
     case 'guess': return guessStatus(r);
+    case 'trail': case 'race': return liveStatus(r);
     default: return seaStatus(r);
   }
 }
@@ -670,9 +676,11 @@ function renderRound(r) {
   $('dicePanel').hidden = r.kind !== 'dice';
   $('guessPanel').hidden = r.kind !== 'guess';
   $('seaPanel').hidden = r.kind !== 'sea';
+  if (!isLive(r)) liveStop();
 
   let st = statusOf(r);
-  if (!r.over && away.length) st = { status: `Waiting for ${listNames(away)} to come back`, detail: 'The round carries on when they reopen the link. You can also go back to the games.', tone: '' };
+  if (isLive(r)) { /* nobody is waited for: a real-time game carries on */ }
+  else if (!r.over && away.length) st = { status: `Waiting for ${listNames(away)} to come back`, detail: 'The round carries on when they reopen the link. You can also go back to the games.', tone: '' };
   else if (!r.over && !playing) st.detail = [st.detail, r.players.length < GAMES[r.game].max ? 'You joined mid-round, so you are watching. You play from the next round.' : 'You are watching this round.'].filter(Boolean).join(' ');
   else if (r.over && !playing && S.seats.filter(s => s.on).length > GAMES[r.game].max) st.detail = [st.detail, 'Seats rotate in the next round.'].filter(Boolean).join(' ');
 
@@ -681,6 +689,7 @@ function renderRound(r) {
   else if (r.kind === 'dice') renderDice(r, can);
   else if (r.kind === 'guess') renderGuess(r);
   else if (r.kind === 'sea') renderSea(r, can);
+  else if (isLive(r)) liveRender(r);
   else renderTable(r, can);
 
   $('banner').className = st.tone || '';
