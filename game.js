@@ -4,6 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
+const VERSION = 16;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -163,6 +164,7 @@ let chatLog = [];
 let turnSeq = 0, nextSeat = 0, wordLen = 5;   // host only
 let pending = {};       // host only: seat -> guess waiting to be marked by the secret's owner
 let pendingShot = null; // host only: { p, i } waiting for the fleet's owner
+let versionTold = false;
 let waiting = false, waitTimer = 0;           // guest only: a request is on its way to the host
 
 const seatOf = id => (S && S.seats.find(s => s.id === id)) || null;
@@ -262,7 +264,7 @@ const finishByTally = r => { const top = Math.max(...r.players.map(p => tally(r,
 /* ---------- host: the referee ---------- */
 function push() {
   render();
-  for (const [sid] of conns) sendTo(sid, { t: 'state', s: S, you: sid });
+  for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid });
 }
 
 // Turn-based games: one move by seat `sid`.
@@ -623,6 +625,11 @@ function guestOnData(d) {
   const r = S && S.r;
   switch (d.t) {
     case 'state': {
+      if (d.v !== VERSION) {                     // one of us has an older copy of the page: say so instead of waiting forever
+        if (!versionTold) { versionTold = true; setConn('Different versions', 'warn'); $('app').hidden = true;
+          notice((d.v > VERSION ? 'The game was updated and this page is an older copy.' : 'The game was updated, and the player who opened this room still has the older copy: ask them to reload their page too.') + ' Reload to get the new version.', 'Reload', () => location.reload()); }
+        return;
+      }
       const s = saneState(d.s, d.you);
       if (!s) return;
       const first = me === null;
