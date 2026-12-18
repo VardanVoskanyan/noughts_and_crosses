@@ -4,12 +4,12 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 24;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 25;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
-const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets'];
+const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit'];
 
 /* Hold'em: cards are 0 to 51, rank = card % 13 (2 up to ace), suit = card / 13. Chips only exist for the length of one game. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUITS = ['♠', '♥', '♦', '♣'];
@@ -127,6 +127,11 @@ const GAMES = {
              { id: 'wrap', label: 'No walls', blurb: 'Leave by one edge and come back on the opposite one.', goal: { label: 'Play to', unit: 'points', values: [3, 5, 10], def: 5, min: 1, max: 50 },
                help: 'Everyone moves at once and never stops. You leave a trail behind you, and touching any trail (yours included) puts you out of the heat. There are no walls: leave by one edge and you come back on the opposite one. The last one still moving scores a point; heats follow one another until someone reaches the number of points you chose. Steer with the arrow keys or WASD. On a phone, swipe in the direction you want to go, or tap the left or right side of the arena to turn that way.' },
            ] },
+  circuit: { label: 'Circuit', kind: 'circuit', max: 4, hue: 'var(--p1)', blurb: 'A real lap race: brake, turn in, slide wide if you get it wrong.',
+           help: 'A top-down lap race on a closed track, everyone at once. Your car has real grip: go into a bend too fast and it slides wide onto the run-off, where you crawl, or into the barrier. Brake before the bend, turn in, and get back on the power on the way out. Pick a car on the grid: Agile turns best, Fast has the top speed but needs earlier braking. The boost bar fills while you drift on the road and while you sit close behind another car, which also gives you a tow. Laps only count if you go all the way round. Fastest total time wins; once the first car finishes the rest have 15 seconds. Keys: arrows or WASD to steer, drive and brake, Space or Shift for boost. On a phone use the buttons under the track.',
+           modes: [{ id: 'harbour', label: 'Harbour', blurb: 'Flowing bends and one tight chicane.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
+                   { id: 'hairpins', label: 'Hairpins', blurb: 'Technical: braking decides it.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
+                   { id: 'speedway', label: 'Speedway', blurb: 'Fast and wide open: slipstream to pass.', goal: { label: 'Race', unit: 'laps', values: [3, 5, 8], def: 5, min: 1, max: 9 } }] },
   race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
            help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
@@ -305,6 +310,8 @@ function freshRound(game, players, mode, goal) {
     }
     case 'trail':
       return { ...base, n: TR_N, wrap: mode === 'wrap', goal, pts: fill(players, () => 0), heat: 1, phase: 'count', alive: fill(players, p => isOn(p)), dead: {}, hw: null };
+    case 'circuit':
+      return { ...base, track: CT_TRACKS[mode] ? mode : 'harbour', laps: goal, phase: 'count', fin: {}, dl: false };
     case 'race':
       return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
     case 'guess':
@@ -585,7 +592,7 @@ function hostSets(sid, d) {
   setsSync(r);
   push();
 }
-const botDue = r => r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
+const botDue = r => !isLive(r) && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
 
 function botAction(r) {
   const pick = a => a.length ? a[rnd(a.length)] : null;

@@ -197,7 +197,7 @@ if (code) {
 } else {
   $('lobbyText').textContent = location.hash.length > 1
     ? 'This link has no valid room code. You can create a new room instead.'
-    : 'Seventeen games for two to four players, each on their own phone or computer.';
+    : 'Eighteen games for two to four players, each on their own phone or computer.';
 }
 
 $('lobbyForm').addEventListener('submit', e => {

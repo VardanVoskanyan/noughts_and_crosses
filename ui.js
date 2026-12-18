@@ -125,7 +125,7 @@ function roundInProgress() {
     case 'sets': return r.log.some(e => e.q !== 'draw' && e.q !== 'set');
     case 'holdem': return r.handNo > 1 || r.log.length > 2 || r.phase !== 'bet';
     case 'trail': return r.phase !== 'count' || r.heat > 1;
-    case 'race': return r.phase !== 'count';
+    case 'race': case 'circuit': return r.phase !== 'count';
     case 'guess': return r.phase === 'countdown' || r.phase === 'guessing';
     default: return r.phase === 'firing';
   }
@@ -518,6 +518,7 @@ const ICONS = {
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
   trail: '<path class="i-sa" d="M6 38h14V22h10"/><circle class="i-fa" cx="30" cy="22" r="4.2"/><path class="i-sb" d="M30 10h12v22h-8"/><circle class="i-fb" cx="34" cy="32" r="4.2"/>',
+  circuit: '<path class="i-sg" d="M10 14h22a8 8 0 0 1 0 16h-6a4 4 0 0 0 0 8h12" fill="none"/><rect class="i-fa" x="6" y="9" width="14" height="9" rx="3"/><rect class="i-fc" x="26" y="33" width="14" height="9" rx="3"/>',
   race: '<path class="i-sg" d="M4 40h40"/><rect class="i-fa" x="8" y="20" width="12" height="15" rx="5"/><path class="i-sa" d="M11 35v4M17 35v4"/><path class="i-sb" d="M32 40V27M41 40V27M30 29h13"/><path class="i-fc" d="M30 5l-6 9h4l-2 8 8-10h-4z"/>',
   sea: '<path class="i-fa" d="M9 26h30l-5 9H14z"/><path class="i-si" d="M24 10v16"/><path class="i-fc" d="M26 11l9 11h-9z"/><path class="i-sb" d="M4 40c3-3 6-3 9 0s6 3 9 0 6-3 9 0 6 3 9 0"/>',
 };
@@ -539,6 +540,7 @@ const GAME_META = {
   code: { groups: ['puzzle'], time: '4–10 min', vibe: 'Logic' },
   sea: { groups: ['main'], time: '15–30 min', vibe: 'Hidden' },
   trail: { groups: ['arcade'], time: '3–8 min', vibe: 'Live' },
+  circuit: { groups: ['main', 'arcade'], time: '3–8 min', vibe: 'New' },
   race: { groups: ['arcade'], time: '2–5 min', vibe: 'Live' },
 };
 const FILTERS = [['all', 'All games'], ['main', 'Main table'], ['classics', 'Quick classics'], ['puzzle', 'Puzzles'], ['arcade', 'Arcade']];
@@ -602,7 +604,7 @@ function seatSub(r, s) {
   const turn = isActive(r, s.id) ? (s.id === me ? 'your turn' : 'their turn') : '';
   const join = (a, b) => [a, b].filter(Boolean).join(' · ');
   switch (r.kind) {
-    case 'trail': case 'race': return liveSub(r, s);
+    case 'trail': case 'race': case 'circuit': return liveSub(r, s);
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} of ${r.goal}` : ''), turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
@@ -772,7 +774,7 @@ function statusOf(r) {
     case 'liars': return liarsStatus(r);
     case 'sets': return setsStatus(r);
     case 'guess': return guessStatus(r);
-    case 'trail': case 'race': return liveStatus(r);
+    case 'trail': case 'race': case 'circuit': return liveStatus(r);
     default: return seaStatus(r);
   }
 }

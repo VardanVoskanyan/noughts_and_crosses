@@ -2,7 +2,7 @@
 /* Real-time games. Every browser moves its own piece, so steering is instant whatever the connection;
    the host referees (who crashed first, who finished) and passes each player's moves on to the others. */
 
-const LIVE_KINDS = ['trail', 'race'];
+const LIVE_KINDS = ['trail', 'race', 'circuit'];
 const COUNT_MS = 3000;
 const TR_N = 44, TR_MS = 85, TR_GRACE = 450, TR_GAP = 2400, TR_LOST = 24;   // grid, ms per step, host waits
 const RC_VW = 520, RC_DT = 1 / 120, RC_DNF = 15000, RC_SEND = 80;           // world units across the screen
@@ -50,6 +50,19 @@ function hostLive(sid, d) {
     }
     trSet(pi, n, k);
     others({ t: 'lv', h: r.heat, p: pi, n, k });
+    return;
+  }
+
+  if (r.kind === 'circuit') {
+    if (d.a === 'pos') {
+      if (!Number.isFinite(d.x) || !Number.isFinite(d.y) || !CT_CARS[d.c]) return;
+      const msg = { t: 'lv', a: 'pos', p: pi, x: d.x, y: d.y, f: d.f | 0, l: d.l | 0, i: d.i | 0, c: d.c };
+      ctGhost(msg); others(msg);
+    } else if (d.a === 'fin') {
+      if (r.fin[sid] !== undefined || !Number.isFinite(d.ms) || d.ms < r.laps * ctTrack(r.track).len / 460 * 1000) return;   // faster than any car can go
+      r.fin[sid] = Math.round(d.ms);
+      push(); raceCheckEnd(r);
+    }
     return;
   }
 
@@ -104,7 +117,7 @@ function trailCheckEnd(r) {
 
 // The race ends when everyone still here has finished, or a while after the first one did.
 function raceCheckEnd(r) {
-  if (r.kind !== 'race' || r.over || !Object.keys(r.fin).length) return;
+  if ((r.kind !== 'race' && r.kind !== 'circuit') || r.over || !Object.keys(r.fin).length) return;
   const end = () => {
     if (!S || S.r !== r || r.over) return;
     const best = Math.min(...Object.values(r.fin));
@@ -117,7 +130,7 @@ function liveSeatLeft() { if (isLive(S.r)) raceCheckEnd(S.r); }
 
 // Someone (re)joined: tell them how far the countdown is and what is on the board.
 function liveSync(sid) {
-  const r = S.r, st = r && r.kind === 'trail' ? TR : RC;
+  const r = S.r, st = r && r.kind === 'trail' ? TR : r && r.kind === 'circuit' ? CT : RC;
   if (!isLive(r) || r.over || !st || st.key !== liveKey(r)) return;
   const d = { t: 'lvSync', key: st.key, left: Math.round(st.t0 - performance.now()) };
   if (r.kind === 'trail') { d.g = Array.from(TR.grid); d.a = Array.from(TR.at); }
@@ -130,7 +143,7 @@ function liveOnData(d) {
   if (!isLive(r)) return;
   const pOk = p => Number.isInteger(p) && p >= 0 && p < r.players.length;
   if (d.t === 'lvSync') {
-    const st = r.kind === 'trail' ? TR : RC;
+    const st = r.kind === 'trail' ? TR : r.kind === 'circuit' ? CT : RC;
     if (!st || st.key !== d.key || !Number.isFinite(d.left)) return;
     if (d.left > 0) { st.t0 = performance.now() + Math.min(d.left, COUNT_MS); return; }
     st.ctl = false;                              // it is already under way: watch this one
@@ -143,6 +156,8 @@ function liveOnData(d) {
     if (!TR || TR.key !== liveKey(r) || d.h !== r.heat || !pOk(d.p) || !Number.isInteger(d.n)) return;
     if (d.t === 'lvDead') trDead(d.p, d.n);
     else if (d.p !== TR.me && Number.isInteger(d.k) && d.k >= 0 && d.k < TR.grid.length) trSet(d.p, d.n, d.k);
+  } else if (r.kind === 'circuit') {
+    if (d.t === 'lv' && d.a === 'pos' && pOk(d.p) && Number.isFinite(d.x) && Number.isFinite(d.y) && CT_CARS[d.c]) ctGhost(d);
   } else if (d.t === 'lv') {
     if (d.a === 'pos' && pOk(d.p) && Number.isFinite(d.x) && Number.isFinite(d.y)) rcGhost(d);
     else if (d.a === 'trap' && pOk(d.from)) rcTrap(d);
@@ -533,11 +548,12 @@ function liveCols() {
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { liveCols(); if (TR) TR.dirty = true; });
 
 function liveLayout() {
-  const r = S && S.r, p = $('livePanel'), cv = $('live'), btns = $('liveBtns');
+  const r = S && S.r, p = $('livePanel'), cv = $('live'), btns = [$('liveBtns'), $('ctBtns'), $('ctCars')].find(b => !b.hidden) || $('liveBtns');
   if (!isLive(r) || p.hidden) return;
   const w = p.clientWidth, h = p.clientHeight - (btns.hidden ? 0 : btns.offsetHeight + 8);
   let cw, ch;
   if (r.kind === 'trail') cw = ch = Math.max(120, Math.floor(Math.min(w, h, 760)));
+  else if (r.kind === 'circuit') { cw = Math.max(200, Math.floor(Math.min(w, 1100))); ch = Math.floor(Math.max(140, Math.min(h, cw * (cw < 600 ? 1.45 : 0.64)))); }
   else { cw = Math.max(200, Math.floor(Math.min(w, 980))); ch = Math.floor(Math.max(120, Math.min(h, cw * (h > cw ? 0.8 : 0.56)))); }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (LV.w === cw && LV.h === ch && LV.dpr === dpr) return;
@@ -552,11 +568,14 @@ new ResizeObserver(liveLayout).observe($('livePanel'));
 function liveEnsure(r) {
   const now = performance.now();
   if (r.kind === 'trail') {
-    if (!TR || TR.key !== liveKey(r)) { RC = null; trReset(r, r.phase === 'count'); }
+    if (!TR || TR.key !== liveKey(r)) { RC = CT = null; trReset(r, r.phase === 'count'); }
     if (r.phase === 'gap' || r.over) TR.ctl = false;
     r.players.forEach((p, pi) => { if (!r.alive[p] && !TR.gone[pi]) { TR.gone[pi] = now - 5000; if (pi === TR.me) TR.ctl = false; } });
+  } else if (r.kind === 'circuit') {
+    if (!CT || CT.key !== liveKey(r)) { TR = RC = null; ctReset(r, r.phase === 'count'); }
+    if (r.over) CT.ctl = false;
   } else {
-    if (!RC || RC.key !== liveKey(r)) { TR = null; rcReset(r, r.phase === 'count'); }
+    if (!RC || RC.key !== liveKey(r)) { TR = CT = null; rcReset(r, r.phase === 'count'); }
     if (r.over) RC.ctl = false;
   }
 }
@@ -565,7 +584,7 @@ function liveTick() {
   if (!isLive(r)) return false;
   liveEnsure(r);
   const now = performance.now();
-  if (r.kind === 'trail') trTick(r, now); else rcTick(r, now);
+  if (r.kind === 'trail') trTick(r, now); else if (r.kind === 'circuit') ctTick(r, now); else rcTick(r, now);
   return true;
 }
 function liveFrame() {
@@ -575,7 +594,7 @@ function liveFrame() {
   if (!LC) liveCols();
   ctx.setTransform(LV.dpr, 0, 0, LV.dpr, 0, 0);
   ctx.clearRect(0, 0, LV.w, LV.h);
-  if (r.kind === 'trail') trDraw(r, ctx, LV.w, now); else rcDraw(r, ctx, LV.w, LV.h, now);
+  if (r.kind === 'trail') trDraw(r, ctx, LV.w, now); else if (r.kind === 'circuit') ctDraw(r, ctx, LV.w, LV.h, now); else rcDraw(r, ctx, LV.w, LV.h, now);
   LV.raf = requestAnimationFrame(liveFrame);
 }
 setInterval(liveTick, 50);                       // keeps the clock going when the page is not being drawn
@@ -585,13 +604,15 @@ function liveRender(r) {
   panel.hidden = false;
   liveEnsure(r);
   $('liveBtns').hidden = !(r.kind === 'race' && inRound(me) && !r.over);
+  if (r.kind === 'circuit') ctButtons(r); else $('ctBtns').hidden = $('ctCars').hidden = true;
   $('live').setAttribute('aria-label', GAMES[r.game].label);
   liveLayout();
   if (!LV.raf) LV.raf = requestAnimationFrame(liveFrame);
 }
-function liveStop() { $('livePanel').hidden = true; TR = null; RC = null; }
+function liveStop() { $('livePanel').hidden = true; TR = null; RC = null; CT = null; }
 
 function liveStatus(r) {
+  if (r.kind === 'circuit') return ctStatus(r);
   const playing = inRound(me);
   if (r.kind === 'trail') {
     const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ');
@@ -612,6 +633,7 @@ function liveStatus(r) {
   return { status: playing ? 'Race to the finish' : 'Race in progress', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
 }
 function liveSub(r, s) {
+  if (r.kind === 'circuit') return ctSub(r, s);
   if (r.kind === 'trail') return `${r.pts[s.id]} of ${r.goal}` + (r.phase !== 'count' && !r.over && !r.alive[s.id] ? ' · out' : '');
   return r.fin[s.id] !== undefined ? secs(r.fin[s.id]) : r.over ? 'did not finish' : r.phase === 'run' ? 'racing' : 'ready';
 }
@@ -626,6 +648,7 @@ function liveSub(r, s) {
     const r = S && S.r;
     if (!isLive(r) || r.over || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (r.kind === 'circuit') return;
     if (r.kind === 'trail') { if (keys[k] !== undefined) { e.preventDefault(); trTurn(keys[k]); } return; }
     if (k === 'ArrowUp' || k === 'w' || k === ' ') { e.preventDefault(); if (!e.repeat) rcJump(); }
     else if (k === 'ArrowDown' || k === 's') { e.preventDefault(); keyDown = true; setDown(); }
