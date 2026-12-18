@@ -11,6 +11,11 @@ let gotFull = false;
 let idFails = 0;
 let probed = false;       // already fell back to joining after a failed attempt to host
 let linkFails = 0;        // times the room was found but the direct link to its host would not open
+let created = false;      // this page made the room's code (or hosted it before a reload), so it is the one to host it
+let hostProbe = false;    // an invited player found no reachable host and is checking whether the room is free to open
+const hostedKey = () => 'nm-hosted-' + code;
+let beat = Date.now();    // when the heartbeat last ran: a long gap means the page was asleep
+const SILENT_MS = 12000;  // no word for this long and the other side is taken to be gone
 // How two browsers find a path to each other. STUN servers only tell a browser its public address, which is enough
 // when a direct path exists. PeerJS's own free relay (TURN) servers were shut down, so they are no longer listed.
 // To let players connect across networks that block direct links, add a relay here, for example:
@@ -30,7 +35,7 @@ function dropPeer() {
   if (p) { try { p.destroy(); } catch (e) {} }
 }
 
-function joinRoom() { attempts = 0; linkFails = 0; probed = false; me = null; isHost = false; S = null; seenSeats = null; $('app').hidden = true; tryHost(); }
+function joinRoom() { attempts = 0; linkFails = 0; probed = false; hostProbe = false; me = null; isHost = false; S = null; seenSeats = null; $('app').hidden = true; if (created) tryHost(); else tryGuest(); }
 
 function brokerFail(e) {
   dropPeer();
@@ -50,6 +55,7 @@ function tryHost() {
     clearTimeout(slow);
     idFails = 0;
     if (isHost && S) return render();            // reconnected to the broker
+    try { sessionStorage.setItem(hostedKey(), '1'); } catch (e) {}
     isHost = true; hadSession = false; mySecret = null; fleet = null; chatLog = []; entry = [];
     initState();
     hideNotice(); showApp(); render();
@@ -63,6 +69,7 @@ function tryHost() {
     clearTimeout(slow);
     const established = isHost && S;
     if (e.type === 'unavailable-id') {
+      if (!established && hostProbe) { dropPeer(); setConn('Could not connect', 'warn'); return notice(NO_LINK, 'Try again', joinRoom); }   // there is a host, we just cannot reach it
       if (!established) return tryGuest();
       if (++idFails > 5 && !conns.size) {        // someone else now holds the room
         dropPeer();
@@ -115,6 +122,7 @@ function tryGuest() {
     if (p !== peer || opened) return;
     if (!found || hadSession) return guestRetry();
     if (++linkFails < 2) return tryGuest();      // the host is there but the link will not open: one more go, then say why
+    if (!created && !hostProbe) { hostProbe = true; return tryHost(); }   // or nobody is hosting any more: then open the room
     dropPeer(); setConn('Could not connect', 'warn');
     notice(NO_LINK, 'Try again', joinRoom);
   }, 10000);
@@ -145,11 +153,12 @@ function tryGuest() {
 function guestRetry() {
   attempts++;
   if (hadSession) {
-    if (attempts <= 3) return setTimeout(tryGuest, 2000);
+    if (attempts <= 20) return setTimeout(tryGuest, 2000);   // a host's phone can doze for a minute and come back
     dropPeer();
     setConn('Disconnected', 'warn');
     notice('The host left, so this session and its scores are over.', 'Start a new session', () => { hadSession = false; joinRoom(); });
-  } else if (attempts <= 4) { probed = false; setTimeout(tryHost, 1500); }
+  } else if (attempts <= 2) setTimeout(tryGuest, 1500);          // the host may only be away for a moment: look again before opening a new room
+  else if (attempts <= 6) { probed = false; setTimeout(tryHost, 1500); }
   else { dropPeer(); setConn('Disconnected', 'warn'); notice('Could not connect to the room.', 'Try again', joinRoom); }
 }
 
@@ -162,17 +171,32 @@ function linkDropped(c) {
 
 // Heartbeat: a closed tab does not always report itself.
 setInterval(() => {
-  const now = Date.now();
+  const now = Date.now(), slept = now - beat > 6000;
+  beat = now;
+  if (slept) {                                   // this page was asleep (screen off, another app): the silence was ours, not theirs
+    for (const [, k] of conns) k.seen = now;
+    lastSeen = now;
+    wake();
+  }
   if (isHost) {
     for (const [, k] of [...conns]) {
       if (k.c.open) { try { k.c.send({ t: 'ping' }); } catch (e) {} }
-      if (now - k.seen > 8000 && k.c._gone) k.c._gone();
+      if (now - k.seen > SILENT_MS && k.c._gone) k.c._gone();
     }
   } else if (link && link.open) {
     send({ t: 'ping' });
-    if (now - lastSeen > 8000) linkDropped(link);
+    if (now - lastSeen > SILENT_MS) linkDropped(link);
   }
 }, 2000);
+
+// Back from the background or from a lost network: mend what broke straight away instead of waiting for a timeout.
+function wake() {
+  if (soloMode || !code || !$('lobby').hidden) return;
+  if (isHost) { if (peer && !peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) {} } }
+  else if (hadSession && !gotFull && !peer && !link) { attempts = 0; tryGuest(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+addEventListener('online', wake);
 
 addEventListener('pagehide', () => dropPeer());
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
@@ -189,6 +213,7 @@ function randomCode() {
 
 code = readCode();
 if (code) {
+  try { created = sessionStorage.getItem(hostedKey()) === '1'; } catch (e) {}
   $('lobbyTitle').textContent = 'You are invited to play';
   $('lobbyText').textContent = 'Enter your name to join the room.';
   $('lobbySteps').hidden = true;
@@ -197,7 +222,7 @@ if (code) {
 } else {
   $('lobbyText').textContent = location.hash.length > 1
     ? 'This link has no valid room code. You can create a new room instead.'
-    : 'Eighteen games for two to four players, each on their own phone or computer.';
+    : 'Nineteen games for two to four players, each on their own phone or computer.';
 }
 
 $('lobbyForm').addEventListener('submit', e => {
@@ -205,7 +230,7 @@ $('lobbyForm').addEventListener('submit', e => {
   if (typeof Peer === 'undefined') return notice('The connection library did not load. Check your internet connection and reload the page.', 'Reload', () => location.reload());
   myName = cleanName($('nameInput').value, 'Player');
   if (!code) {
-    code = randomCode();
+    code = randomCode(); created = true;
     history.replaceState(null, '', '#room=' + code);
   }
   $('shareLink').value = location.href;

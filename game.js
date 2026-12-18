@@ -4,12 +4,12 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 25;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 26;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
-const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit'];
+const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit', 'skyway'];
 
 /* Hold'em: cards are 0 to 51, rank = card % 13 (2 up to ace), suit = card / 13. Chips only exist for the length of one game. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUITS = ['♠', '♥', '♦', '♣'];
@@ -132,6 +132,9 @@ const GAMES = {
            modes: [{ id: 'harbour', label: 'Harbour', blurb: 'Flowing bends and one tight chicane.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
                    { id: 'hairpins', label: 'Hairpins', blurb: 'Technical: braking decides it.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
                    { id: 'speedway', label: 'Speedway', blurb: 'Fast and wide open: slipstream to pass.', goal: { label: 'Race', unit: 'laps', values: [3, 5, 8], def: 5, min: 1, max: 9 } }] },
+  skyway: { label: 'Skyway', kind: 'obby', max: 4, hue: 'var(--p3)', blurb: 'A 3D obstacle course in the sky. Run, jump, do not fall.',
+           help: 'A 3D obstacle course raced by everyone at once: you see the other runners on the same course. Run and jump from platform to platform to the gold one at the end. Each stretch is a different problem: gaps, narrow beams, moving platforms and lifts, yellow tiles that drop away after you step on them, green pads that launch you, sweeping red bars to jump, and red blocks that send you back. Falling or touching red puts you back at the last checkpoint flag you reached, so the time you lose depends on how far you had got. Watch your shadow to judge a landing. Fastest time wins; once the first runner finishes the rest have 15 seconds. Keys: WASD or arrows to run, Space to jump (a tap is a short hop, holding it a full jump), drag the mouse or use Q and E to turn the camera. On a phone drag on the left side to run, drag on the right to look, and tap Jump.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'Eight stretches, a new course every time.' }, { id: 'sprint', label: 'Sprint', blurb: 'Five stretches.' }, { id: 'long', label: 'Marathon', blurb: 'Fourteen stretches.' }] },
   race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
            help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
@@ -310,6 +313,8 @@ function freshRound(game, players, mode, goal) {
     }
     case 'trail':
       return { ...base, n: TR_N, wrap: mode === 'wrap', goal, pts: fill(players, () => 0), heat: 1, phase: 'count', alive: fill(players, p => isOn(p)), dead: {}, hw: null };
+    case 'obby':
+      return { ...base, seed: rnd(2 ** 31), n: mode === 'sprint' ? 5 : mode === 'long' ? 14 : 8, phase: 'count', fin: {}, dl: false };
     case 'circuit':
       return { ...base, track: CT_TRACKS[mode] ? mode : 'harbour', laps: goal, phase: 'count', fin: {}, dl: false };
     case 'race':
@@ -1067,7 +1072,7 @@ function guestOnData(d) {
     case 'state': {
       if (d.v !== VERSION) {                     // one of us has an older copy of the page: say so instead of waiting forever
         if (!versionTold) { versionTold = true; setConn('Different versions', 'warn'); $('app').hidden = true;
-          notice((d.v > VERSION ? 'The game was updated and this page is an older copy.' : 'The game was updated, and the player who opened this room still has the older copy: ask them to reload their page too.') + ' Reload to get the new version.', 'Reload', () => location.reload()); }
+          notice((d.v > VERSION ? 'The game was updated and this page is an older copy.' : 'The game was updated, and the player who opened this room still has the older copy: ask them to reload their page too.') + ' Reload to get the new version.', 'Reload', () => location.replace(location.pathname + '?fresh=' + Date.now() + location.hash)); }   // a new address, so no stale copy is served
         return;
       }
       const s = saneState(d.s, d.you);

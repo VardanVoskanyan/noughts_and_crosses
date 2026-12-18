@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -36,7 +36,7 @@
 
   <section id="lobby" class="card">
     <div class="lobbyCopy">
-      <span class="lobbyKicker"><i></i> 18 games · 2–4 players · zero sign-up</span>
+      <span class="lobbyKicker"><i></i> 19 games · 2–4 players · zero sign-up</span>
       <div class="hero" aria-hidden="true"><span class="c0">✕</span><span class="c1">○</span><span class="c2">△</span><span class="c3">□</span></div>
       <h2 id="lobbyTitle">Game night,<br><em>anywhere.</em></h2>
       <p id="lobbyText"></p>
@@ -65,7 +65,7 @@
         <i></i><i></i><i></i><i></i><i></i>
       </div>
       <div class="previewStatus"><span><i class="av c0">V</i><b>Your move</b></span><strong>Choose an escape route</strong></div>
-      <div class="previewFloat pf1">⚡ Live arcade</div><div class="previewFloat pf2">18 games</div>
+      <div class="previewFloat pf1">⚡ Live arcade</div><div class="previewFloat pf2">19 games</div>
     </div>
   </section>
 
@@ -159,12 +159,13 @@
           </div>
 
           <div id="livePanel" hidden>
-            <canvas id="live" role="img"></canvas>
+            <div id="liveWrap"><canvas id="gl" hidden></canvas><canvas id="live" role="img"></canvas></div>
             <div id="liveBtns" hidden>
               <button id="rcDuck" type="button" class="alt">Duck ↓</button>
               <button id="rcThrow" type="button" class="alt" disabled>Throw ⚡ 0</button>
               <button id="rcJump" type="button">Jump ↑</button>
             </div>
+            <div id="obBtns" hidden><button id="obJump" type="button">Jump</button></div>
             <div id="ctCars" hidden>
               <button type="button" data-car="agile"><b>Agile</b><span>Grips and turns best</span></button>
               <button type="button" data-car="even"><b>Balanced</b><span>A bit of everything</span></button>
@@ -302,11 +303,12 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=25"></script>
-<script src="logic.js?v=25"></script>
-<script src="ui.js?v=25"></script>
-<script src="arcade.js?v=25"></script>
-<script src="circuit.js?v=25"></script>
-<script src="net.js?v=25"></script>
+<script src="game.js?v=26"></script>
+<script src="logic.js?v=26"></script>
+<script src="ui.js?v=26"></script>
+<script src="arcade.js?v=26"></script>
+<script src="circuit.js?v=26"></script>
+<script src="skyway.js?v=26"></script>
+<script src="net.js?v=26"></script>
 </body>
 </html>
