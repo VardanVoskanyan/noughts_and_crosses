@@ -191,7 +191,7 @@ if (code) {
 } else {
   $('lobbyText').textContent = location.hash.length > 1
     ? 'This link has no valid room code. You can create a new room instead.'
-    : 'Thirteen games for two to four players, each on their own phone or computer.';
+    : 'Fifteen games for two to four players, each on their own phone or computer.';
 }
 
 $('lobbyForm').addEventListener('submit', e => {
@@ -205,6 +205,15 @@ $('lobbyForm').addEventListener('submit', e => {
   $('shareLink').value = location.href;
   $('lobby').hidden = true;
   joinRoom();
+});
+
+$('practiceBtn').addEventListener('click', () => {
+  dropPeer();
+  soloMode = true; isHost = true; code = null;
+  myName = cleanName($('nameInput').value, 'Player');
+  initState();
+  S.seats.push({ id: BOT_ID, name: 'Milo', on: true, c: 1, bot: true });
+  hideNotice(); showApp(); render();
 });
 
 addEventListener('hashchange', () => { if (readCode() !== code) location.reload(); });

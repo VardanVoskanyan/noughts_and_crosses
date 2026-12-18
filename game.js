@@ -4,11 +4,43 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 17;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 23;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
+const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem'];
+
+/* Hold'em: cards are 0 to 51, rank = card % 13 (2 up to ace), suit = card / 13. Chips only exist for the length of one game. */
+const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUITS = ['♠', '♥', '♦', '♣'];
+const RANK_NAMES = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king', 'ace'];
+const HAND_KINDS = ['high card', 'pair', 'two pair', 'three of a kind', 'straight', 'flush', 'full house', 'four of a kind', 'straight flush'];
+const BLINDS = [[10, 20], [15, 30], [25, 50], [40, 80], [60, 120], [100, 200], [150, 300], [200, 400], [300, 600], [500, 1000]];
+const plural = k => RANK_NAMES[k] + (k === 4 ? 'es' : 's');
+// The best five-card hand in five to seven cards: v compares hands, name describes it.
+function evalHand(cs) {
+  const cnt = Array(13).fill(0), suits = [[], [], [], []];
+  for (const c of cs) { cnt[c % 13]++; suits[Math.floor(c / 13)].push(c % 13); }
+  const top = (has, skip = []) => { const o = []; for (let k = 12; k >= 0; k--) if (has(k) && !skip.includes(k)) o.push(k); return o; };
+  const runTop = has => {                        // the top rank of a straight, the wheel (A 2 3 4 5) included
+    for (let hi = 12; hi >= 4; hi--) { let ok = true; for (let d = 0; d < 5; d++) if (!has(hi - d)) { ok = false; break; } if (ok) return hi; }
+    return has(12) && has(0) && has(1) && has(2) && has(3) ? 3 : -1;
+  };
+  const fl = suits.find(x => x.length >= 5), held = k => cnt[k] > 0, by = n => top(k => cnt[k] === n);
+  const sf = fl ? runTop(k => fl.includes(k)) : -1, st = runTop(held), four = by(4), three = by(3), two = by(2);
+  let v, name;
+  if (sf >= 0) { v = [8, sf]; name = sf === 12 ? 'a royal flush' : `a straight flush, ${RANK_NAMES[sf]} high`; }
+  else if (four.length) { v = [7, four[0], top(held, [four[0]])[0]]; name = `four ${plural(four[0])}`; }
+  else if (three.length && (three.length > 1 || two.length)) { const pr = Math.max(three[1] ?? -1, two[0] ?? -1); v = [6, three[0], pr]; name = `a full house, ${plural(three[0])} over ${plural(pr)}`; }
+  else if (fl) { const f = fl.slice().sort((a, b) => b - a).slice(0, 5); v = [5, ...f]; name = `a flush, ${RANK_NAMES[f[0]]} high`; }
+  else if (st >= 0) { v = [4, st]; name = `a straight, ${RANK_NAMES[st]} high`; }
+  else if (three.length) { v = [3, three[0], ...top(held, [three[0]]).slice(0, 2)]; name = `three ${plural(three[0])}`; }
+  else if (two.length > 1) { v = [2, two[0], two[1], top(held, [two[0], two[1]])[0]]; name = `two pair, ${plural(two[0])} and ${plural(two[1])}`; }
+  else if (two.length) { v = [1, two[0], ...top(held, [two[0]]).slice(0, 3)]; name = `a pair of ${plural(two[0])}`; }
+  else { const h = top(held).slice(0, 5); v = [0, ...h]; name = `${RANK_NAMES[h[0]]} high`; }
+  while (v.length < 6) v.push(-1);
+  return { v: v.reduce((n, x) => n * 15 + x + 1, 0), name, kind: HAND_KINDS[v[0]] };
+}
 
 // max: how many can play one round. With more people in the room, the others watch and the seats rotate.
 const GAMES = {
@@ -54,6 +86,20 @@ const GAMES = {
   dice:  { label: 'Dice race', kind: 'dice', max: 4, hue: 'var(--p0)', blurb: 'Roll on or bank? Push your luck.',
            help: 'On your turn, roll the die as often as you like. Each roll adds to this turn\'s points, but a 1 wipes them out and ends your turn. Bank to keep the points and pass the die. The first to reach the target with banked points wins.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'First to 50.' }, { id: 'sprint', label: 'Sprint', blurb: 'First to 30.' }, { id: 'long', label: 'Marathon', blurb: 'First to 100.' }] },
+  gridlock: { label: 'Gridlock', kind: 'gridlock', max: 4, hue: 'var(--p3)', blurb: 'Move, burn your trail and trap the others.',
+           help: 'Move one square in any direction, including diagonally. The square you leave burns out and nobody can use it again. Players with no legal move are knocked out; the last player with room to move wins. Plan an escape route while you close the board around everyone else.',
+           modes: [
+             { id: 'classic', label: 'Classic', blurb: '7 by 7. Enough room for plans and traps.' },
+             { id: 'blitz', label: 'Blitz', blurb: '5 by 5. Fast, ruthless rounds.' },
+             { id: 'wide', label: 'Wide open', blurb: '9 by 9. Longer chases and deeper strategy.' },
+           ] },
+  holdem: { label: 'Texas Hold\'em', kind: 'holdem', max: 4, hue: 'var(--p0)', blurb: 'No-limit poker: blinds, position, raises and all-ins.',
+           help: 'Everyone gets two private cards. Five shared cards then arrive in stages: three (the flop), one (the turn) and one (the river), with a round of betting before the flop and after each stage. Your hand is the best five cards out of your two and the shared five. On your turn you can check if nobody has bet, call the current bet, raise it, or fold and give up the pot. A raise must be at least as big as the last one, and you can always go all in. The player after the dealer button posts the small blind and the next one the big blind; with two players the dealer posts the small blind and acts first before the flop. The button moves on each hand. If everyone else folds you take the pot without showing your cards; otherwise the remaining players show and the best hand wins. A player who is all in for less can only win the part of the pot they matched. Hands, from best: straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, pair, high card.',
+           modes: [
+             { id: 'tourney', label: 'Tournament', blurb: '1,500 chips each. Blinds rise every six hands. Last player with chips wins.' },
+             { id: 'turbo', label: 'Turbo', blurb: '600 chips each, blinds rise every three hands. Short and sharp.' },
+             { id: 'fixed', label: 'Set of hands', blurb: '1,000 chips each, blinds stay at 10 and 20. Most chips at the end wins.', goal: { label: 'Play', unit: 'hands', values: [8, 12, 20], def: 12, min: 2, max: 60 } },
+           ] },
   word:  { label: 'Word guess', kind: 'guess', max: 4, hue: 'var(--hit)', blurb: 'Crack a secret word in 6 tries.',
            help: 'Everyone picks a secret English word of the same length at the same time. After a countdown each player tries to guess the secret of the next player in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewest tries wins; with the same number of tries, whoever finished first wins.' },
   eq:    { label: 'Equation guess', kind: 'guess', max: 4, hue: 'var(--p1)', blurb: 'Same idea, with sums.',
@@ -157,7 +203,7 @@ let S = null;           // { seats, game, r (the round), scores, rounds, history
 let mySecret = null;    // { turnId, text }: stays in this browser until the round ends
 let fleet = null;       // { turnId, ships, sel }: stays in this browser during a battle
 let undo = null;        // host only: { turnId, by, snap }, the round as it was before the last move
-const UNDO_KINDS = ['board', 'nest', 'rev', 'dots'];   // games with nothing hidden and no luck
+const UNDO_KINDS = ['board', 'nest', 'rev', 'dots', 'gridlock'];   // games with nothing hidden and no luck
 let deck = null;        // host only: where the memory cards are; only turned-over cards are sent
 let entry = [];         // characters typed for the current secret or guess
 let chatLog = [];
@@ -166,6 +212,9 @@ let pending = {};       // host only: seat -> guess waiting to be marked by the 
 let pendingShot = null; // host only: { p, i } waiting for the fleet's owner
 let versionTold = false;
 let waiting = false, waitTimer = 0;           // guest only: a request is on its way to the host
+let soloMode = false, botTimer = 0;
+let hands = null;       // host only: { turnId, hand, h: seat -> two cards, deck } for hold'em
+let priv = null;        // { k, cards }: my own cards, the only ones this browser is sent
 
 const seatOf = id => (S && S.seats.find(s => s.id === id)) || null;
 const isOn = id => { const s = seatOf(id); return !!s && s.on; };
@@ -218,6 +267,18 @@ function freshRound(game, players, mode, goal) {
     }
     case 'dice':
       return { ...base, target: mode === 'sprint' ? 30 : mode === 'long' ? 100 : 50, score: fill(players, () => 0), pot: 0, die: 0, rolls: 0, note: null };
+    case 'gridlock': {
+      const N = mode === 'blitz' ? 5 : mode === 'wide' ? 9 : 7;
+      const starts = [0, N * N - 1, N - 1, N * (N - 1)], cells = Array(N * N).fill(-1), pos = {};
+      players.forEach((p, k) => { pos[p] = starts[k]; cells[starts[k]] = p; });
+      return { ...base, n: N, cells, pos, out: fill(players, () => false), last: -1, moved: -1 };
+    }
+    case 'holdem': {
+      const start = mode === 'turbo' ? 600 : mode === 'fixed' ? 1000 : 1500;
+      const r = { ...base, stack: fill(players, () => start), every: mode === 'turbo' ? 3 : mode === 'fixed' ? 0 : 6, limit: mode === 'fixed' ? goal : 0, handNo: 0, lvl: 0, btn: players[n - 1] };
+      dealPoker(r);
+      return r;
+    }
     case 'trail':
       return { ...base, n: TR_N, wrap: mode === 'wrap', goal, pts: fill(players, () => 0), heat: 1, phase: 'count', alive: fill(players, p => isOn(p)), dead: {}, hw: null };
     case 'race':
@@ -263,8 +324,180 @@ const finishByTally = r => { const top = Math.max(...r.players.map(p => tally(r,
 
 /* ---------- host: the referee ---------- */
 function push() {
+  priv = privFor(me);
   render();
-  for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid });
+  for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid, mine: privFor(sid) });
+  maybeBot();
+}
+
+/* Hold'em. The host deals and referees; each browser is only ever sent its own two cards. */
+const handKey = r => r.turnId + ':' + r.handNo;
+const myCards = r => (priv && priv.k === handKey(r) && Array.isArray(priv.cards) ? priv.cards : null);
+function privFor(sid) {
+  const r = S && S.r;
+  return r && r.kind === 'holdem' && hands && hands.turnId === r.turnId && hands.hand === r.handNo && hands.h[sid] ? { k: handKey(r), cards: hands.h[sid] } : null;
+}
+const ringAfter = (r, p) => { const a = r.players, i = a.indexOf(p); return a.slice(i + 1).concat(a.slice(0, i + 1)); };
+const pokerLive = r => r.in.filter(p => !r.folded[p]);
+// A raise only makes sense if you have chips beyond the call and someone is left who can answer it.
+const pokerCanRaise = (r, p) => r.stack[p] > r.cur - r.bet[p] && pokerLive(r).some(q => q !== p && !r.allin[q]);
+function pokerPay(r, p, n) {
+  n = Math.min(n, r.stack[p]);
+  r.stack[p] -= n; r.bet[p] += n; r.put[p] += n; r.pot += n;
+  if (r.stack[p] === 0) r.allin[p] = true;
+  return n;
+}
+function dealPoker(r) {
+  const d = Array.from({ length: 52 }, (_, i) => i), alive = r.players.filter(p => r.stack[p] > 0), no = () => fill(r.players, () => false), zero = () => fill(r.players, () => 0);
+  for (let i = d.length - 1; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+  r.handNo++;
+  if (r.every) r.lvl = Math.min(BLINDS.length - 1, Math.floor((r.handNo - 1) / r.every));
+  [r.sb, r.bb] = BLINDS[r.lvl];
+  const after = p => ringAfter(r, p).find(q => alive.includes(q));
+  r.btn = after(r.btn);
+  r.in = alive; r.board = []; r.street = 0; r.pot = 0; r.res = null; r.phase = 'bet'; r.log = [];
+  r.bet = zero(); r.put = zero(); r.allin = no(); r.acted = no(); r.folded = fill(r.players, p => !alive.includes(p));
+  hands = { turnId: r.turnId, hand: r.handNo, h: fill(alive, () => d.splice(0, 2)), deck: d };
+  const sbP = alive.length === 2 ? r.btn : after(r.btn), bbP = after(sbP);
+  r.log.push({ p: sbP, a: 'sb', n: pokerPay(r, sbP, r.sb), st: 0 }, { p: bbP, a: 'bb', n: pokerPay(r, bbP, r.bb), st: 0 });
+  r.sbP = sbP; r.bbP = bbP; r.cur = r.bb; r.minRaise = r.bb;
+  pokerAdvance(r, bbP);
+}
+// After seat p has acted: who is next, or the next street, or the showdown.
+function pokerAdvance(r, p) {
+  const live = pokerLive(r);
+  if (live.length === 1) {                       // everyone else folded: no cards are shown
+    const w = live[0], wins = fill(r.players, () => 0);
+    wins[w] = r.pot; r.stack[w] += r.pot;
+    r.res = { shown: null, names: {}, kinds: {}, net: fill(r.players, q => wins[q] - r.put[q]) };
+    return pokerHandOver(r);
+  }
+  for (;;) {
+    const can = live.filter(q => !r.allin[q]), due = q => !(r.bet[q] === r.cur && (r.acted[q] || can.length === 1));
+    const next = ringAfter(r, p).find(q => can.includes(q) && due(q));
+    if (next !== undefined) { r.turn = next; return; }
+    if (can.length <= 1 || r.street === 3) return pokerShowdown(r);   // nobody left to bet against: run the board out
+    r.street++;
+    for (let k = r.street === 1 ? 3 : 1; k > 0; k--) r.board.push(hands.deck.pop());
+    for (const q of r.players) { r.bet[q] = 0; r.acted[q] = false; }
+    r.cur = 0; r.minRaise = r.bb; p = r.btn;
+  }
+}
+function pokerShowdown(r) {
+  while (r.board.length < 5) r.board.push(hands.deck.pop());
+  const live = pokerLive(r), ev = fill(live, p => evalHand(hands.h[p].concat(r.board))), wins = fill(r.players, () => 0), order = ringAfter(r, r.btn);
+  let prev = 0;                                  // one pot for every level of chips put in; only those who matched a level can win it
+  for (const lv of [...new Set(r.in.map(p => r.put[p]).filter(x => x > 0))].sort((a, b) => a - b)) {
+    const amt = r.in.reduce((sum, p) => sum + Math.max(0, Math.min(r.put[p], lv) - prev), 0);
+    let elig = live.filter(p => r.put[p] >= lv);
+    if (!elig.length) elig = live;
+    const best = Math.max(...elig.map(p => ev[p].v)), w = order.filter(p => elig.includes(p) && ev[p].v === best);
+    w.forEach((p, k) => { wins[p] += Math.floor(amt / w.length) + (k < amt % w.length ? 1 : 0); });
+    prev = lv;
+  }
+  for (const p of r.players) r.stack[p] += wins[p];
+  r.res = { shown: fill(live, p => hands.h[p].slice()), names: fill(live, p => ev[p].name), kinds: fill(live, p => ev[p].kind), net: fill(r.players, p => wins[p] - r.put[p]) };
+  pokerHandOver(r);
+}
+function pokerHandOver(r) {
+  r.phase = 'show'; r.turn = -1;
+  const alive = r.players.filter(p => r.stack[p] > 0);
+  if (alive.length === 1) finish(alive);
+  else if (r.limit && r.handNo >= r.limit) { const top = Math.max(...r.players.map(p => r.stack[p])); finish(r.players.filter(p => r.stack[p] === top)); }
+}
+function hostPoker(sid, d) {
+  const r = S.r;
+  if (r.over || awayIn(r).length || !r.players.includes(sid) || !hands || hands.turnId !== r.turnId) return;
+  if (r.phase === 'show') { if (d.a !== 'deal') return; dealPoker(r); return push(); }
+  if (sid !== r.turn) return;
+  const toCall = r.cur - r.bet[sid], e = { p: sid, a: d.a, st: r.street };
+  if (d.a === 'fold') r.folded[sid] = true;
+  else if (d.a === 'check') { if (toCall > 0) return; }
+  else if (d.a === 'call') { if (toCall <= 0) return; e.n = pokerPay(r, sid, toCall); }
+  else if (d.a === 'raise') {
+    const n = d.n, max = r.bet[sid] + r.stack[sid];
+    if (!Number.isInteger(n) || n > max || n <= r.cur || !pokerCanRaise(r, sid) || (n - r.cur < r.minRaise && n !== max)) return;
+    if (!r.cur) e.a = 'bet';
+    pokerPay(r, sid, n - r.bet[sid]);
+    r.minRaise = Math.max(r.minRaise, n - r.cur); r.cur = n; e.n = n;
+    for (const q of r.players) r.acted[q] = false;
+  } else return;
+  if (r.allin[sid]) e.all = true;
+  r.acted[sid] = true; r.log.push(e);
+  pokerAdvance(r, sid);
+  push();
+}
+// Milo's read of a hand: deal the unseen cards many times and count how often these two win.
+function pokerEquity(mine, board, opps, n = 300) {
+  const rest = [], need = 5 - board.length + 2 * opps;
+  for (let c = 0; c < 52; c++) if (!mine.includes(c) && !board.includes(c)) rest.push(c);
+  let score = 0;
+  for (let t = 0; t < n; t++) {
+    for (let i = 0; i < need; i++) { const j = i + Math.floor(Math.random() * (rest.length - i)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    let off = 5 - board.length, best = 0;
+    const full = board.concat(rest.slice(0, off)), my = evalHand(mine.concat(full)).v;
+    for (let o = 0; o < opps; o++, off += 2) best = Math.max(best, evalHand(rest.slice(off, off + 2).concat(full)).v);
+    score += my > best ? 1 : my === best ? .5 : 0;
+  }
+  return score / n;
+}
+const botDue = r => r.turn === BOT_ID && (r.kind !== 'holdem' || r.phase === 'bet');
+
+function botAction(r) {
+  const pick = a => a.length ? a[rnd(a.length)] : null;
+  switch (r.kind) {
+    case 'board': {
+      if (r.gravity) return { i: pick(Array.from({ length: r.cols }, (_, i) => i).filter(i => r.cells[i] === -1)) };
+      const free = r.cells.map((c, i) => c === -1 ? i : -1).filter(i => i >= 0);
+      const winning = free.find(i => { const a = r.cells.slice(); a[i] = BOT_ID; return !!findLine(a, r.cols, r.rows, r.need, i); });
+      if (winning !== undefined) return { i: winning };
+      const foe = r.players.find(p => p !== BOT_ID), block = free.find(i => { const a = r.cells.slice(); a[i] = foe; return !!findLine(a, r.cols, r.rows, r.need, i); });
+      return { i: block !== undefined ? block : pick(free) };
+    }
+    case 'nest': {
+      const free = r.cells.map((c, i) => c === -1 && r.won[Math.floor(i / 9)] === -1 && (r.zone === -1 || r.zone === Math.floor(i / 9)) ? i : -1).filter(i => i >= 0);
+      return { i: pick(free) };
+    }
+    case 'rev': return { i: pick(revMoves(r.cells, BOT_ID)) };
+    case 'dots': {
+      const made = [];
+      for (const k of ['h', 'v']) r[k].forEach((o, i) => { if (o === -1) made.push({ i, k }); });
+      return pick(made);
+    }
+    case 'pairs': return { i: pick(r.faces.map((f, i) => f === -1 ? i : -1).filter(i => i >= 0)) };
+    case 'dice': return { a: r.pot === 0 || (r.pot < 12 && r.score[BOT_ID] + r.pot < r.target) ? 'roll' : 'bank' };
+    case 'gridlock': {
+      const at = r.pos[BOT_ID], y = Math.floor(at / r.n), x = at % r.n, free = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if ((dx || dy) && yy >= 0 && yy < r.n && xx >= 0 && xx < r.n && r.cells[yy * r.n + xx] === -1) free.push(yy * r.n + xx);
+      }
+      return { i: pick(free) };
+    }
+    case 'holdem': {
+      const mine = hands && hands.h[BOT_ID];
+      if (!mine) return null;
+      const opps = pokerLive(r).length - 1, toCall = Math.min(r.cur - r.bet[BOT_ID], r.stack[BOT_ID]), max = r.bet[BOT_ID] + r.stack[BOT_ID], roll = rnd(100), may = pokerCanRaise(r, BOT_ID);
+      let eq = pokerEquity(mine, r.board, opps);
+      if (toCall > 0) eq -= .12 * Math.min(1, toCall / Math.max(1, r.pot - toCall));   // a big bet usually means a real hand
+      const raise = f => ({ a: 'raise', n: Math.min(max, r.cur + Math.max(r.minRaise, Math.round((r.pot + toCall) * f / 5) * 5)) });
+      if (toCall <= 0) return may && (eq > .68 ? roll < 80 : eq > .52 ? roll < 45 : roll < 14) ? raise(eq > .68 ? .7 : .5) : { a: 'check' };
+      if (may && (eq > .8 ? roll < 70 : eq > .65 ? roll < 25 : eq < .3 && roll < 5)) return raise(eq > .8 ? 1 : .7);
+      return eq > toCall / (r.pot + toCall) + .04 ? { a: 'call' } : { a: 'fold' };
+    }
+    default: return null;
+  }
+}
+
+function maybeBot() {
+  clearTimeout(botTimer);
+  const r = S && S.r;
+  if (!soloMode || !r || r.over || !botDue(r) || awayIn(r).length || !SOLO_GAMES.includes(r.game)) return;
+  botTimer = setTimeout(() => {
+    if (!S || S.r !== r || r.over || !botDue(r)) return;
+    const move = botAction(r);
+    if (move && ((move.i !== null && move.i !== undefined) || move.a || move.c)) hostPlay(BOT_ID, move);
+  }, r.kind === 'dice' ? 550 : r.kind === 'holdem' ? 1200 : 700);
 }
 
 // Turn-based games: one move by seat `sid`.
@@ -281,6 +514,7 @@ function growBoard(r, at) {
 
 function hostPlay(sid, d) {
   const r = S.r;
+  if (r && r.kind === 'holdem') { if (d && typeof d === 'object') hostPoker(sid, d); return; }
   if (!r || r.over || r.turn !== sid || awayIn(r).length || r.kind === 'guess' || r.kind === 'sea' || isLive(r) || !d) return;
   const i = d.i, int = n => Number.isInteger(i) && i >= 0 && i < n, nxt = nextP(r, sid);
   const snap = UNDO_KINDS.includes(r.kind) ? JSON.stringify(r) : null;
@@ -381,6 +615,30 @@ function hostPlay(sid, d) {
         r.score[sid] += r.pot; r.note = { by: sid, banked: r.pot }; r.pot = 0;
         if (r.score[sid] >= r.target) finish([sid]); else r.turn = nxt;
       } else return;
+      break;
+    }
+    case 'gridlock': {
+      if (!int(r.cells.length) || r.cells[i] !== -1) return;
+      const from = r.pos[sid], fr = Math.floor(from / r.n), fc = from % r.n, tr = Math.floor(i / r.n), tc = i % r.n;
+      if (Math.max(Math.abs(tr - fr), Math.abs(tc - fc)) !== 1) return;
+      r.cells[from] = -2; r.cells[i] = sid; r.pos[sid] = i; r.moved = from; r.last = i;
+      const moves = p => {
+        const at = r.pos[p], y = Math.floor(at / r.n), x = at % r.n;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const yy = y + dy, xx = x + dx;
+          if (yy >= 0 && yy < r.n && xx >= 0 && xx < r.n && r.cells[yy * r.n + xx] === -1) return true;
+        }
+        return false;
+      };
+      const live = r.players.filter(p => moves(p));
+      r.players.forEach(p => { r.out[p] = !live.includes(p); });
+      if (live.length <= 1) finish(live.length ? live : [sid]);
+      else {
+        let at = r.players.indexOf(sid);
+        do { at = (at + 1) % r.players.length; } while (!live.includes(r.players[at]));
+        r.turn = r.players[at];
+      }
       break;
     }
   }
@@ -633,6 +891,8 @@ function guestOnData(d) {
       const s = saneState(d.s, d.you);
       if (!s) return;
       const first = me === null;
+      const m = d.mine;                          // my own cards, if a card game is on
+      priv = m && typeof m === 'object' && typeof m.k === 'string' && Array.isArray(m.cards) && m.cards.length === 2 && m.cards.every(c => Number.isInteger(c) && c >= 0 && c < 52) ? { k: m.k, cards: m.cards.slice() } : null;
       S = s; me = d.you; hadSession = true; attempts = 0; setWaiting(false);
       if (first) { hideNotice(); showApp(); }
       render();

@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -14,6 +14,9 @@
   <h1><span class="logo"><i>✕</i><i>○</i></span><span class="brand">Noughts &amp; more</span></h1>
   <div class="tools">
     <span id="conn" class="pill">Not connected</span>
+    <button id="themeBtn" type="button" class="icon" aria-label="Appearance" title="Appearance">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.5-.04-1-.12-1.47A7 7 0 0 1 12 3Z"/></svg>
+    </button>
     <button id="scoresBtn" type="button" class="icon drawerBtn" hidden aria-label="Score sheet" title="Score sheet">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v3h3v3a4 4 0 0 1-4 4h-.300A5 5 0 0 1 13 15.900V18h3v3H8v-3h3v-2.100A5 5 0 0 1 8.300 13H8a4 4 0 0 1-4-4V6h3Zm0 5H6v1a2 2 0 0 0 1 1.700Zm10 2.700A2 2 0 0 0 18 9V8h-1Z"/></svg>
     </button>
@@ -32,21 +35,38 @@
   <noscript><p class="card">This game needs JavaScript.</p></noscript>
 
   <section id="lobby" class="card">
-    <div class="hero" aria-hidden="true"><span class="c0">✕</span><span class="c1">○</span><span class="c2">△</span><span class="c3">□</span></div>
-    <h2 id="lobbyTitle">Game night, one link away</h2>
-    <p id="lobbyText"></p>
-    <form id="lobbyForm">
-      <label for="nameInput">Your name</label>
-      <div class="row">
-        <input id="nameInput" maxlength="20" autocomplete="off" placeholder="Player">
-        <button id="enterBtn">Create a room</button>
+    <div class="lobbyCopy">
+      <span class="lobbyKicker"><i></i> 15 games · 2–4 players · zero sign-up</span>
+      <div class="hero" aria-hidden="true"><span class="c0">✕</span><span class="c1">○</span><span class="c2">△</span><span class="c3">□</span></div>
+      <h2 id="lobbyTitle">Game night,<br><em>anywhere.</em></h2>
+      <p id="lobbyText"></p>
+      <form id="lobbyForm">
+        <label for="nameInput">What should friends call you?</label>
+        <div class="row">
+          <input id="nameInput" maxlength="20" autocomplete="off" placeholder="Your name">
+          <button id="enterBtn">Create a room <span>→</span></button>
+        </div>
+      </form>
+      <button id="practiceBtn" type="button"><span>Play solo against Milo</span><small>Jump straight in · no connection needed</small></button>
+      <ul id="lobbySteps">
+        <li><b>1</b><span><strong>Make a room</strong>It takes one tap.</span></li>
+        <li><b>2</b><span><strong>Share the link</strong>No accounts or installs.</span></li>
+        <li><b>3</b><span><strong>Start playing</strong>Everyone uses their own screen.</span></li>
+      </ul>
+    </div>
+    <div class="lobbyPreview" aria-hidden="true">
+      <div class="previewGlow"></div>
+      <div class="previewTop"><span>LIVE GAME</span><b>Gridlock</b><em>Round 3</em></div>
+      <div class="previewBoard">
+        <i class="burn"></i><i class="burn"></i><i></i><i></i><i></i>
+        <i></i><i class="p0">✕</i><i class="burn"></i><i></i><i></i>
+        <i></i><i class="hot"></i><i class="hot"></i><i class="burn"></i><i></i>
+        <i></i><i></i><i class="p1">○</i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i>
       </div>
-    </form>
-    <ul id="lobbySteps">
-      <li><b>1</b>Create a room and send the link.</li>
-      <li><b>2</b>Up to four of you join from any phone or computer.</li>
-      <li><b>3</b>Pick a game. No sign-up, nothing to install.</li>
-    </ul>
+      <div class="previewStatus"><span><i class="av c0">V</i><b>Your move</b></span><strong>Choose an escape route</strong></div>
+      <div class="previewFloat pf1">⚡ Live arcade</div><div class="previewFloat pf2">15 games</div>
+    </div>
   </section>
 
   <section id="notice" class="card" hidden>
@@ -60,8 +80,18 @@
     <div id="grid">
       <section id="stage" class="card">
         <div id="home">
-          <div class="stagehead"><h2>Pick a game</h2><p id="homeNote"></p></div>
+          <div class="stagehead homehead">
+            <div><span class="eyebrow">Game shelf</span><h2>What are we playing?</h2></div>
+            <div class="homeactions"><p id="homeNote"></p><button id="surpriseBtn" type="button" class="ghost">✦ Surprise me</button></div>
+          </div>
+          <div id="gameFilters" role="toolbar" aria-label="Filter games"></div>
+          <div id="gameSearchWrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 20-4.2-4.2M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg>
+            <input id="gameSearch" type="search" autocomplete="off" placeholder="Search games" aria-label="Search games">
+            <span id="gameCount"></span>
+          </div>
           <div id="gallery"></div>
+          <p id="galleryEmpty" hidden>No games in this group yet.</p>
         </div>
 
         <div id="play" hidden>
@@ -102,6 +132,8 @@
             </div>
             <div id="race"></div>
           </div>
+
+          <div id="pokerPanel" hidden></div>
 
           <div id="guessPanel" hidden>
             <div id="lenPick" hidden>
@@ -204,6 +236,7 @@
 
 <dialog id="setup">
   <div class="dlgHead"><span id="setupIcon"></span><div><h2 id="setupTitle"></h2><p id="setupWho"></p></div></div>
+  <div id="setupFacts" aria-label="Game details"></div>
   <div id="modes" role="radiogroup" aria-label="Game mode"></div>
   <div id="goalPick" hidden><span id="goalLabel"></span><div id="goalBtns"></div><label id="goalOwn">or <input id="goalInput" type="number" inputmode="numeric" aria-label="Your own number"></label></div>
   <p id="setupHelp"></p>
@@ -219,16 +252,46 @@
   <div class="row"><button type="button" data-close>Got it</button></div>
 </dialog>
 
+<dialog id="themeDlg">
+  <div class="themeTitle"><span>Aa</span><div><h2>Make it yours</h2><p>Choose a colour world and a type style.</p></div></div>
+  <section class="themeSection">
+    <h3>Colour palette</h3>
+    <div id="paletteChoices" class="choiceGrid">
+      <button type="button" data-palette="forest"><span class="swatch forest"><i></i><i></i><i></i><i></i></span><b>Forest</b><small>Pine, moss and fern</small></button>
+      <button type="button" data-palette="meadow"><span class="swatch meadow"><i></i><i></i><i></i><i></i></span><b>Meadow</b><small>Sage, leaf and sunshine</small></button>
+      <button type="button" data-palette="coast"><span class="swatch coast"><i></i><i></i><i></i><i></i></span><b>Coast</b><small>Teal, seafoam and sand</small></button>
+      <button type="button" data-palette="ember"><span class="swatch ember"><i></i><i></i><i></i><i></i></span><b>Ember</b><small>Tomato, mustard and blue</small></button>
+    </div>
+  </section>
+  <section class="themeSection">
+    <h3>Room light</h3>
+    <div id="modeChoices" class="segmented">
+      <button type="button" data-mode="light">☀ Day table</button>
+      <button type="button" data-mode="dark">☾ Night table</button>
+    </div>
+  </section>
+  <section class="themeSection">
+    <h3>Typeface</h3>
+    <div id="fontChoices" class="fontChoices">
+      <button type="button" data-font="rounded"><b>Friendly</b><small>Soft and playful</small></button>
+      <button type="button" data-font="humanist"><b>Clear</b><small>Calm and familiar</small></button>
+      <button type="button" data-font="editorial"><b>Storybook</b><small>Warm and characterful</small></button>
+      <button type="button" data-font="mono"><b>Arcade</b><small>Digital and punchy</small></button>
+    </div>
+  </section>
+  <div class="row"><button type="button" data-close>Done</button></div>
+</dialog>
+
 <div id="toasts" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=17"></script>
-<script src="logic.js?v=17"></script>
-<script src="ui.js?v=17"></script>
-<script src="arcade.js?v=17"></script>
-<script src="net.js?v=17"></script>
+<script src="game.js?v=23"></script>
+<script src="logic.js?v=23"></script>
+<script src="ui.js?v=23"></script>
+<script src="arcade.js?v=23"></script>
+<script src="net.js?v=23"></script>
 </body>
 </html>

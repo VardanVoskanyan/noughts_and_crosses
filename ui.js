@@ -60,10 +60,30 @@ $('soundBtn').addEventListener('click', () => {
   if (soundOn) beep([660, 880]);
 });
 
+let colourTheme = 'light', colourPalette = 'forest', typeStyle = 'rounded';
+function applyAppearance() {
+  document.documentElement.dataset.theme = colourTheme;
+  document.documentElement.dataset.palette = colourPalette;
+  document.documentElement.dataset.font = typeStyle;
+  $('themeBtn').setAttribute('aria-label', 'Appearance');
+  $('themeBtn').title = 'Appearance';
+  if (typeof liveCols === 'function') { liveCols(); if (typeof TR !== 'undefined' && TR) TR.dirty = true; }
+}
+function renderAppearance() {
+  for (const b of document.querySelectorAll('#paletteChoices button')) { const on = b.dataset.palette === colourPalette; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  for (const b of document.querySelectorAll('#modeChoices button')) { const on = b.dataset.mode === colourTheme; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  for (const b of document.querySelectorAll('#fontChoices button')) { const on = b.dataset.font === typeStyle; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+}
+applyAppearance();
+$('themeBtn').addEventListener('click', () => { renderAppearance(); if (!$('themeDlg').open) $('themeDlg').showModal(); });
+$('paletteChoices').addEventListener('click', e => { const b = e.target.closest('button[data-palette]'); if (!b) return; colourPalette = b.dataset.palette; applyAppearance(); renderAppearance(); });
+$('modeChoices').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (!b) return; colourTheme = b.dataset.mode; applyAppearance(); renderAppearance(); });
+$('fontChoices').addEventListener('click', e => { const b = e.target.closest('button[data-font]'); if (!b) return; typeStyle = b.dataset.font; applyAppearance(); renderAppearance(); });
+
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = $('confetti'), ctx = cv.getContext('2d'), W = cv.width = innerWidth, H = cv.height = innerHeight;
-  const cols = ['#ff7d5c', '#2ed8c3', '#ffc83a', '#ff72b6', '#7481ff'];
+  const cols = ['#ed5c47', '#149b83', '#f6bc3f', '#356bd8', '#fff5dd'];
   const bits = Array.from({ length: 130 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 15 - 4,
     s: 5 + Math.random() * 6, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: cols[Math.floor(Math.random() * cols.length)] }));
   const t0 = performance.now();
@@ -85,6 +105,7 @@ function isActive(r, p) {
   if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done;
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
+  if (r.kind === 'holdem') return r.phase === 'bet' && r.turn === p;
   return r.turn === p;
 }
 const canPlay = r => !!r && !r.over && inRound(me) && !awayIn(r).length;
@@ -98,6 +119,8 @@ function roundInProgress() {
     case 'dots': return !!r.last;
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
+    case 'gridlock': return r.last >= 0;
+    case 'holdem': return r.handNo > 1 || r.log.length > 2 || r.phase !== 'bet';
     case 'trail': return r.phase !== 'count' || r.heat > 1;
     case 'race': return r.phase !== 'count';
     case 'guess': return r.phase === 'countdown' || r.phase === 'guessing';
@@ -129,6 +152,9 @@ function renderSetup() {
   $('setupWho').textContent = on.length < 2 ? 'Needs at least two players. Invite a friend to start.'
     : on.length > G.max ? `${G.max} play at a time, ${on.length - G.max} ${on.length - G.max === 1 ? 'watches' : 'watch'}. Seats rotate every round.`
     : `${listNames(on.map(x => x.id))} play.`;
+  const meta = GAME_META[g], facts = $('setupFacts');
+  facts.textContent = '';
+  facts.append(el('span', '', G.max === 2 ? '2 players' : '2–4 players'), el('span', '', meta.time), el('span', '', meta.vibe));
   $('modes').hidden = !modes.length;
   paint($('modes'), g + ':' + cur, box => {
     for (const m of modes) {
@@ -152,12 +178,18 @@ function renderSetup() {
   $('setupHelp').textContent = helpOf(g, cur);
   $('startBtn').textContent = on.length < 2 ? 'Invite a friend' : 'Start';
 }
+function chooseGame(g) {
+  if (!g || !GAMES[g] || !S) return;
+  setupGame = g; renderSetup(); openDlg($('setup'));
+}
 $('gallery').addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (!b || !S) return;
-  setupGame = b.dataset.game;
-  renderSetup();
-  openDlg($('setup'));
+  if (b) chooseGame(b.dataset.game);
+});
+$('surpriseBtn').addEventListener('click', () => {
+  if (!S) return;
+  const pool = Object.keys(GAMES).filter(g => (!soloMode || SOLO_GAMES.includes(g)) && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter)));
+  chooseGame(pool[rnd(pool.length)]);
 });
 $('modes').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -242,12 +274,39 @@ $('tgrid').addEventListener('click', e => {
   const b = e.target.closest('button'), r = S && S.r;
   if (!b || !canPlay(r) || r.turn !== me) return;
   const i = Number(b.dataset.i), k = b.dataset.k;
-  if (r.kind === 'rev' ? !revFlips(r.cells, i, me).length : r.kind === 'dots' ? !(k === 'h' || k === 'v') || r[k][i] !== -1 : r.hold || r.faces[i] !== -1) return;
+  if (r.kind === 'rev' ? !revFlips(r.cells, i, me).length
+    : r.kind === 'dots' ? !(k === 'h' || k === 'v') || r[k][i] !== -1
+    : r.kind === 'gridlock' ? !b.classList.contains('hint')
+    : r.hold || r.faces[i] !== -1) return;
   act({ t: 'play', i, k });
 });
 
 $('rollBtn').addEventListener('click', () => act({ t: 'play', a: 'roll' }));
 $('bankBtn').addEventListener('click', () => act({ t: 'play', a: 'bank' }));
+
+/* hold'em: fold, check, call, or choose a size and raise */
+let pkAmt = { k: '', n: 0 };
+const pkLimits = r => { const max = r.bet[me] + r.stack[me]; return { max, min: Math.min(max, r.cur + r.minRaise), toCall: Math.min(r.cur - r.bet[me], r.stack[me]) }; };
+function pkSet(r, n) {
+  const L = pkLimits(r);
+  n = Math.max(L.min, Math.min(L.max, Math.round(n)));
+  if (L.max - n < 5) n = L.max;
+  pkAmt.n = n;
+  const sl = $('pkSlide'), go = $('pkGo');
+  if (sl) sl.value = n;
+  if (go) go.textContent = n === L.max ? `All in ${n}` : r.cur ? `Raise to ${n}` : `Bet ${n}`;
+}
+$('pokerPanel').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !r || r.kind !== 'holdem' || !canPlay(r)) return;
+  const a = b.dataset.a;
+  if (a === 'deal') { if (r.phase === 'show') act({ t: 'play', a }); return; }
+  if (r.phase !== 'bet' || r.turn !== me) return;
+  if (b.dataset.pre) { const L = pkLimits(r), f = b.dataset.pre; pkSet(r, f === 'min' ? L.min : f === 'max' ? L.max : r.cur + Math.round((r.pot + L.toCall) * Number(f) / 5) * 5); }
+  else if (a === 'raise') act({ t: 'play', a, n: pkAmt.n });
+  else if (a) act({ t: 'play', a });
+});
+$('pokerPanel').addEventListener('input', e => { const r = S && S.r; if (e.target.id === 'pkSlide' && r && r.kind === 'holdem' && r.turn === me) pkSet(r, Number(e.target.value)); });
 
 /* typing a secret or a guess */
 function formMode() {
@@ -418,6 +477,8 @@ const ICONS = {
   dots: '<rect class="i-fc" x="10" y="10" width="12" height="12" rx="2" opacity=".55"/><path class="i-sa" d="M8 8h16M8 8v16"/><path class="i-sb" d="M8 24h16M24 8v16M24 24h16"/><g class="i-fi"><circle cx="8" cy="8" r="2.8"/><circle cx="24" cy="8" r="2.8"/><circle cx="40" cy="8" r="2.8"/><circle cx="8" cy="24" r="2.8"/><circle cx="24" cy="24" r="2.8"/><circle cx="40" cy="24" r="2.8"/><circle cx="8" cy="40" r="2.8"/><circle cx="24" cy="40" r="2.8"/><circle cx="40" cy="40" r="2.8"/></g>',
   pairs: '<rect class="i-fd" x="5" y="10" width="20" height="28" rx="5" transform="rotate(-9 15 24)"/><rect class="i-fg" x="23" y="10" width="20" height="28" rx="5" transform="rotate(9 33 24)"/><circle class="i-fc" cx="33" cy="24" r="5"/>',
   dice: '<rect class="i-fi" x="8" y="8" width="32" height="32" rx="9"/><g class="i-fx"><circle cx="16" cy="16" r="3"/><circle cx="32" cy="16" r="3"/><circle cx="24" cy="24" r="3"/><circle cx="16" cy="32" r="3"/><circle cx="32" cy="32" r="3"/></g>',
+  gridlock: '<path class="i-sg" d="M8 8h32v32H8zM8 19h32M8 30h32M19 8v32M30 8v32"/><circle class="i-fd" cx="13.5" cy="13.5" r="4"/><circle class="i-fb" cx="35.5" cy="35.5" r="4"/><path class="i-sa" d="M21 25l4-4m-4 0 4 4M28 36l4-4m-4 0 4 4"/>',
+  holdem: '<rect class="i-fg" x="6" y="11" width="19" height="27" rx="4" transform="rotate(-12 15 24)"/><rect class="i-fi" x="22" y="10" width="19" height="27" rx="4" transform="rotate(10 32 24)"/><path class="i-fa" d="M31.500 17.500c-2.400-3-7 .200-4.300 3.900l4.300 4.800 4.300-4.800c2.700-3.700-1.900-6.900-4.300-3.900z" transform="rotate(10 32 24)"/><circle class="i-fc" cx="13" cy="37" r="5"/><circle class="i-fd" cx="13" cy="37" r="2"/>',
   word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
@@ -426,6 +487,27 @@ const ICONS = {
   sea: '<path class="i-fa" d="M9 26h30l-5 9H14z"/><path class="i-si" d="M24 10v16"/><path class="i-fc" d="M26 11l9 11h-9z"/><path class="i-sb" d="M4 40c3-3 6-3 9 0s6 3 9 0 6-3 9 0 6 3 9 0"/>',
 };
 
+const GAME_META = {
+  holdem: { groups: ['main', 'cards'], time: '15–40 min', vibe: 'New' },
+  ttt: { groups: ['classics'], time: '2–8 min', vibe: 'Classic' },
+  five: { groups: ['main'], time: '10–25 min', vibe: 'Deep' },
+  four: { groups: ['classics'], time: '5–12 min', vibe: 'Tactical' },
+  rev: { groups: ['main'], time: '10–20 min', vibe: 'Tactical' },
+  dots: { groups: ['classics'], time: '8–20 min', vibe: 'Sneaky' },
+  pairs: { groups: ['classics'], time: '5–10 min', vibe: 'Memory' },
+  dice: { groups: ['classics'], time: '3–10 min', vibe: 'Lucky' },
+  gridlock: { groups: ['main'], time: '4–12 min', vibe: 'Tactical' },
+  word: { groups: ['puzzle'], time: '5–12 min', vibe: 'Words' },
+  eq: { groups: ['puzzle'], time: '5–12 min', vibe: 'Numbers' },
+  code: { groups: ['puzzle'], time: '4–10 min', vibe: 'Logic' },
+  sea: { groups: ['main'], time: '15–30 min', vibe: 'Hidden' },
+  trail: { groups: ['arcade'], time: '3–8 min', vibe: 'Live' },
+  race: { groups: ['arcade'], time: '2–5 min', vibe: 'Live' },
+};
+const FILTERS = [['all', 'All games'], ['main', 'Main table'], ['classics', 'Quick classics'], ['puzzle', 'Puzzles'], ['arcade', 'Arcade']];
+const FEATURED = 'holdem';
+let homeFilter = 'all', homeQuery = '';
+
 function iconOf(g) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
@@ -433,16 +515,32 @@ function iconOf(g) {
   return svg;
 }
 function renderHome(on) {
-  $('homeNote').textContent = on < 2 ? 'Invite a friend to start' : `${on} players here`;
-  paint($('gallery'), String(on), box => {
-    Object.keys(GAMES).forEach((g, k) => {
+  $('homeNote').textContent = soloMode ? 'Practice against Milo' : on < 2 ? 'Invite a friend to start' : `${on} players here`;
+  paint($('gameFilters'), homeFilter, box => {
+    for (const [id, label] of FILTERS) {
+      const b = el('button', id === homeFilter ? 'on' : '', label);
+      b.type = 'button'; b.dataset.filter = id; b.setAttribute('aria-pressed', String(id === homeFilter)); box.append(b);
+    }
+  });
+  const q = homeQuery.trim().toLowerCase();
+  const shown = Object.keys(GAMES).filter(g => (!soloMode || SOLO_GAMES.includes(g)) && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter))
+    && (!q || `${GAMES[g].label} ${GAMES[g].blurb} ${GAME_META[g].vibe} ${GAME_META[g].groups.join(' ')}`.toLowerCase().includes(q)));
+  if (homeFilter === 'all' && !q) shown.sort((a, b) => (a === FEATURED ? -1 : b === FEATURED ? 1 : 0));
+  $('gameCount').textContent = `${shown.length} ${shown.length === 1 ? 'game' : 'games'}`;
+  $('galleryEmpty').hidden = shown.length > 0;
+  $('galleryEmpty').textContent = q ? `No games match “${homeQuery.trim()}”.` : 'No games in this group yet.';
+  paint($('gallery'), `${on}:${homeFilter}:${q}`, box => {
+    shown.forEach((g, k) => {
       const G = GAMES[g], b = el('button', 'tile-g'), n = (G.modes || []).length;
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
       b.style.animationDelay = k * 30 + 'ms';
+      if (GAME_META[g].vibe === 'New') b.classList.add('new');
+      if (g === FEATURED && homeFilter === 'all' && !q) b.classList.add('featured');
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
       const foot = el('span', 'tags');
       foot.append(el('em', '', note));
+      foot.append(el('em', 'm', GAME_META[g].time));
       if (n > 1) foot.append(el('em', 'm', `${n} modes`));
       b.append(iconOf(g), el('b', '', G.label), el('small', '', G.blurb), foot);
       box.append(b);
@@ -450,6 +548,15 @@ function renderHome(on) {
   });
   if ($('setup').open) renderSetup();
 }
+
+$('gameFilters').addEventListener('click', e => {
+  const b = e.target.closest('button[data-filter]');
+  if (!b || b.dataset.filter === homeFilter || !S) return;
+  homeFilter = b.dataset.filter; renderHome(S.seats.filter(s => s.on).length);
+});
+$('gameSearch').addEventListener('input', e => {
+  homeQuery = e.target.value; if (S) renderHome(S.seats.filter(s => s.on).length);
+});
 
 function seatSub(r, s) {
   if (!s.on) return 'away';
@@ -462,6 +569,8 @@ function seatSub(r, s) {
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} of ${r.goal}` : ''), turn);
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
+    case 'gridlock': return join(r.out[s.id] ? 'trapped' : 'still moving', turn);
+    case 'holdem': return join(r.stack[s.id] > 0 || r.in.includes(s.id) ? `${r.stack[s.id]} chips` : 'out of chips', turn);
     case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
     case 'guess': {
       const b = r.boards[s.id];
@@ -486,7 +595,7 @@ function renderSeats() {
       d.dataset.seat = id;
       box.append(d);
     }
-    if (S.seats.length < MAX_SEATS) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
+    if (!soloMode && S.seats.length < MAX_SEATS) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
   });
 }
 
@@ -536,14 +645,16 @@ function renderSheet() {
 }
 
 function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
-function showApp() { $('lobby').hidden = true; $('app').hidden = false; document.body.classList.add('in-room'); renderChat(); loadWords(); if (isHost) openInvite(); }
+function showApp() { $('lobby').hidden = true; $('app').hidden = false; document.body.classList.add('in-room'); document.body.classList.toggle('solo', soloMode); renderChat(); loadWords(); if (isHost && !soloMode) openInvite(); }
 
 function render() {
   if (!S) return;
   const r = S.r, on = S.seats.filter(s => s.on).length;
   const online = isHost ? on > 1 : !!link;
-  setConn(isHost && on < 2 ? 'Waiting for friends' : online ? `${on} players` : 'Reconnecting…', online ? 'ok' : 'warn');
-  $('inviteBtn').hidden = $('soundBtn').hidden = $('chatBtn').hidden = $('scoresBtn').hidden = false;
+  setConn(soloMode ? 'Solo · Milo' : isHost && on < 2 ? 'Waiting for friends' : online ? `${on} players` : 'Reconnecting…', soloMode || online ? 'ok' : 'warn');
+  $('inviteBtn').hidden = soloMode;
+  $('chatBtn').hidden = soloMode;
+  $('soundBtn').hidden = $('scoresBtn').hidden = false;
   notifySeats();
   if (S.game === 'word') loadWords();
   renderSeats();
@@ -612,10 +723,38 @@ function statusOf(r) {
       return turnSt(r, 'Your turn: roll or bank', r.pot ? `${r.pot} points at risk. Roll again, or bank them.` : said || 'Roll the die to start your turn.',
         r.pot ? `${nameOf(r.turn)} has ${r.pot} points at risk.` : said || `${nameOf(r.turn)} is about to roll.`);
     }
+    case 'gridlock': {
+      const trapped = r.players.filter(p => r.out[p]).map(who);
+      if (r.over) return overSt(r, 'The board closed in until only one player had an escape.', 'round', 'Play again');
+      return turnSt(r, 'Your turn: move to a glowing square', 'The tile you leave will burn out. Keep an escape route open.',
+        (trapped.length ? `${trapped.join(', ')} ${trapped.length === 1 ? 'is' : 'are'} trapped. ` : '') + 'Watch the exits around you.');
+    }
+    case 'holdem': return pokerStatus(r);
     case 'guess': return guessStatus(r);
     case 'trail': case 'race': return liveStatus(r);
     default: return seaStatus(r);
   }
+}
+
+const signed = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
+const listWho = ids => { const n = ids.map(who); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || ''; };
+const pkSay = e => (e.a === 'sb' ? `posts the small blind, ${e.n}` : e.a === 'bb' ? `posts the big blind, ${e.n}` : e.a === 'fold' ? 'folds' : e.a === 'check' ? 'checks'
+  : e.a === 'call' ? `calls ${e.n}` : e.a === 'bet' ? `bets ${e.n}` : `raises to ${e.n}`) + (e.all ? ' and is all in' : '');
+function pokerStatus(r) {
+  const playing = inRound(me);
+  if (r.phase === 'show') {
+    const res = r.res, w = r.players.filter(p => res.net[p] > 0);
+    const line = !res.shown ? `${w[0] === me ? 'You take' : nameOf(w[0]) + ' takes'} the pot: everyone else folded`
+      : w.map(p => `${p === me ? 'You win' : nameOf(p) + ' wins'} ${res.net[p]} with ${res.names[p]}`).join(' · ') || 'The pot is split';
+    if (r.over) return overSt(r, `${line}. Final chips: ${r.players.map(p => `${who(p)} ${r.stack[p]}`).join(' · ')}.`, 'game', 'Play again');
+    const d = playing ? res.net[me] : 0, bust = r.in.filter(p => r.stack[p] === 0), up = r.every && r.handNo % r.every === 0 && r.lvl < BLINDS.length - 1 ? BLINDS[r.lvl + 1] : null;
+    return { status: line, tone: d > 0 ? 'good' : d < 0 ? 'bad' : '',
+      detail: [bust.length ? `${listWho(bust)} ${bust.length === 1 && bust[0] !== me ? 'is' : 'are'} out of chips.` : '', up ? `Blinds go up to ${up[0]} and ${up[1]} next hand.` : ''].filter(Boolean).join(' ') };
+  }
+  const p = r.turn, toCall = Math.min(r.cur - r.bet[p], r.stack[p]), last = r.log[r.log.length - 1], said = last && last.p !== me ? `${nameOf(last.p)} ${pkSay(last)}. ` : '';
+  if (p === me) return { status: toCall > 0 ? `Your turn: ${toCall} to call` : 'Your turn: check or bet', tone: 'mine',
+    detail: said + (toCall > 0 ? `Pot ${r.pot}: a call pays off if you win more than ${Math.round(toCall / (r.pot + toCall) * 100)}% of the time.` : `The pot is ${r.pot}.`) };
+  return { status: `${nameOf(p)} is thinking…`, detail: said + `The pot is ${r.pot}.`, tone: '' };
 }
 
 function guessStatus(r) {
@@ -672,8 +811,9 @@ function renderRound(r) {
   }
   $('board').hidden = r.kind !== 'board';
   $('nest').hidden = r.kind !== 'nest';
-  $('tgrid').hidden = !['rev', 'dots', 'pairs'].includes(r.kind);
+  $('tgrid').hidden = !['rev', 'dots', 'pairs', 'gridlock'].includes(r.kind);
   $('dicePanel').hidden = r.kind !== 'dice';
+  $('pokerPanel').hidden = r.kind !== 'holdem';
   $('guessPanel').hidden = r.kind !== 'guess';
   $('seaPanel').hidden = r.kind !== 'sea';
   if (!isLive(r)) liveStop();
@@ -687,6 +827,7 @@ function renderRound(r) {
   if (r.kind === 'board') renderBoard(r, can);
   else if (r.kind === 'nest') renderNest(r, can);
   else if (r.kind === 'dice') renderDice(r, can);
+  else if (r.kind === 'holdem') renderPoker(r, can);
   else if (r.kind === 'guess') renderGuess(r);
   else if (r.kind === 'sea') renderSea(r, can);
   else if (isLive(r)) liveRender(r);
@@ -819,14 +960,23 @@ function renderNest(r, can) {
   });
 }
 
-// Reversi, dots and boxes, memory pairs.
+// Reversi, dots and boxes, memory pairs, and Gridlock.
 function renderTable(r, can) {
   const box = $('tgrid'), live = can && r.turn === me && !r.hold, dim = !r.over && awayIn(r).length > 0;
   box.style.setProperty('--n', r.kind === 'pairs' ? r.cols : r.n);
   box.style.setProperty('--ar', r.kind === 'pairs' ? r.cols * 4 / (r.faces.length / r.cols * 5) : 1);
   paint(box, JSON.stringify([r, live, dim, S.seats]), () => {
     box.className = r.kind + (live ? ' live' : '') + (dim ? ' dim' : '');
-    if (r.kind === 'rev') {
+    if (r.kind === 'gridlock') {
+      const at = r.pos[me], y = at === undefined ? -10 : Math.floor(at / r.n), x = at === undefined ? -10 : at % r.n;
+      r.cells.forEach((c, i) => {
+        const yy = Math.floor(i / r.n), xx = i % r.n, hint = live && c === -1 && Math.max(Math.abs(yy - y), Math.abs(xx - x)) === 1;
+        const cls = c === -2 ? 'burned' : c === -1 ? (hint ? 'hint' : '') : `runner ${own(c)}`;
+        const label = c === -2 ? 'burned tile' : c === -1 ? (hint ? 'move here' : 'empty tile') : `${nameOf(c)}${r.out[c] ? ', trapped' : ''}`;
+        box.append(btn(cls + (i === r.last ? ' last' : '') + (i === r.moved ? ' moved' : ''), i,
+          `Row ${yy + 1}, column ${xx + 1}, ${label}`, c >= 0 ? MARKS[r.players.indexOf(c)] : ''));
+      });
+    } else if (r.kind === 'rev') {
       const flipped = new Set(r.flipped), hints = new Set(live ? revMoves(r.cells, me) : []);
       r.cells.forEach((c, i) => box.append(btn(own(c) + (i === r.last ? ' last' : '') + (flipped.has(i) ? ' flip' : '') + (hints.has(i) ? ' hint' : ''), i,
         `Row ${Math.floor(i / r.n) + 1}, column ${i % r.n + 1}, ${c !== -1 ? nameOf(c) : hints.has(i) ? 'you can move here' : 'empty'}`)));
@@ -873,6 +1023,81 @@ function renderDice(r, can) {
       lane.append(el('span', '', nameOf(p)), bar, el('b', '', String(r.score[p])));
       box.append(lane);
     }
+  });
+}
+
+/* hold'em */
+const cap = t => t[0].toUpperCase() + t.slice(1);
+const STREETS = ['Pre-flop', 'Flop', 'Turn', 'River'];
+let pkSeen = { k: '', n: 0 };   // how many shared cards were already on the table, so only new ones are dealt in
+// A row of n cards: faces where known, empty places on the board (cards is an array), backs for a hidden hand (cards is null).
+function cardRow(cards, n, cls, fresh = 99) {
+  const row = el('div', 'cards' + (cls ? ' ' + cls : ''));
+  for (let k = 0; k < n; k++) {
+    const c = cards ? cards[k] : undefined;
+    if (c === undefined) { row.append(el('span', 'pcard ' + (cards ? 'slot' : 'back'))); continue; }
+    const su = Math.floor(c / 13), card = el('span', 'pcard' + (su === 1 || su === 2 ? ' red' : '') + (k >= fresh ? ' new' : ''));
+    card.append(el('b', '', RANKS[c % 13]), el('i', '', SUITS[su]));
+    card.setAttribute('aria-label', `${RANKS[c % 13]} of ${['spades', 'hearts', 'diamonds', 'clubs'][su]}`);
+    row.append(card);
+  }
+  return row;
+}
+function renderPoker(r, can) {
+  const box = $('pokerPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.phase === 'bet' && r.turn === me, res = r.res;
+  const key = `${handKey(r)}:${r.street}:${r.cur}:${r.turn}`;
+  if (pkAmt.k !== key) pkAmt = { k: key, n: myTurn ? pkLimits(r).min : 0 };
+  paint(box, JSON.stringify([r, mine, myTurn, can, S.seats, me]), () => {
+    // the table: stacks, bets, the dealer button and what each player last did
+    const seats = el('div', 'pkSeats' + (myTurn ? ' acting' : ''));
+    for (const p of r.players) {
+      const dealt = r.in.includes(p), last = r.log.filter(e => e.p === p && e.st === r.street).pop(), net = res ? res.net[p] : 0;
+      const did = !last ? '' : last.a === 'sb' || last.a === 'bb' ? 'blind' : last.a === 'check' ? 'check' : last.a === 'call' ? 'call' : last.a === 'bet' ? 'bet' : last.a === 'raise' ? 'raise' : '';
+      const tag = !dealt ? 'out' : r.folded[p] ? 'folded' : res ? (net > 0 ? `+${net}` : res.shown ? res.kinds[p] : '') : r.allin[p] ? 'all in' : r.turn === p ? 'to act' : did;
+      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !res ? ' turn' : '') + (!dealt || r.folded[p] ? ' dim' : '') + (net > 0 ? ' won' : ''));
+      const nm = el('span', 'nm', who(p));
+      if (p === r.btn) { const k = el('i', 'dl', 'D'); k.title = 'Dealer button'; nm.append(k); }
+      d.append(nm, el('b', '', String(r.stack[p])), el('em', '', tag));
+      if (r.bet[p] > 0 && !res) d.append(el('u', '', String(r.bet[p])));
+      if (p !== me && dealt && !r.folded[p]) d.append(cardRow(res && res.shown ? res.shown[p] : null, 2, 'mini'));
+      seats.append(d);
+    }
+    box.append(seats);
+
+    // the shared cards and the pot, with my own two cards beside them
+    const centre = el('div', 'pkCentre'), table = el('div', 'pkTable');
+    table.append(el('p', 'pkInfo', `Hand ${r.handNo}${r.limit ? ' of ' + r.limit : ''} · Blinds ${r.sb}/${r.bb} · ${res ? (res.shown ? 'Showdown' : 'Hand over') : STREETS[r.street]}`),
+      cardRow(r.board, 5, 'board', pkSeen.k === handKey(r) ? pkSeen.n : 0), el('p', 'pkPot', `Pot ${r.pot}`));
+    pkSeen = { k: handKey(r), n: r.board.length };
+    if (playing && r.in.includes(me)) {
+      const own = el('div', 'pkMine' + (r.folded[me] ? ' dim' : ''));
+      own.append(el('p', 'pkInfo', 'Your cards'), cardRow(mine || null, 2), el('p', 'pkHave', mine && r.board.length >= 3 ? cap(evalHand(mine.concat(r.board)).name) : r.folded[me] ? 'Folded' : ''));
+      centre.append(own);
+    }
+    centre.append(table);
+    box.append(centre);
+
+    const acts = el('div', 'pkActs');
+    const B = (cls, a, text) => { const b = el('button', cls, text); b.type = 'button'; b.dataset.a = a; return b; };
+    if (myTurn) {
+      const L = pkLimits(r), may = pokerCanRaise(r, me), row = el('div', 'pkBtns');
+      if (may && L.max > L.min) {
+        const size = el('div', 'pkSize'), sl = el('input');
+        for (const [f, label] of [['min', 'Min'], ['0.5', '½ pot'], ['1', 'Pot'], ['max', 'All in']]) { const b = el('button', '', label); b.type = 'button'; b.dataset.pre = f; size.append(b); }
+        sl.type = 'range'; sl.id = 'pkSlide'; sl.min = L.min; sl.max = L.min + Math.ceil((L.max - L.min) / 5) * 5; sl.step = 5; sl.value = pkAmt.n;
+        sl.setAttribute('aria-label', 'Size of your bet or raise');
+        size.append(sl);
+        acts.append(size);
+      }
+      if (L.toCall > 0) row.append(B('ghost', 'fold', 'Fold'));
+      row.append(L.toCall > 0 ? B('alt', 'call', L.toCall >= r.stack[me] ? `All in ${L.toCall}` : `Call ${L.toCall}`) : B('alt', 'check', 'Check'));
+      if (may) { const go = B('', 'raise', pkAmt.n === L.max ? `All in ${pkAmt.n}` : r.cur ? `Raise to ${pkAmt.n}` : `Bet ${pkAmt.n}`); go.id = 'pkGo'; row.append(go); }
+      acts.append(row);
+    } else if (res && !r.over && playing) { const b = B('', 'deal', 'Deal the next hand'); b.disabled = !can; acts.append(b); }
+    if (acts.children.length) box.append(acts);
+
+    const said = r.log.slice(-4).map(e => `${nameOf(e.p)} ${pkSay(e)}`);
+    if (said.length) box.append(el('p', 'pkLog', said.join(' · ')));
   });
 }
 
