@@ -106,6 +106,7 @@ function isActive(r, p) {
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done;
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
   if (r.kind === 'holdem') return r.phase === 'bet' && r.turn === p;
+  if (r.kind === 'liars') return r.phase === 'bid' && r.turn === p;
   return r.turn === p;
 }
 const canPlay = r => !!r && !r.over && inRound(me) && !awayIn(r).length;
@@ -120,6 +121,8 @@ function roundInProgress() {
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
     case 'gridlock': return r.last >= 0;
+    case 'liars': return r.handNo > 1 || r.log.length > 0 || r.phase !== 'bid';
+    case 'sets': return r.log.some(e => e.q !== 'draw' && e.q !== 'set');
     case 'holdem': return r.handNo > 1 || r.log.length > 2 || r.phase !== 'bet';
     case 'trail': return r.phase !== 'count' || r.heat > 1;
     case 'race': return r.phase !== 'count';
@@ -308,6 +311,36 @@ $('pokerPanel').addEventListener('click', e => {
 });
 $('pokerPanel').addEventListener('input', e => { const r = S && S.r; if (e.target.id === 'pkSlide' && r && r.kind === 'holdem' && r.turn === me) pkSet(r, Number(e.target.value)); });
 
+/* Liar's Count: choose a count and a rank, then bid; or call, or pass */
+let lrPick = { key: '', n: 1, k: 0 };
+$('liarsPanel').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !r || r.kind !== 'liars' || !canPlay(r)) return;
+  const a = b.dataset.a;
+  if (a === 'deal') { if (r.phase === 'show') act({ t: 'play', a }); return; }
+  if (r.phase !== 'bid' || r.turn !== me) return;
+  if (b.dataset.step) { lrPick.n = Math.max(1, Math.min(r.cards, lrPick.n + Number(b.dataset.step))); return renderLiars(r, true); }
+  if (b.dataset.k) { lrPick.k = Number(b.dataset.k); return renderLiars(r, true); }
+  if (a === 'bid') act({ t: 'play', a, n: lrPick.n, k: lrPick.k });
+  else if (a === 'call' || a === 'pass') act({ t: 'play', a });
+});
+
+/* Four of a Kind: pick who and which rank, then how many, then which suits */
+let stPick = { key: '', to: null, k: null, s: [] };
+$('setsPanel').addEventListener('click', e => {
+  const b = e.target.closest('button'), r = S && S.r;
+  if (!b || !r || r.kind !== 'sets' || !canPlay(r) || r.turn !== me) return;
+  const d = b.dataset;
+  if (d.to) stPick.to = Number(d.to);
+  else if (d.k) stPick.k = Number(d.k);
+  else if (d.suit) { const x = Number(d.suit), at = stPick.s.indexOf(x); if (at >= 0) stPick.s.splice(at, 1); else if (r.ask && stPick.s.length < r.ask.n) stPick.s.push(x); }
+  else if (d.a === 'ask') { if (stPick.to !== null && stPick.k !== null) act({ t: 'play', a: 'ask', to: stPick.to, k: stPick.k }); return; }
+  else if (d.n) { act({ t: 'play', a: 'num', n: Number(d.n) }); return; }
+  else if (d.a === 'suits') { act({ t: 'play', a: 'suits', s: stPick.s.slice() }); return; }
+  else return;
+  renderSets(r, true);
+});
+
 /* typing a secret or a guess */
 function formMode() {
   const r = S && S.r;
@@ -479,6 +512,8 @@ const ICONS = {
   dice: '<rect class="i-fi" x="8" y="8" width="32" height="32" rx="9"/><g class="i-fx"><circle cx="16" cy="16" r="3"/><circle cx="32" cy="16" r="3"/><circle cx="24" cy="24" r="3"/><circle cx="16" cy="32" r="3"/><circle cx="32" cy="32" r="3"/></g>',
   gridlock: '<path class="i-sg" d="M8 8h32v32H8zM8 19h32M8 30h32M19 8v32M30 8v32"/><circle class="i-fd" cx="13.5" cy="13.5" r="4"/><circle class="i-fb" cx="35.5" cy="35.5" r="4"/><path class="i-sa" d="M21 25l4-4m-4 0 4 4M28 36l4-4m-4 0 4 4"/>',
   holdem: '<rect class="i-fg" x="6" y="11" width="19" height="27" rx="4" transform="rotate(-12 15 24)"/><rect class="i-fi" x="22" y="10" width="19" height="27" rx="4" transform="rotate(10 32 24)"/><path class="i-fa" d="M31.500 17.500c-2.400-3-7 .200-4.300 3.900l4.300 4.800 4.300-4.800c2.700-3.700-1.900-6.900-4.300-3.900z" transform="rotate(10 32 24)"/><circle class="i-fc" cx="13" cy="37" r="5"/><circle class="i-fd" cx="13" cy="37" r="2"/>',
+  liars: '<rect class="i-fg" x="5" y="13" width="17" height="24" rx="4" transform="rotate(-10 13 25)"/><rect class="i-fi" x="16" y="11" width="17" height="24" rx="4"/><rect class="i-fd" x="27" y="13" width="17" height="24" rx="4" transform="rotate(10 35 25)"/><text class="i-ft" x="24.500" y="28" text-anchor="middle">?</text>',
+  sets: '<rect class="i-fa" x="4" y="14" width="13" height="20" rx="3"/><rect class="i-fb" x="13" y="14" width="13" height="20" rx="3"/><rect class="i-fc" x="22" y="14" width="13" height="20" rx="3"/><rect class="i-fd" x="31" y="14" width="13" height="20" rx="3"/>',
   word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
@@ -488,7 +523,9 @@ const ICONS = {
 };
 
 const GAME_META = {
-  holdem: { groups: ['main', 'cards'], time: '15–40 min', vibe: 'New' },
+  holdem: { groups: ['main', 'cards'], time: '15–40 min', vibe: 'Deep' },
+  liars: { groups: ['main', 'cards'], time: '10–20 min', vibe: 'New' },
+  sets: { groups: ['main', 'cards'], time: '10–25 min', vibe: 'New' },
   ttt: { groups: ['classics'], time: '2–8 min', vibe: 'Classic' },
   five: { groups: ['main'], time: '10–25 min', vibe: 'Deep' },
   four: { groups: ['classics'], time: '5–12 min', vibe: 'Tactical' },
@@ -570,6 +607,8 @@ function seatSub(r, s) {
     case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
     case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
     case 'gridlock': return join(r.out[s.id] ? 'trapped' : 'still moving', turn);
+    case 'liars': return join(r.chips[s.id] > 0 || r.in.includes(s.id) ? `${r.chips[s.id]} chips` : 'out of chips', turn);
+    case 'sets': return join(`${r.pts[s.id]} of ${r.goal} sets · ${r.count[s.id]} cards`, turn);
     case 'holdem': return join(r.stack[s.id] > 0 || r.in.includes(s.id) ? `${r.stack[s.id]} chips` : 'out of chips', turn);
     case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
     case 'guess': {
@@ -730,6 +769,8 @@ function statusOf(r) {
         (trapped.length ? `${trapped.join(', ')} ${trapped.length === 1 ? 'is' : 'are'} trapped. ` : '') + 'Watch the exits around you.');
     }
     case 'holdem': return pokerStatus(r);
+    case 'liars': return liarsStatus(r);
+    case 'sets': return setsStatus(r);
     case 'guess': return guessStatus(r);
     case 'trail': case 'race': return liveStatus(r);
     default: return seaStatus(r);
@@ -755,6 +796,41 @@ function pokerStatus(r) {
   if (p === me) return { status: toCall > 0 ? `Your turn: ${toCall} to call` : 'Your turn: check or bet', tone: 'mine',
     detail: said + (toCall > 0 ? `Pot ${r.pot}: a call pays off if you win more than ${Math.round(toCall / (r.pot + toCall) * 100)}% of the time.` : `The pot is ${r.pot}.`) };
   return { status: `${nameOf(p)} is thinking…`, detail: said + `The pot is ${r.pot}.`, tone: '' };
+}
+
+const rankWord = (k, n) => (n === 1 ? RANK_NAMES[k] : plural(k));
+const bidText = b => `${b.n} ${rankWord(b.k, b.n)}`;
+function liarsStatus(r) {
+  if (r.phase === 'show') {
+    const res = r.res, b = r.bid, W = res.winner === me ? 'You take' : `${nameOf(res.winner)} takes`;
+    const line = !res.shown ? `Everyone passed. ${W} the pot of ${res.pot}`
+      : `${res.caller === me ? 'You' : nameOf(res.caller)} called: there ${res.count === 1 ? 'is' : 'are'} ${res.count} ${rankWord(b.k, res.count)}, so the bid of ${b.n} ${res.ok ? 'was true' : 'was a bluff'}`;
+    const pay = res.shown ? `${res.loser === me ? 'You pay' : nameOf(res.loser) + ' pays'} ${res.pay}${res.pot ? ` and ${W.toLowerCase()} the pot of ${res.pot}` : ''}.` : '';
+    if (r.over) return overSt(r, `${line}. ${pay} Final chips: ${r.players.map(p => `${who(p)} ${r.chips[p]}`).join(' · ')}.`, 'game', 'Play again');
+    const out = r.in.filter(p => r.chips[p] === 0);
+    return { status: line, detail: [pay, out.length ? `${listWho(out)} ${out.length === 1 && out[0] !== me ? 'is' : 'are'} out of chips.` : ''].filter(Boolean).join(' '), tone: res.winner === me ? 'good' : res.loser === me ? 'bad' : '' };
+  }
+  const b = r.bid, p = r.turn;
+  if (p === me) return b ? { status: 'Your turn: raise, call or pass', tone: 'mine', detail: `${nameOf(b.p)} says there are at least ${bidText(b)} among the ${r.cards} cards. A wrong call costs you ${b.n}; passing costs 1.` }
+    : { status: 'Your turn: open the bidding', tone: 'mine', detail: `Say how many cards of one rank the ${r.cards} cards in play hold together.${r.wild ? ' Twos count as any rank.' : ''}` };
+  return { status: `${nameOf(p)} is thinking…`, detail: b ? `${b.p === me ? 'You say' : nameOf(b.p) + ' says'} at least ${bidText(b)}.` : 'No bid yet.', tone: '' };
+}
+const suitList = sv => sv.map(x => SUITS[x]).join(' ');
+function setsLine(e) {
+  const A = nameOf(e.p), B = e.to === undefined ? '' : nameOf(e.to);
+  return e.q === 'any' ? `${A} asks ${B} for ${plural(e.k)}: ${e.yes ? 'yes' : 'none'}`
+    : e.q === 'num' ? `${A} says ${B} has ${e.n}: ${e.yes ? 'right' : 'wrong'}`
+    : e.q === 'suits' ? `${A} names ${suitList(e.s)}: ${e.yes ? `right, and takes ${e.s.length === 1 ? 'the card' : `${e.s.length} cards`}` : 'wrong'}`
+    : e.q === 'set' ? `${A} completes four ${plural(e.k)}` : `${A} draws a card`;
+}
+function setsStatus(r) {
+  const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ') + ` · first to ${r.goal} sets`;
+  if (r.over) return overSt(r, score, 'game', 'Play again');
+  const a = r.ask, p = r.turn, last = r.log.filter(e => e.q !== 'draw').pop(), said = last ? setsLine(last) + '. ' : '';
+  if (p !== me) return { status: a ? `${nameOf(p)} is questioning ${a.to === me ? 'you' : nameOf(a.to)} about ${plural(a.k)}` : `${nameOf(p)} is choosing who to ask`, detail: said + score, tone: '' };
+  if (!a) return { status: 'Your turn: ask someone for a rank you hold', tone: 'mine', detail: said + 'Three right answers in a row and the cards are yours.' };
+  if (a.stage === 2) return { status: `${nameOf(a.to)} has ${plural(a.k)}. How many?`, tone: 'mine', detail: 'A wrong number ends your turn.' };
+  return { status: `Right, ${a.n}. Which ${a.n === 1 ? 'suit' : 'suits'}?`, tone: 'mine', detail: `Name the ${a.n === 1 ? 'suit' : `${a.n} suits`} of ${nameOf(a.to)}'s ${rankWord(a.k, a.n)} to take ${a.n === 1 ? 'it' : 'them'}.` };
 }
 
 function guessStatus(r) {
@@ -814,6 +890,8 @@ function renderRound(r) {
   $('tgrid').hidden = !['rev', 'dots', 'pairs', 'gridlock'].includes(r.kind);
   $('dicePanel').hidden = r.kind !== 'dice';
   $('pokerPanel').hidden = r.kind !== 'holdem';
+  $('liarsPanel').hidden = r.kind !== 'liars';
+  $('setsPanel').hidden = r.kind !== 'sets';
   $('guessPanel').hidden = r.kind !== 'guess';
   $('seaPanel').hidden = r.kind !== 'sea';
   if (!isLive(r)) liveStop();
@@ -828,6 +906,8 @@ function renderRound(r) {
   else if (r.kind === 'nest') renderNest(r, can);
   else if (r.kind === 'dice') renderDice(r, can);
   else if (r.kind === 'holdem') renderPoker(r, can);
+  else if (r.kind === 'liars') renderLiars(r, can);
+  else if (r.kind === 'sets') renderSets(r, can);
   else if (r.kind === 'guess') renderGuess(r);
   else if (r.kind === 'sea') renderSea(r, can);
   else if (isLive(r)) liveRender(r);
@@ -1031,12 +1111,12 @@ const cap = t => t[0].toUpperCase() + t.slice(1);
 const STREETS = ['Pre-flop', 'Flop', 'Turn', 'River'];
 let pkSeen = { k: '', n: 0 };   // how many shared cards were already on the table, so only new ones are dealt in
 // A row of n cards: faces where known, empty places on the board (cards is an array), backs for a hidden hand (cards is null).
-function cardRow(cards, n, cls, fresh = 99) {
+function cardRow(cards, n, cls, fresh = 99, mark = null) {
   const row = el('div', 'cards' + (cls ? ' ' + cls : ''));
   for (let k = 0; k < n; k++) {
     const c = cards ? cards[k] : undefined;
     if (c === undefined) { row.append(el('span', 'pcard ' + (cards ? 'slot' : 'back'))); continue; }
-    const su = Math.floor(c / 13), card = el('span', 'pcard' + (su === 1 || su === 2 ? ' red' : '') + (k >= fresh ? ' new' : ''));
+    const su = Math.floor(c / 13), card = el('span', 'pcard' + (su === 1 || su === 2 ? ' red' : '') + (k >= fresh ? ' new' : '') + (mark && mark(c) ? ' hit' : ''));
     card.append(el('b', '', RANKS[c % 13]), el('i', '', SUITS[su]));
     card.setAttribute('aria-label', `${RANKS[c % 13]} of ${['spades', 'hearts', 'diamonds', 'clubs'][su]}`);
     row.append(card);
@@ -1098,6 +1178,114 @@ function renderPoker(r, can) {
 
     const said = r.log.slice(-4).map(e => `${nameOf(e.p)} ${pkSay(e)}`);
     if (said.length) box.append(el('p', 'pkLog', said.join(' · ')));
+  });
+}
+
+const bySuitRank = (a, b) => b % 13 - a % 13 || a - b;
+function renderLiars(r, can) {
+  const box = $('liarsPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.phase === 'bid' && r.turn === me, res = r.res, b = r.bid;
+  const key = `${handKey(r)}:${b ? b.n + '-' + b.k : ''}:${r.turn}`;
+  if (lrPick.key !== key) {                      // start from the smallest bid that beats the one on the table
+    const lo = r.wild ? 1 : 0, m = !b ? { n: 1, k: lo } : b.k < 12 ? { n: b.n, k: b.k + 1 } : { n: Math.min(r.cards, b.n + 1), k: lo };
+    lrPick = { key, n: m.n, k: m.k };
+  }
+  paint(box, JSON.stringify([r, mine, myTurn, can, lrPick, S.seats, me]), () => {
+    const seats = el('div', 'pkSeats');
+    for (const p of r.players) {
+      const dealt = r.in.includes(p), last = r.log.filter(e => e.p === p).pop();
+      const tag = !dealt ? 'out' : res ? (res.winner === p ? `+${(res.pay || 0) + res.pot}` : res.loser === p ? `−${res.pay}` : '') : r.turn === p ? 'to act' : !last ? '' : last.a === 'bid' ? `bid ${last.n} × ${RANKS[last.k]}` : last.a === 'pass' ? 'passed' : '';
+      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !res ? ' turn' : '') + (!dealt ? ' dim' : '') + (res && res.winner === p ? ' won' : ''));
+      d.append(el('span', 'nm', who(p)), el('b', '', String(r.chips[p])), el('em', '', tag));
+      seats.append(d);
+    }
+    box.append(seats);
+
+    const table = el('div', 'pkTable lrTable');
+    table.append(el('p', 'pkInfo', `Round ${r.handNo} · ${r.cards} cards in play${r.wild ? ' · twos wild' : ''}${r.pot ? ` · pot ${r.pot}` : ''}`));
+    if (b) table.append(el('p', 'lrBid', `At least ${bidText(b)}`), el('p', 'lrBy', `${b.p === me ? 'you say' : nameOf(b.p) + ' says'}`));
+    else table.append(el('p', 'lrBid none', 'No bid yet'));
+    if (res && res.shown) {                      // a call: every hand face up, the counted cards lit
+      const all = el('div', 'lrShow');
+      for (const p of r.in) { const row = el('div', 'lrRow ' + cOf(p)); row.append(el('span', '', who(p)), cardRow(res.shown[p].slice().sort(bySuitRank), 5, 'mini', 99, c => liarsHit(r, c, b.k))); all.append(row); }
+      table.append(all, el('p', 'pkPot', `${res.count} ${rankWord(b.k, res.count)} · ${res.ok ? 'true' : 'bluff'}`));
+    }
+    box.append(table);
+
+    if (mine && !(res && res.shown)) { const own = el('div', 'lrMine'); own.append(el('p', 'pkInfo', 'Your cards'), cardRow(mine.slice().sort(bySuitRank), mine.length, '', 99, b ? c => liarsHit(r, c, b.k) : null)); box.append(own); }
+
+    const acts = el('div', 'pkActs');
+    const B = (cls, a, text) => { const x = el('button', cls, text); x.type = 'button'; x.dataset.a = a; return x; };
+    if (myTurn) {
+      const pickRow = el('div', 'lrPick'), step = el('div', 'lrStep'), ranks = el('div', 'lrRanks all');
+      const minus = el('button', '', '−'), plus = el('button', '', '+');
+      minus.type = plus.type = 'button'; minus.dataset.step = -1; plus.dataset.step = 1; minus.setAttribute('aria-label', 'One fewer'); plus.setAttribute('aria-label', 'One more');
+      step.append(minus, el('b', '', String(lrPick.n)), plus);
+      for (let k = 0; k < 13; k++) { const x = el('button', k === lrPick.k ? 'on' : '', RANKS[k]); x.type = 'button'; x.dataset.k = k; x.disabled = r.wild && k === 0; x.setAttribute('aria-label', plural(k)); x.setAttribute('aria-pressed', String(k === lrPick.k)); ranks.append(x); }
+      pickRow.append(step, ranks);
+      const row = el('div', 'pkBtns');
+      if (b) { row.append(B('ghost', 'call', 'Call')); const ps = B('alt', 'pass', 'Pass −1'); ps.disabled = r.chips[me] < 2; row.append(ps); }
+      const go = B('', 'bid', `Bid ${lrPick.n} ${rankWord(lrPick.k, lrPick.n)}`); go.disabled = !liarsOk(r, lrPick.n, lrPick.k);
+      row.append(go);
+      acts.append(pickRow, row);
+    } else if (res && !r.over && playing) { const x = B('', 'deal', 'Deal the next round'); x.disabled = !can; acts.append(x); }
+    if (acts.children.length) box.append(acts);
+    const said = r.log.slice(-5).map(e => `${nameOf(e.p)} ${e.a === 'bid' ? 'bids ' + bidText(e) : e.a === 'pass' ? 'passes' : 'calls'}`);
+    if (said.length) box.append(el('p', 'pkLog', said.join(' · ')));
+  });
+}
+
+// A hand fanned out by rank, so a dozen cards still fit: cards of one rank overlap and show their corners.
+function handGroups(cards, lit) {
+  const row = el('div', 'cards groups');
+  for (const k of [...new Set(cards.map(c => c % 13))].sort((x, y) => y - x)) {
+    const g = cardRow(cards.filter(c => c % 13 === k).sort((x, y) => x - y), cards.filter(c => c % 13 === k).length, 'grp' + (k === lit ? ' lit' : ''));
+    row.append(g);
+  }
+  return row;
+}
+function renderSets(r, can) {
+  const box = $('setsPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.turn === me && !!mine, a = r.ask;
+  const key = `${handKey(r)}:${r.turn}:${a ? a.stage : 0}`, foes = r.players.filter(p => p !== me && r.count[p] > 0);
+  if (stPick.key !== key) stPick = { key, to: foes.includes(stPick.to) ? stPick.to : foes.length === 1 ? foes[0] : null, k: null, s: [] };
+  paint(box, JSON.stringify([r, mine, myTurn, can, stPick, S.seats, me]), () => {
+    const seats = el('div', 'pkSeats');
+    for (const p of r.players) {
+      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !r.over ? ' turn' : '') + (r.over && r.winners.includes(p) ? ' won' : ''));
+      d.append(el('span', 'nm', who(p)), el('b', '', '★'.repeat(r.pts[p]) || '–'), el('em', '', `${r.count[p]} ${r.count[p] === 1 ? 'card' : 'cards'}${a && a.to === p ? ' · asked' : ''}`));
+      seats.append(d);
+    }
+    box.append(seats);
+
+    const table = el('div', 'pkTable stTable');                // everything said so far: the whole game is in here
+    table.append(el('p', 'pkInfo', `First to ${r.goal} sets · ${r.stock} in the stock`));
+    const said = el('ol', 'stLog');
+    for (const e of r.log.slice(-7)) said.append(el('li', (e.q === 'set' ? 'set ' : e.q === 'draw' ? 'draw ' : e.yes ? 'yes ' : 'no ') + cOf(e.p), setsLine(e)));
+    if (!said.children.length) said.append(el('li', 'draw', 'Nobody has asked anything yet.'));
+    table.append(said);
+    box.append(table);
+
+    if (mine) { const own = el('div', 'lrMine'); own.append(el('p', 'pkInfo', 'Your cards'), handGroups(mine, a && r.turn === me ? a.k : stPick.k)); box.append(own); }
+
+    const acts = el('div', 'pkActs');
+    if (myTurn && !a) {
+      if (foes.length > 1) { const who2 = el('div', 'stWho'); who2.append(el('span', '', 'Ask')); for (const p of foes) { const x = el('button', (p === stPick.to ? 'on ' : '') + cOf(p), nameOf(p)); x.type = 'button'; x.dataset.to = p; x.setAttribute('aria-pressed', String(p === stPick.to)); who2.append(x); } acts.append(who2); }
+      const ranks = el('div', 'lrRanks');
+      for (const k of [...new Set(mine.map(c => c % 13))].sort((x, y) => y - x)) { const x = el('button', k === stPick.k ? 'on' : '', RANKS[k]); x.type = 'button'; x.dataset.k = k; x.setAttribute('aria-label', plural(k)); x.setAttribute('aria-pressed', String(k === stPick.k)); ranks.append(x); }
+      const go = el('button', '', stPick.to !== null && stPick.k !== null ? `Ask ${nameOf(stPick.to)} for ${plural(stPick.k)}` : 'Pick a rank to ask for');
+      go.type = 'button'; go.dataset.a = 'ask'; go.disabled = stPick.to === null || stPick.k === null;
+      acts.append(ranks, go);
+    } else if (myTurn && a.stage === 2) {
+      const row = el('div', 'pkBtns'), max = 4 - mine.filter(c => c % 13 === a.k).length;
+      for (let n = 1; n <= max; n++) { const x = el('button', 'alt', String(n)); x.type = 'button'; x.dataset.n = n; row.append(x); }
+      acts.append(row);
+    } else if (myTurn) {
+      const row = el('div', 'pkBtns stSuits');
+      for (let x = 0; x < 4; x++) { const bt = el('button', (stPick.s.includes(x) ? 'on' : '') + (x === 1 || x === 2 ? ' red' : ''), SUITS[x]); bt.type = 'button'; bt.dataset.suit = x; bt.disabled = mine.includes(x * 13 + a.k); bt.setAttribute('aria-label', ['spades', 'hearts', 'diamonds', 'clubs'][x]); bt.setAttribute('aria-pressed', String(stPick.s.includes(x))); row.append(bt); }
+      const go = el('button', '', stPick.s.length === a.n ? `Say ${suitList(stPick.s.slice().sort())}` : `Pick ${a.n - stPick.s.length} more`);
+      go.type = 'button'; go.dataset.a = 'suits'; go.disabled = stPick.s.length !== a.n;
+      acts.append(row, go);
+    }
+    if (acts.children.length) box.append(acts);
   });
 }
 

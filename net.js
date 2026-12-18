@@ -11,6 +11,11 @@ let gotFull = false;
 let idFails = 0;
 let probed = false;       // already fell back to joining after a failed attempt to host
 let linkFails = 0;        // times the room was found but the direct link to its host would not open
+// How two browsers find a path to each other. STUN servers only tell a browser its public address, which is enough
+// when a direct path exists. PeerJS's own free relay (TURN) servers were shut down, so they are no longer listed.
+// To let players connect across networks that block direct links, add a relay here, for example:
+//   { urls: 'turn:your.relay.example:3478', username: '...', credential: '...' }
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 const NO_LINK = 'The room was found, but your device and the host\'s could not reach each other. Some networks block the direct link this game uses: mobile data, office or guest Wi-Fi, a VPN or a private relay. Try this: get both devices on the same Wi-Fi, or have one of you switch between Wi-Fi and mobile data, or turn off the VPN. Then try again.';
 
 function send(obj) { if (link && link.open) { try { link.send(obj); } catch (e) {} } }
@@ -38,7 +43,7 @@ function brokerFail(e) {
 function tryHost() {
   dropPeer();
   setConn('Connecting…');
-  const p = peer = new Peer(PEER_PREFIX + code);
+  const p = peer = new Peer(PEER_PREFIX + code, { config: ICE });
   const slow = setTimeout(() => { if (p === peer && !(isHost && S) && !p.open) brokerFail(); }, 15000);   // the matchmaking server never answered
   p.on('open', () => {
     if (p !== peer) return;
@@ -104,7 +109,7 @@ function hostAccept(c) {
 function tryGuest() {
   dropPeer();
   setConn(hadSession ? 'Reconnecting…' : 'Connecting…', hadSession ? 'warn' : '');
-  const p = peer = new Peer();
+  const p = peer = new Peer({ config: ICE });
   let opened = false, found = false;
   const timer = setTimeout(() => {
     if (p !== peer || opened) return;
@@ -188,10 +193,11 @@ if (code) {
   $('lobbyText').textContent = 'Enter your name to join the room.';
   $('lobbySteps').hidden = true;
   $('enterBtn').textContent = 'Join the room';
+  $('practiceBtn').hidden = true;             // an invited player is here to join, not to play alone
 } else {
   $('lobbyText').textContent = location.hash.length > 1
     ? 'This link has no valid room code. You can create a new room instead.'
-    : 'Fifteen games for two to four players, each on their own phone or computer.';
+    : 'Seventeen games for two to four players, each on their own phone or computer.';
 }
 
 $('lobbyForm').addEventListener('submit', e => {
