@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 26;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 27;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;

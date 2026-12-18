@@ -14,6 +14,8 @@ let linkFails = 0;        // times the room was found but the direct link to its
 let created = false;      // this page made the room's code (or hosted it before a reload), so it is the one to host it
 let hostProbe = false;    // an invited player found no reachable host and is checking whether the room is free to open
 const hostedKey = () => 'nm-hosted-' + code;
+let relayCancel = null;   // a guest's attempt to reach the host through a relay
+const FORCE_RELAY = /[?&]relay=1/.test(location.search);   // for testing: skip the direct link
 let beat = Date.now();    // when the heartbeat last ran: a long gap means the page was asleep
 const SILENT_MS = 12000;  // no word for this long and the other side is taken to be gone
 // How two browsers find a path to each other. STUN servers only tell a browser its public address, which is enough
@@ -30,6 +32,7 @@ function broadcast(obj) { for (const [sid] of conns) sendTo(sid, obj); }
 function dropPeer() {
   const p = peer, c = link, all = [...conns.values()];
   peer = null; link = null; conns.clear();
+  relayStop(); if (relayCancel) { relayCancel(); relayCancel = null; }
   for (const k of all) { try { k.c.close(); } catch (e) {} }
   if (c) { try { c.close(); } catch (e) {} }
   if (p) { try { p.destroy(); } catch (e) {} }
@@ -59,6 +62,7 @@ function tryHost() {
     isHost = true; hadSession = false; mySecret = null; fleet = null; chatLog = []; entry = [];
     initState();
     hideNotice(); showApp(); render();
+    relayHost(code, c => { if (p === peer && isHost) hostAccept(c); });   // also reachable by players who cannot link directly
   });
   p.on('connection', c => { if (p === peer) hostAccept(c); });
   p.on('disconnected', () => {
@@ -118,14 +122,28 @@ function tryGuest() {
   setConn(hadSession ? 'Reconnecting…' : 'Connecting…', hadSession ? 'warn' : '');
   const p = peer = new Peer({ config: ICE });
   let opened = false, found = false;
-  const timer = setTimeout(() => {
+  // No direct link: go through a relay. Only if that fails too is the host really out of reach.
+  const viaRelay = otherwise => {
+    if (p !== peer || opened) return;
+    setConn(hadSession ? 'Reconnecting…' : 'Finding another route…', hadSession ? 'warn' : '');
+    if (relayCancel) relayCancel();
+    relayCancel = relayJoin(code, { t: 'hello', name: myName }, (c, d) => { if (c === link) { lastSeen = Date.now(); guestOnData(d); } }, c => {
+      if (p !== peer || opened) { if (c) c.close(); return; }
+      if (!c) return otherwise();
+      opened = true; linkFails = 0;
+      link = c; lastSeen = Date.now();
+      c.on('close', () => linkDropped(c));
+    });
+  };
+  if (FORCE_RELAY) { setTimeout(() => viaRelay(() => guestRetry()), 0); return; }
+  const timer = setTimeout(() => viaRelay(() => {
     if (p !== peer || opened) return;
     if (!found || hadSession) return guestRetry();
     if (++linkFails < 2) return tryGuest();      // the host is there but the link will not open: one more go, then say why
     if (!created && !hostProbe) { hostProbe = true; return tryHost(); }   // or nobody is hosting any more: then open the room
     dropPeer(); setConn('Could not connect', 'warn');
     notice(NO_LINK, 'Try again', joinRoom);
-  }, 10000);
+  }), 7000);
   p.on('open', () => {
     if (p !== peer) return;
     found = true;
@@ -133,6 +151,7 @@ function tryGuest() {
     const c = p.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
     c.on('open', () => {
       if (p !== peer) return;
+      if (opened) { try { c.close(); } catch (e) {} return; }   // already through on a relay
       opened = true; clearTimeout(timer); linkFails = 0;
       link = c; lastSeen = Date.now();
       send({ t: 'hello', name: myName });
@@ -145,7 +164,8 @@ function tryGuest() {
     if (p !== peer || opened) return;
     clearTimeout(timer);
     found = false;
-    if (e.type === 'peer-unavailable') guestRetry(); else brokerFail(e);
+    const after = () => { if (e.type === 'peer-unavailable') guestRetry(); else brokerFail(e); };
+    if (e.type === 'peer-unavailable' && attempts > 0) after(); else viaRelay(after);   // the host may still be listening on a relay
   });
 }
 
