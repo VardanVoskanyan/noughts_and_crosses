@@ -20,8 +20,23 @@ function paint(box, sig, build) {
   box.textContent = '';
   build(box);
 }
+// Marks are drawn, not typed: each one is a few strokes that ink themselves in when the piece lands.
+const MARK_PATHS = ['<path pathLength="1" d="M27 27 73 73"/><path pathLength="1" d="M73 27 27 73"/>', '<circle pathLength="1" cx="50" cy="50" r="26" transform="rotate(-90 50 50)"/>',
+  '<path pathLength="1" d="M50 24 78 72H22Z"/>', '<rect pathLength="1" x="26" y="26" width="48" height="48" rx="7"/>'];
+function markSvg(k) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('class', 'mk'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = MARK_PATHS[k];
+  return s;
+}
+function setMark(b, text) {
+  const k = MARKS.indexOf(text), cur = b.dataset.m || '';
+  if (k < 0) { if (cur) delete b.dataset.m; if (cur || b.textContent !== text) b.textContent = text; return; }
+  if (cur !== String(k)) { b.dataset.m = k; b.replaceChildren(markSvg(k)); }
+}
 function btn(cls, i, label, text) {
-  const b = el('button', cls, text);
+  const b = el('button', cls);
+  setMark(b, text || '');
   b.type = 'button'; b.dataset.i = i;
   if (label) b.setAttribute('aria-label', label);
   return b;
@@ -30,7 +45,7 @@ function btn(cls, i, label, text) {
 function toast(text) {
   const p = el('p', '', text), box = $('toasts');
   box.append(p);
-  while (box.children.length > 3) box.firstChild.remove();
+  while (box.children.length > 1) box.firstChild.remove();   // one line at a time, so it never piles up over the game
   setTimeout(() => p.classList.add('out'), 2800);
   setTimeout(() => p.remove(), 3300);
 }
@@ -60,7 +75,7 @@ $('soundBtn').addEventListener('click', () => {
   if (soundOn) beep([660, 880]);
 });
 
-let colourTheme = 'light', colourPalette = 'forest', typeStyle = 'rounded';
+let colourTheme = 'light', colourPalette = 'neon', typeStyle = 'sleek';
 function applyAppearance() {
   document.documentElement.dataset.theme = colourTheme;
   document.documentElement.dataset.palette = colourPalette;
@@ -141,6 +156,16 @@ function openInvite() { closeDlg($('setup')); openDlg($('share')); }
 $('inviteBtn').addEventListener('click', openInvite);
 $('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); });
 
+/* while a game is on, the room's buttons live in the game's own bar and the site header steps aside: one bar, then the players, then the board */
+function dock(playing) {
+  const tools = $('tools'), want = playing ? document.querySelector('#play .stagehead') : document.querySelector('header');
+  if (tools.parentNode !== want) want.append(tools);
+  const seats = $('seats');
+  if (playing) { if (seats.parentNode !== $('play')) want.after(seats); } else if (seats.parentNode !== $('app')) $('app').prepend(seats);
+  document.body.classList.toggle('playing', playing);
+  if (!playing) delete document.body.dataset.kind;
+}
+
 /* choosing a game and its mode */
 let setupGame = null;
 const lastMode = {}, lastGoal = {};
@@ -178,7 +203,6 @@ function renderSetup() {
     if (document.activeElement !== gi) gi.value = own ? goal : '';
     paint($('goalBtns'), g + cur + goal, box => { for (const v of GL.values) { const b = el('button', v === goal ? 'on' : '', String(v)); b.type = 'button'; b.dataset.goal = v; b.setAttribute('aria-pressed', String(v === goal)); box.append(b); } });
   }
-  $('setupHelp').textContent = helpOf(g, cur);
   $('startBtn').textContent = on.length < 2 ? 'Invite a friend' : 'Start';
 }
 function chooseGame(g) {
@@ -221,6 +245,14 @@ $('startBtn').addEventListener('click', () => {
   closeDlg($('setup'));
   const mid = (modeOf(setupGame, lastMode[setupGame]) || {}).id;
   act({ t: 'pick', game: setupGame, mode: mid, goal: goalFor(setupGame, mid) });
+});
+$('setup').querySelector('[data-help]').addEventListener('click', e => {
+  e.stopPropagation();
+  if (!setupGame) return;
+  const m = modeOf(setupGame, lastMode[setupGame]);
+  $('helpTitle').textContent = GAMES[setupGame].label + (m && m.id !== 'classic' ? ' · ' + m.label : '');
+  $('helpText').textContent = helpOf(setupGame, m && m.id);
+  openDlg($('helpDlg'));
 });
 $('helpBtn').addEventListener('click', () => {
   const r = S && S.r;
@@ -575,7 +607,7 @@ function renderHome(on) {
       const G = GAMES[g], b = el('button', 'tile-g'), n = (G.modes || []).length;
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
-      b.style.animationDelay = k * 30 + 'ms';
+      b.style.animationDelay = Math.min(k, 8) * 14 + 'ms';
       if (GAME_META[g].vibe === 'New') b.classList.add('new');
       if (g === FEATURED && homeFilter === 'all' && !q) b.classList.add('featured');
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
@@ -607,14 +639,14 @@ function seatSub(r, s) {
   const join = (a, b) => [a, b].filter(Boolean).join(' · ');
   switch (r.kind) {
     case 'trail': case 'race': case 'circuit': case 'obby': return liveSub(r, s);
-    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)] + (r.pts ? ` ${r.pts[s.id]} of ${r.goal}` : ''), turn);
-    case 'rev': case 'dots': case 'pairs': { const n = tally(r, s.id), u = GAMES[r.game].unit; return join(`${n} ${n === 1 ? u.replace(/e?s$/, '') : u}`, turn); }
-    case 'dice': return join(`${r.score[s.id]} of ${r.target}`, turn);
+    case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
+    case 'rev': case 'dots': case 'pairs': return turn || 'waiting';
+    case 'dice': return turn || 'waiting';
     case 'gridlock': return join(r.out[s.id] ? 'trapped' : 'still moving', turn);
-    case 'liars': return join(r.chips[s.id] > 0 || r.in.includes(s.id) ? `${r.chips[s.id]} chips` : 'out of chips', turn);
-    case 'sets': return join(`${r.pts[s.id]} of ${r.goal} sets · ${r.count[s.id]} cards`, turn);
-    case 'holdem': return join(r.stack[s.id] > 0 || r.in.includes(s.id) ? `${r.stack[s.id]} chips` : 'out of chips', turn);
-    case 'nest': { const n = countOf(r.won, s.id); return join(`${MARKS[r.players.indexOf(s.id)]} ${n} ${n === 1 ? 'board' : 'boards'}`, turn); }
+    case 'liars': return r.chips[s.id] > 0 || r.in.includes(s.id) ? (turn || 'in the round') : 'out of chips';
+    case 'sets': return join(`${r.count[s.id]} ${r.count[s.id] === 1 ? 'card' : 'cards'}`, turn);
+    case 'holdem': return r.stack[s.id] > 0 || r.in.includes(s.id) ? (turn || (r.folded[s.id] ? 'folded' : 'in the hand')) : 'out of chips';
+    case 'nest': return join(MARKS[r.players.indexOf(s.id)], turn);
     case 'guess': {
       const b = r.boards[s.id];
       if (r.phase === 'setting') return r.ready[s.id] ? 'ready' : 'picking…';
@@ -626,20 +658,60 @@ function seatSub(r, s) {
 }
 const winsOf = id => Object.keys(GAMES).reduce((n, g) => n + (S.scores[g].w[id] || 0), 0);
 
+// The number that matters right now for one player, and what it counts. In games with no running score inside a round
+// it is the rounds of this game they have won so far.
+function seatScore(r, s) {
+  if (!r) return { v: winsOf(s.id), unit: 'wins' };
+  if (!r.players.includes(s.id)) return null;
+  const id = s.id, won = { v: (S.scores[r.game].w[id] || 0), unit: 'rounds won', short: 'won' };
+  switch (r.kind) {
+    case 'board': return r.pts ? { v: r.pts[id], unit: `of ${r.goal} lines`, short: `of ${r.goal}` } : won;
+    case 'rev': case 'dots': case 'pairs': return { v: tally(r, id), unit: GAMES[r.game].unit };
+    case 'dice': return { v: r.score[id], unit: `of ${r.target}` };
+    case 'liars': return { v: r.chips[id], unit: 'chips' };
+    case 'holdem': return { v: r.stack[id], unit: 'chips' };
+    case 'sets': return { v: r.pts[id], unit: `of ${r.goal} sets`, short: `of ${r.goal}` };
+    case 'nest': return { v: countOf(r.won, id), unit: 'boards' };
+    case 'trail': return { v: r.pts[id], unit: `of ${r.goal} heats`, short: `of ${r.goal}` };
+    case 'sea': return r.phase === 'placing' ? won : { v: r.sunk[id].length, unit: `of ${SHIPS.length} sunk`, short: 'sunk' };
+    default: return won;
+  }
+}
+
+// Seat cards are updated in place, never rebuilt: a change of turn glides, and a score that changes gives a little kick.
 function renderSeats() {
-  const r = S.r, box = $('seats');
-  const data = S.seats.map(s => [s.id, s.name, s.c, s.on, winsOf(s.id), seatSub(r, s), isActive(r, s.id) && s.on, !!r && r.over && r.winners.includes(s.id)]);
-  paint(box, JSON.stringify([data, me]), () => {
-    for (const [id, name, c, on, wins, sub, active, won] of data) {
-      const d = el('div', `seat c${c}${active ? ' active' : ''}${on ? '' : ' off'}${won ? ' won' : ''}${id === me ? ' me' : ''}`);
-      const w = el('div', 'who');
-      w.append(el('b', '', name + (id === me ? ' (you)' : '')), el('span', '', sub));
-      d.append(el('span', 'av', chars(name)[0].toUpperCase()), w, el('span', 'n', String(wins)));
-      d.dataset.seat = id;
-      box.append(d);
+  const r = S.r, box = $('seats'), have = new Map([...box.querySelectorAll('.seat[data-seat]')].map(e => [Number(e.dataset.seat), e]));
+  for (const [id, e] of have) if (!S.seats.some(s => s.id === id)) e.remove();
+  let prev = null;
+  for (const s of S.seats) {
+    let d = have.get(s.id);
+    const fresh = !d;
+    if (fresh) {
+      d = el('div', 'seat'); d.dataset.seat = s.id;
+      const w = el('div', 'who'), t = el('div', 'tally');
+      w.append(el('b'), el('span'));
+      { const sm = el('small'); sm.append(el('span', 'long'), el('span', 'short')); t.append(el('b', 'score'), sm); }
+      d.append(el('span', 'av'), w, t);
     }
-    if (!soloMode && S.seats.length < MAX_SEATS) { const b = el('button', 'seat empty', '+ Invite'); b.type = 'button'; box.append(b); }
-  });
+    const active = isActive(r, s.id) && s.on, won = !!r && r.over && r.winners.includes(s.id), sc = seatScore(r, s);
+    d.className = `seat c${s.c}${active ? ' active' : ''}${s.on ? '' : ' off'}${won ? ' won' : ''}${s.id === me ? ' me' : ''}${fresh ? ' fresh' : ''}`;
+    const set = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+    set(d.querySelector('.av'), chars(s.name)[0].toUpperCase());
+    set(d.querySelector('.who b'), s.name);
+    d.querySelector('.who').dataset.mark = r && r.players.includes(s.id) && (r.kind === 'nest' || (r.kind === 'board' && !r.gravity)) ? MARKS[r.players.indexOf(s.id)] : '';
+    const sub = seatSub(r, s);
+    set(d.querySelector('.who span'), (s.id === me && sub !== 'you' ? `you · ${sub}` : sub).replace(/(\s*·\s*)+$/, '').replace(/^(\s*·\s*)+/, ''));
+    const num = d.querySelector('.score'), text = sc ? String(sc.v) : '';
+    if (num.textContent !== text) { const had = num.textContent !== ''; num.textContent = text; if (had && !fresh) { num.classList.remove('bump'); void num.offsetWidth; num.classList.add('bump'); } }
+    set(d.querySelector('.tally .long'), sc ? sc.unit : ''); set(d.querySelector('.tally .short'), sc ? sc.short || sc.unit : '');
+    d.querySelector('.tally').hidden = !sc;
+    if (d.previousElementSibling !== prev || d.parentNode !== box) { if (prev) prev.after(d); else box.prepend(d); }
+    prev = d;
+  }
+  let inv = box.querySelector('button.seat.empty');
+  const wantInv = !soloMode && S.seats.length < MAX_SEATS;
+  if (wantInv && !inv) { inv = el('button', 'seat empty', '+ Invite'); inv.type = 'button'; }
+  if (inv) { if (wantInv) box.append(inv); else inv.remove(); }
 }
 
 // Tell the room when someone arrives or leaves.
@@ -704,6 +776,8 @@ function render() {
   renderSheet();
   $('home').hidden = !!r;
   $('play').hidden = !r;
+  if (!r) $('intro').hidden = true;
+  dock(!!r);
   if (r) renderRound(r); else { liveStop(); renderHome(on); }
   effects(r);
 }
@@ -762,7 +836,7 @@ function statusOf(r) {
     }
     case 'dice': {
       if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${r.score[p]}`).join(' · ') + ' points', 'race', 'Play again');
-      const n = r.note, said = !n ? '' : n.lost !== undefined ? `${who(n.by)} rolled a 1 and lost ${n.lost} points.` : `${who(n.by)} banked ${n.banked} points.`;
+      const n = r.note, said = !n ? '' : n.lost !== undefined ? (n.lost ? `${who(n.by)} rolled a 1 and lost ${n.lost} points.` : `${who(n.by)} rolled a 1: turn over.`) : `${who(n.by)} banked ${n.banked} points.`;
       return turnSt(r, 'Your turn: roll or bank', r.pot ? `${r.pot} points at risk. Roll again, or bank them.` : said || 'Roll the die to start your turn.',
         r.pot ? `${nameOf(r.turn)} has ${r.pot} points at risk.` : said || `${nameOf(r.turn)} is about to roll.`);
     }
@@ -798,7 +872,7 @@ function pokerStatus(r) {
   }
   const p = r.turn, toCall = Math.min(r.cur - r.bet[p], r.stack[p]), last = r.log[r.log.length - 1], said = last && last.p !== me ? `${nameOf(last.p)} ${pkSay(last)}. ` : '';
   if (p === me) return { status: toCall > 0 ? `Your turn: ${toCall} to call` : 'Your turn: check or bet', tone: 'mine',
-    detail: said + (toCall > 0 ? `Pot ${r.pot}: a call pays off if you win more than ${Math.round(toCall / (r.pot + toCall) * 100)}% of the time.` : `The pot is ${r.pot}.`) };
+    detail: toCall > 0 ? `Pot ${r.pot}: a call pays off if you win more than ${Math.round(toCall / (r.pot + toCall) * 100)}% of the time.` : said + `The pot is ${r.pot}.` };
   return { status: `${nameOf(p)} is thinking…`, detail: said + `The pot is ${r.pot}.`, tone: '' };
 }
 
@@ -830,9 +904,9 @@ function setsLine(e) {
 function setsStatus(r) {
   const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ') + ` · first to ${r.goal} sets`;
   if (r.over) return overSt(r, score, 'game', 'Play again');
-  const a = r.ask, p = r.turn, last = r.log.filter(e => e.q !== 'draw').pop(), said = last ? setsLine(last) + '. ' : '';
-  if (p !== me) return { status: a ? `${nameOf(p)} is questioning ${a.to === me ? 'you' : nameOf(a.to)} about ${plural(a.k)}` : `${nameOf(p)} is choosing who to ask`, detail: said + score, tone: '' };
-  if (!a) return { status: 'Your turn: ask someone for a rank you hold', tone: 'mine', detail: said + 'Three right answers in a row and the cards are yours.' };
+  const a = r.ask, p = r.turn;
+  if (p !== me) return { status: a ? `${nameOf(p)} is questioning ${a.to === me ? 'you' : nameOf(a.to)} about ${plural(a.k)}` : `${nameOf(p)} is choosing who to ask`, detail: `First to ${r.goal} sets.`, tone: '' };
+  if (!a) return { status: 'Your turn: ask for a rank you hold', tone: 'mine', detail: 'Three right answers in a row win the cards.' };
   if (a.stage === 2) return { status: `${nameOf(a.to)} has ${plural(a.k)}. How many?`, tone: 'mine', detail: 'A wrong number ends your turn.' };
   return { status: `Right, ${a.n}. Which ${a.n === 1 ? 'suit' : 'suits'}?`, tone: 'mine', detail: `Name the ${a.n === 1 ? 'suit' : `${a.n} suits`} of ${nameOf(a.to)}'s ${rankWord(a.k, a.n)} to take ${a.n === 1 ? 'it' : 'them'}.` };
 }
@@ -876,13 +950,29 @@ function seaStatus(r) {
   return { status: `${nameOf(opp)} is aiming…`, detail: what, tone: l && l.by === me && l.hit ? 'good' : '' };
 }
 
+/* a new round opens with a card that says what the game is and what to do: it never blocks a tap and leaves by itself */
+let introSeen = null, introTimer = 0;
+function showIntro(r, md) {
+  const box = $('intro'), G = GAMES[r.game], special = md && md.id !== 'classic' && md.blurb && md.blurb !== G.blurb;
+  box.querySelector('b').textContent = G.label + (md && md.id !== 'classic' ? ' · ' + md.label : '');
+  box.querySelector('span').textContent = special ? `${G.blurb} ${md.blurb}` : G.blurb;
+  box.querySelector('em').textContent = !inRound(me) ? 'You are watching this round' : isActive(r, me) ? 'You start' : r.turn !== undefined && r.turn !== null && r.players.includes(r.turn) ? `${nameOf(r.turn)} starts` : '';
+  box.hidden = false; box.classList.remove('out');
+  clearTimeout(introTimer);
+  introTimer = setTimeout(hideIntro, 3000);
+}
+function hideIntro() { const box = $('intro'); if (box.hidden) return; box.classList.add('out'); clearTimeout(introTimer); introTimer = setTimeout(() => { box.hidden = true; }, 260); }
+document.addEventListener('pointerdown', () => { if (!$('intro').hidden && !$('intro').classList.contains('out')) hideIntro(); }, true);
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && e.target.closest('#arena button:not(:disabled)') && navigator.vibrate) navigator.vibrate(8); }, true);
 function renderRound(r) {
   const away = awayIn(r), playing = inRound(me), can = canPlay(r), watchers = S.seats.filter(s => s.on && !r.players.includes(s.id)).length;
   const md = modeOf(r.game, r.mode);
-  $('gameTitle').textContent = GAMES[r.game].label + (md && md.id !== 'classic' ? ' · ' + md.label : '');
+  paint($('gameTitle'), r.game + ':' + (md ? md.id : ''), h => { h.append(el('span', '', GAMES[r.game].label)); if (md && md.id !== 'classic') h.append(el('small', '', md.label)); });
   $('gameMeta').textContent = r.players.map(nameOf).join(r.players.length === 2 ? ' vs ' : ' · ') + (watchers ? ` · ${watchers} watching` : '');
-  $('arena').dataset.kind = r.kind;
+  $('arena').dataset.kind = document.body.dataset.kind = r.kind;
+  if (introSeen !== r.turnId) { introSeen = r.turnId; if (!r.over && !LIVE_KINDS.includes(r.kind)) showIntro(r, md); }
   $('arena').classList.toggle('pan', isPan(r));
+  if (!isPan(r)) { $('board').style.transform = ''; $('board').style.transition = ''; panSeen.id = null; }
   $('panBar').hidden = !isPan(r);
   if (r.pts) {                                 // a line was scored: say so
     const tot = r.players.reduce((n, p) => n + r.pts[p], 0), key = `${r.turnId}:${tot}`;
@@ -930,7 +1020,12 @@ function renderRound(r) {
   $('restartBtn').hidden = r.over;
 }
 
-const isPan = r => r.kind === 'board' && (!!r.grow || r.cols > 15);
+/* a board is looked at through a moving window when it is open, or when its squares would be too small to hit */
+function isPan(r) {
+  if (r.kind !== 'board' || r.gravity || r.cols <= 10) return false;
+  const a = $('arena'), fit = Math.min(a.clientWidth / r.cols, a.clientHeight / r.rows);
+  return !!r.grow || (fit ? fit < CELL_MIN : r.cols > 15);
+}
 let cellPx = 30, panSeen = { id: null, cols: 0, last: -1 };
 function boardCell(r, c, i, win, going) {
   return [own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''),
@@ -942,7 +1037,7 @@ function renderBoard(r, can) {
   board.style.setProperty('--ar', r.cols / r.rows);
   board.style.setProperty('--cell', cellPx + 'px');
   const going = new Set(r.queue && !r.over ? r.players.filter(p => r.queue[p].length === 3).map(p => r.queue[p][0]) : []);
-  const sig = JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, S.seats.map(s => s.c)]), shape = `${r.turnId}:${r.cols}:${r.rows}`;
+  const sig = JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, pan, S.seats.map(s => s.c)]), shape = `${r.turnId}:${r.cols}:${r.rows}`;
   if (board.dataset.sig !== sig) {
     board.dataset.sig = sig;
     board.className = (r.cols > 10 ? 'big' : '') + (pan ? ' pan' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
@@ -952,7 +1047,7 @@ function renderBoard(r, can) {
         const [cls, label, txt] = boardCell(r, c, i, win, going), b = kids[i];
         if (b.className !== cls) { b.className = cls; b.setAttribute('aria-label', label); }
         if (r.gravity && i === r.last) b.style.setProperty('--fall', Math.floor(i / r.cols) + 1);
-        if (b.textContent !== txt) b.textContent = txt;
+        setMark(b, txt);
       });
     } else {
       board.dataset.shape = shape;
@@ -961,8 +1056,12 @@ function renderBoard(r, can) {
       board.textContent = ''; board.append(frag);
     }
   }
+  r.line.forEach((i, k) => { if (board.children[i]) board.children[i].style.setProperty('--k', k); });
+  if (r.last >= 0 && r.last !== lastTick && r.cells[r.last] === me) { beep([740], 0.04); }
+  lastTick = r.last;
   if (pan) keepView(r);
 }
+let lastTick = -1;
 
 /* four in a row: show where the disc would land in the column under the pointer */
 function aimAt(col) {
@@ -976,53 +1075,156 @@ function aimAt(col) {
 $('board').addEventListener('pointerover', e => { const b = e.target.closest('button'), r = S && S.r; if (b && r && r.gravity && e.pointerType === 'mouse') aimAt(Number(b.dataset.i) % r.cols); });
 $('board').addEventListener('pointerleave', () => aimAt(-1));
 
-/* open boards: keep the view steady when the board grows, and bring a move you cannot see into view */
-function cellBox(i, n) { const s = $('board').clientWidth / n, b = $('board'); return { x: b.offsetLeft + (i % n) * s, y: b.offsetTop + Math.floor(i / n) * s, s }; }
-function showCell(i, n, smooth) {
-  const a = $('arena'), c = cellBox(i, n);
-  a.scrollTo({ left: c.x + c.s / 2 - a.clientWidth / 2, top: c.y + c.s / 2 - a.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
+/* The camera. A board too big to show whole at a comfortable size is looked at through a window: drag it (mouse or finger),
+   flick it, pinch or Ctrl-scroll to zoom, scroll to slide. Left alone it only moves to keep the newest mark in view. */
+const ZMIN = 22, ZMAX = 64, CELL_MIN = 34;
+let cam = null, camDrag = null, camGlide = 0, camSettle = 0;   // cam: the square at the centre (x, y), pixels per square (z), own: the player moved it
+const clampZ = z => Math.max(ZMIN, Math.min(ZMAX, z));
+function startCell() { const a = $('arena'); return Math.max(36, Math.min(46, Math.floor(Math.min(a.clientWidth, a.clientHeight) / 11))); }
+function placeCam(anim) {
+  const r = S && S.r, a = $('arena'), b = $('board');
+  if (!r || !cam) return;
+  const W = a.clientWidth, H = a.clientHeight, hw = W / 2 / cam.z, hh = H / 2 / cam.z;
+  cam.x = r.cols <= 2 * hw ? r.cols / 2 : Math.min(r.cols - hw, Math.max(hw, cam.x));
+  cam.y = r.rows <= 2 * hh ? r.rows / 2 : Math.min(r.rows - hh, Math.max(hh, cam.y));
+  const k = cam.z / cellPx, tx = W / 2 - cam.x * cam.z, ty = H / 2 - cam.y * cam.z;
+  b.style.transition = anim ? '' : 'none';
+  b.style.transform = k === 1 ? `translate(${Math.round(tx)}px, ${Math.round(ty)}px)` : `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${k.toFixed(4)})`;
+}
+function commitZoom() {                       // after a zoom the squares are laid out again at their true size, so marks stay sharp
+  clearTimeout(camSettle);
+  if (!cam || cam.z === cellPx) return;
+  cellPx = Math.round(cam.z); cam.z = cellPx;
+  $('board').style.setProperty('--cell', cellPx + 'px');
+  placeCam(false);
+}
+function zoomAt(z, p, anim) {                 // the square under p stays under p
+  const a = $('arena'), W = a.clientWidth, H = a.clientHeight;
+  z = clampZ(z);
+  if (!cam || z === cam.z) return;
+  const u = cam.x + (p.x - W / 2) / cam.z, v = cam.y + (p.y - H / 2) / cam.z;
+  cam.z = z; cam.x = u - (p.x - W / 2) / z; cam.y = v - (p.y - H / 2) / z; cam.own = true;
+  placeCam(anim);
+  clearTimeout(camSettle); camSettle = setTimeout(commitZoom, anim ? 380 : 200);
+}
+function stonesBox(r) {
+  let x0 = r.cols, y0 = r.rows, x1 = -1, y1 = -1;
+  r.cells.forEach((c, i) => { if (c !== -1) { const x = i % r.cols, y = Math.floor(i / r.cols); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } });
+  return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
+}
+function bringIn(r) {                         // slide just far enough to show the play; never further
+  const a = $('arena'), vw = a.clientWidth / cam.z, vh = a.clientHeight / cam.z, n = r.cols, box = stonesBox(r);
+  if (!box) return;
+  const lx = r.last >= 0 ? r.last % n : (box[0] + box[2]) / 2 - 0.5, ly = r.last >= 0 ? Math.floor(r.last / n) : (box[1] + box[3]) / 2 - 0.5;
+  const m = r.last >= 0 && r.cells[r.last] === me ? 1 : 2;       // room kept round the newest mark
+  let need = [lx - Math.min(m, (vw - 1) / 2), ly - Math.min(m, (vh - 1) / 2), lx + 1 + Math.min(m, (vw - 1) / 2), ly + 1 + Math.min(m, (vh - 1) / 2)];
+  if (!cam.own && box[2] - box[0] <= vw && box[3] - box[1] <= vh) {   // everything fits: keep everything on screen
+    const mx = Math.min(1, (vw - (box[2] - box[0])) / 2), my = Math.min(1, (vh - (box[3] - box[1])) / 2);
+    need = [box[0] - mx, box[1] - my, box[2] + mx, box[3] + my];
+  }
+  if (need[0] < cam.x - vw / 2) cam.x = need[0] + vw / 2; else if (need[2] > cam.x + vw / 2) cam.x = need[2] - vw / 2;
+  if (need[1] < cam.y - vh / 2) cam.y = need[1] + vh / 2; else if (need[3] > cam.y + vh / 2) cam.y = need[3] - vh / 2;
 }
 function keepView(r) {
-  const a = $('arena'), n = r.cols, id = r.turnId;
-  if (panSeen.id !== id) showCell(r.last >= 0 ? r.last : Math.floor(n * n / 2), n, false);
-  else {
-    if (panSeen.cols !== n) { const d = (n - panSeen.cols) / 2 * ($('board').clientWidth / n); a.scrollLeft += d; a.scrollTop += d; }
-    if (r.last >= 0 && r.last !== panSeen.last) {
-      const c = cellBox(r.last, n), m = c.s * 1.5;
-      if (c.x < a.scrollLeft + m || c.y < a.scrollTop + m || c.x + c.s > a.scrollLeft + a.clientWidth - m || c.y + c.s > a.scrollTop + a.clientHeight - m) showCell(r.last, n, true);
-    }
+  const a = $('arena'), b = $('board'), n = r.cols;
+  if (!a.clientWidth || !a.clientHeight) return;
+  if (panSeen.id !== r.turnId || !cam) {      // a new game: start close, on the play
+    cancelAnimationFrame(camGlide); clearTimeout(camSettle);
+    cellPx = startCell(); cam = { x: n / 2, y: r.rows / 2, z: cellPx, own: false };
+    b.style.setProperty('--cell', cellPx + 'px');
+    const box = stonesBox(r); if (box) { cam.x = (box[0] + box[2]) / 2; cam.y = (box[1] + box[3]) / 2; }
+    bringIn(r); placeCam(false);
+  } else {
+    if (panSeen.cols !== n) { const d = (n - panSeen.cols) / 2; cam.x += d; cam.y += d; placeCam(false); void b.offsetWidth; }   // the board grew: the marks stay where they were
+    if (r.last !== panSeen.last && !camDrag) { cancelAnimationFrame(camGlide); bringIn(r); }
+    placeCam(!camDrag);
   }
-  panSeen = { id, cols: n, last: r.last };
+  panSeen = { id: r.turnId, cols: n, last: r.last };
 }
-function zoomBy(step) {
-  const r = S && S.r, a = $('arena');
-  if (!r || !isPan(r)) return;
-  const old = $('board').clientWidth / r.cols, next = Math.max(18, Math.min(52, cellPx + step));
-  if (next === cellPx) return;
-  const b = $('board'), fx = (a.scrollLeft + a.clientWidth / 2 - b.offsetLeft) / old, fy = (a.scrollTop + a.clientHeight / 2 - b.offsetTop) / old;   // the cell at the centre stays there
-  cellPx = next;
-  b.style.setProperty('--cell', cellPx + 'px');
-  a.scrollLeft = b.offsetLeft + fx * cellPx - a.clientWidth / 2; a.scrollTop = b.offsetTop + fy * cellPx - a.clientHeight / 2;
-}
-$('zoomIn').addEventListener('click', () => zoomBy(6));
-$('zoomOut').addEventListener('click', () => zoomBy(-6));
-$('findLast').addEventListener('click', () => { const r = S && S.r; if (r && isPan(r)) showCell(r.last >= 0 ? r.last : Math.floor(r.cells.length / 2), r.cols, true); });
-$('arena').addEventListener('wheel', e => { if ((e.ctrlKey || e.metaKey) && S && S.r && isPan(S.r)) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 3 : -3); } }, { passive: false });
-{ // drag with the mouse to move around; a drag never places a mark
-  const a = $('arena');
-  let drag = null;
-  a.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && a.classList.contains('pan')) drag = { x: e.clientX, y: e.clientY, l: a.scrollLeft, t: a.scrollTop, moved: false }; });
+$('zoomIn').addEventListener('click', () => { const a = $('arena'); if (cam) zoomAt(cam.z * 1.25, { x: a.clientWidth / 2, y: a.clientHeight / 2 }, true); });
+$('zoomOut').addEventListener('click', () => { const a = $('arena'); if (cam) zoomAt(cam.z / 1.25, { x: a.clientWidth / 2, y: a.clientHeight / 2 }, true); });
+$('findLast').addEventListener('click', () => {
+  const r = S && S.r; if (!r || !cam || !isPan(r)) return;
+  cancelAnimationFrame(camGlide);
+  cam.own = false; cam.x = (r.last >= 0 ? r.last % r.cols : r.cols / 2 - 0.5) + 0.5; cam.y = (r.last >= 0 ? Math.floor(r.last / r.cols) : r.rows / 2 - 0.5) + 0.5;
+  bringIn(r); placeCam(true);
+});
+addEventListener('resize', () => { if (S && S.r && S.r.kind === 'board' && !$('play').hidden) render(); });
+{ // moving the board by hand
+  const a = $('arena'), pts = new Map();
+  let eat = false, eatT = 0;
+  const live = () => a.classList.contains('pan') && cam && S && S.r;
+  const at = e => { const q = a.getBoundingClientRect(); return { x: e.clientX - q.left - a.clientLeft, y: e.clientY - q.top - a.clientTop }; };
+  const hold = (id, p) => { camDrag = { id, sx: p.x, sy: p.y, cx: cam.x, cy: cam.y, moved: camDrag ? camDrag.moved : false, slack: camDrag ? camDrag.slack : 8, trail: [], pinch: null }; };
+  a.addEventListener('pointerdown', e => {
+    if (!live() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    cancelAnimationFrame(camGlide); eat = false;
+    const p = at(e); pts.set(e.pointerId, p);
+    if (pts.size === 1) { camDrag = null; hold(e.pointerId, p); camDrag.slack = e.pointerType === 'mouse' ? 8 : 12; }
+    else if (pts.size === 2 && camDrag) {
+      const [p1, p2] = [...pts.values()], mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      camDrag.moved = true; a.classList.add('dragging'); clearTimeout(camSettle);
+      camDrag.pinch = { d: Math.max(20, Math.hypot(p1.x - p2.x, p1.y - p2.y)), z: cam.z, u: cam.x + (mx - a.clientWidth / 2) / cam.z, v: cam.y + (my - a.clientHeight / 2) / cam.z };
+    }
+  });
   addEventListener('pointermove', e => {
-    if (!drag) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    drag.moved = true; a.classList.add('dragging');
-    a.scrollLeft = drag.l - dx; a.scrollTop = drag.t - dy;
+    if (!camDrag || !pts.has(e.pointerId)) return;
+    const p = at(e), d = camDrag; pts.set(e.pointerId, p);
+    if (d.pinch) {
+      if (pts.size < 2) return;
+      const [p1, p2] = [...pts.values()], mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      cam.z = clampZ(d.pinch.z * Math.hypot(p1.x - p2.x, p1.y - p2.y) / d.pinch.d);
+      cam.x = d.pinch.u - (mx - a.clientWidth / 2) / cam.z; cam.y = d.pinch.v - (my - a.clientHeight / 2) / cam.z; cam.own = true;
+      placeCam(false); return;
+    }
+    if (e.pointerId !== d.id) return;
+    if (!d.moved) {                           // a press that wobbles a little is still a press
+      if (Math.hypot(p.x - d.sx, p.y - d.sy) < d.slack) return;
+      d.moved = true; d.sx = p.x; d.sy = p.y; a.classList.add('dragging');
+      try { a.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
+    cam.x = d.cx - (p.x - d.sx) / cam.z; cam.y = d.cy - (p.y - d.sy) / cam.z; cam.own = true;
+    placeCam(false);
+    d.trail.push({ t: e.timeStamp, x: p.x, y: p.y }); if (d.trail.length > 6) d.trail.shift();
   });
-  addEventListener('pointerup', () => {
-    if (drag && drag.moved) { const stop = e => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, { capture: true }), 0); }
-    drag = null; a.classList.remove('dragging');
-  });
+  const up = e => {
+    if (!pts.delete(e.pointerId) || !camDrag) return;
+    const d = camDrag;
+    if (d.pinch) {
+      if (pts.size >= 2) return;
+      commitZoom();
+      if (pts.size === 1) { const [[id, p]] = [...pts]; hold(id, p); return; }   // one finger stays down: carry on dragging
+      d.trail = [];
+    }
+    if (pts.size) return;
+    camDrag = null; a.classList.remove('dragging');
+    if (!d.moved) return;
+    eat = true; clearTimeout(eatT); eatT = setTimeout(() => { eat = false; }, 80);
+    const t = d.trail.filter(q => e.timeStamp - q.t < 90);
+    if (e.type !== 'pointerup' || t.length < 2) return;
+    const dt = t[t.length - 1].t - t[0].t || 1;
+    let vx = (t[t.length - 1].x - t[0].x) / dt, vy = (t[t.length - 1].y - t[0].y) / dt, last = performance.now();
+    if (Math.hypot(vx, vy) < 0.25) return;
+    const step = now => {                     // a flick carries on and slows down
+      const ms = Math.min(40, now - last), was = [cam.x, cam.y]; last = now;
+      cam.x -= vx * ms / cam.z; cam.y -= vy * ms / cam.z; placeCam(false);
+      const f = Math.exp(-ms / 280); vx *= f; vy *= f;
+      if (Math.hypot(vx, vy) > 0.03 && (cam.x !== was[0] || cam.y !== was[1])) camGlide = requestAnimationFrame(step);
+    };
+    camGlide = requestAnimationFrame(step);
+  };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  a.addEventListener('click', e => { if (eat) { eat = false; e.stopPropagation(); e.preventDefault(); } }, true);   // letting go after a drag never places a mark
+  a.addEventListener('wheel', e => {
+    if (!live()) return;
+    e.preventDefault(); cancelAnimationFrame(camGlide);
+    const k = e.deltaMode === 1 ? 18 : 1;
+    if (e.ctrlKey || e.metaKey) { zoomAt(cam.z * Math.exp(-e.deltaY * k * 0.01), at(e), false); return; }
+    let dx = e.deltaX * k, dy = e.deltaY * k; if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    cam.x += dx / cam.z; cam.y += dy / cam.z; cam.own = true; placeCam(false);
+  }, { passive: false });
+  a.addEventListener('gesturestart', e => { if (live()) e.preventDefault(); });   // Safari: the page itself must not zoom
 }
 
 // Nested noughts and crosses: nine small boards inside a big one.
@@ -1082,84 +1284,124 @@ function renderTable(r, can) {
 }
 
 const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+let diceWas = { id: '', score: '' }, diceSpin = 0;
 function renderDice(r, can) {
   const die = $('die'), mine = can && r.turn === me;
   paint(die, `${r.turnId}:${r.rolls}:${r.die}`, () => {
-    const on = new Set(PIPS[r.die] || []);
-    for (let k = 0; k < 9; k++) die.append(el('i', on.has(k) ? 'on' : ''));
-    die.className = (r.die === 1 ? 'one' : '');
+    for (let k = 0; k < 9; k++) die.append(el('i'));
+    const show = n => { const on = new Set(PIPS[n] || []); [...die.children].forEach((p, k) => p.classList.toggle('on', on.has(k))); };
     die.setAttribute('aria-label', r.die ? `The die shows ${r.die}` : 'The die has not been rolled');
-    if (r.rolls) { void die.offsetWidth; die.classList.add('rolling'); }
+    clearInterval(diceSpin);
+    const rolled = r.rolls && diceWas.id === r.turnId;
+    die.className = '';
+    if (!rolled) { show(r.die); die.classList.toggle('one', r.die === 1); }
+    else {                                   // a real throw: the faces spin past, then it lands
+      let n = 0; void die.offsetWidth; die.classList.add('rolling'); beep([300, 420, 340, 460, 380], 0.05);
+      show(1 + Math.floor(Math.random() * 6));
+      diceSpin = setInterval(() => {
+        if (++n < 5) return show(1 + (n * 5 + r.rolls) % 6);
+        clearInterval(diceSpin); show(r.die);
+        if (r.die === 1) { die.classList.add('one', 'bust'); beep([196, 147], 0.12); if (navigator.vibrate) navigator.vibrate(60); } else beep([880], 0.05);
+      }, 70);
+    }
   });
-  $('pot').textContent = String(r.pot);
+  const pot = $('pot'), txt = String(r.pot);
+  if (pot.textContent !== txt) { const up = Number(txt) > Number(pot.textContent); pot.textContent = txt; pot.classList.remove('bump', 'drop'); void pot.offsetWidth; if (diceWas.id === r.turnId) pot.classList.add(up ? 'bump' : 'drop'); }
+  const sc = JSON.stringify(r.score);
+  if (diceWas.id === r.turnId && diceWas.score !== sc) beep([784, 1047], 0.07);
+  diceWas = { id: r.turnId, score: sc };
   $('diceBtns').hidden = !inRound(me) || r.over;
   $('rollBtn').disabled = !mine;
   $('bankBtn').disabled = !mine || r.pot === 0;
   $('bankBtn').textContent = r.pot && mine ? `Bank ${r.pot}` : 'Bank';
-  paint($('race'), JSON.stringify([r.score, r.pot, r.turn, r.over, S.seats]), box => {
+  paint($('race'), JSON.stringify([r.players, S.seats.map(s => s.name)]), box => {
     for (const p of r.players) {
-      const lane = el('div', 'lane ' + cOf(p)), bar = el('div', 'bar'), done = el('i'), risk = el('u');
-      const pct = v => Math.min(100, v / r.target * 100);
-      done.style.width = pct(r.score[p]) + '%';
-      risk.style.left = pct(r.score[p]) + '%';
-      risk.style.width = (p === r.turn && !r.over ? Math.min(100 - pct(r.score[p]), pct(r.pot)) : 0) + '%';
-      bar.append(done, risk);
-      lane.append(el('span', '', nameOf(p)), bar, el('b', '', String(r.score[p])));
+      const lane = el('div', 'lane ' + cOf(p)), bar = el('div', 'bar');
+      lane.dataset.p = p; bar.append(el('i'), el('u'));
+      lane.append(el('span', '', who(p)), bar, el('b', '', ''));
       box.append(lane);
     }
   });
+  const pct = v => Math.min(100, v / r.target * 100);           // the lanes are moved, never rebuilt, so the bars glide
+  for (const lane of $('race').children) {
+    const p = Number(lane.dataset.p), done = lane.querySelector('i'), risk = lane.querySelector('u'), num = lane.querySelector('b');
+    done.style.width = pct(r.score[p]) + '%';
+    risk.style.left = pct(r.score[p]) + '%';
+    risk.style.width = (p === r.turn && !r.over ? Math.min(100 - pct(r.score[p]), pct(r.pot)) : 0) + '%';
+    if (num.textContent !== String(r.score[p])) num.textContent = String(r.score[p]);
+    lane.classList.toggle('turn', p === r.turn && !r.over);
+  }
 }
 
 /* hold'em */
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const STREETS = ['Pre-flop', 'Flop', 'Turn', 'River'];
 let pkSeen = { k: '', n: 0 };   // how many shared cards were already on the table, so only new ones are dealt in
+let pkWas = { k: '', log: 0, pot: 0 };   // what the last drawing of the table showed, so only what is new moves and sounds
 // A row of n cards: faces where known, empty places on the board (cards is an array), backs for a hidden hand (cards is null).
 function cardRow(cards, n, cls, fresh = 99, mark = null) {
   const row = el('div', 'cards' + (cls ? ' ' + cls : ''));
   for (let k = 0; k < n; k++) {
     const c = cards ? cards[k] : undefined;
-    if (c === undefined) { row.append(el('span', 'pcard ' + (cards ? 'slot' : 'back'))); continue; }
+    if (c === undefined) { const x = el('span', 'pcard ' + (cards ? 'slot' : 'back') + (!cards && k >= fresh ? ' new' : '')); x.style.setProperty('--k', Math.max(0, k - fresh)); row.append(x); continue; }
     const su = Math.floor(c / 13), card = el('span', 'pcard' + (su === 1 || su === 2 ? ' red' : '') + (k >= fresh ? ' new' : '') + (mark && mark(c) ? ' hit' : ''));
+    card.style.setProperty('--k', Math.max(0, k - fresh));
     card.append(el('b', '', RANKS[c % 13]), el('i', '', SUITS[su]));
     card.setAttribute('aria-label', `${RANKS[c % 13]} of ${['spades', 'hearts', 'diamonds', 'clubs'][su]}`);
     row.append(card);
   }
   return row;
 }
+// One player at a card table: name, chips, what they just did, and the chips they have pushed forward.
+function podOf(p, o) {
+  const d = el('div', `pod ${cOf(p)}` + (o.active ? ' active' : '') + (o.dim ? ' dim' : '') + (o.won ? ' won' : '') + (o.acted ? ' acted' : '') + (p === me ? ' me' : '') + (seatOf(p) && !seatOf(p).on ? ' off' : ''));
+  d.dataset.seat = p;
+  const nm = el('span', 'nm'); nm.append(el('span', '', who(p)));
+  if (o.dealer) { const k = el('i', 'dl', 'D'); k.title = 'Dealer button'; nm.append(k); }
+  d.append(nm, el('b', 'score', String(o.score)), el('em', 'tag', seatOf(p) && !seatOf(p).on ? 'away' : o.tag || ''));
+  if (o.bet) d.append(el('u', 'chip', String(o.bet)));
+  return d;
+}
 function renderPoker(r, can) {
   const box = $('pokerPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.phase === 'bet' && r.turn === me, res = r.res;
   const key = `${handKey(r)}:${r.street}:${r.cur}:${r.turn}`;
   if (pkAmt.k !== key) pkAmt = { k: key, n: myTurn ? pkLimits(r).min : 0 };
   paint(box, JSON.stringify([r, mine, myTurn, can, S.seats, me]), () => {
-    // the table: stacks, bets, the dealer button and what each player last did
-    const seats = el('div', 'pkSeats' + (myTurn ? ' acting' : ''));
-    for (const p of r.players) {
+    const hk = handKey(r), same = pkWas.k === hk, fresh = same ? r.log.slice(pkWas.log) : [], acted = new Set(fresh.map(e => e.p));
+    const newBoard = pkSeen.k === hk ? pkSeen.n : 0, dealtNow = !same && !res;
+    const pod = p => {
       const dealt = r.in.includes(p), last = r.log.filter(e => e.p === p && e.st === r.street).pop(), net = res ? res.net[p] : 0;
-      const did = !last ? '' : last.a === 'sb' || last.a === 'bb' ? 'blind' : last.a === 'check' ? 'check' : last.a === 'call' ? 'call' : last.a === 'bet' ? 'bet' : last.a === 'raise' ? 'raise' : '';
-      const tag = !dealt ? 'out' : r.folded[p] ? 'folded' : res ? (net > 0 ? `+${net}` : res.shown ? res.kinds[p] : '') : r.allin[p] ? 'all in' : r.turn === p ? 'to act' : did;
-      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !res ? ' turn' : '') + (!dealt || r.folded[p] ? ' dim' : '') + (net > 0 ? ' won' : ''));
-      const nm = el('span', 'nm', who(p));
-      if (p === r.btn) { const k = el('i', 'dl', 'D'); k.title = 'Dealer button'; nm.append(k); }
-      d.append(nm, el('b', '', String(r.stack[p])), el('em', '', tag));
-      if (r.bet[p] > 0 && !res) d.append(el('u', '', String(r.bet[p])));
-      if (p !== me && dealt && !r.folded[p]) d.append(cardRow(res && res.shown ? res.shown[p] : null, 2, 'mini'));
-      seats.append(d);
+      const did = !last ? '' : last.a === 'sb' || last.a === 'bb' ? 'blind' : ['check', 'call', 'bet', 'raise'].includes(last.a) ? last.a : '';
+      const made = p === me && mine && r.board.length >= 3 ? evalHand(mine.concat(r.board)).name : '';
+      const tag = !dealt ? 'out' : r.folded[p] ? 'folded' : res ? (net > 0 ? `+${net}` : res.shown ? res.kinds[p] : '') : r.allin[p] ? 'all in' : made || (r.turn === p ? (p === me ? 'your turn' : 'thinking') : did);
+      return podOf(p, { active: isActive(r, p) && seatOf(p) && seatOf(p).on, dim: !dealt || r.folded[p], won: net > 0, acted: acted.has(p), dealer: p === r.btn, score: r.stack[p], tag, bet: !res && r.bet[p] > 0 ? r.bet[p] : 0 });
+    };
+    // the table: the others along the far edge, the shared cards and the pot in the middle, my own hand nearest me
+    const at = r.players.indexOf(me), felt = el('div', 'felt'), opps = el('div', 'opps');
+    for (const p of (at < 0 ? r.players : [...r.players.slice(at + 1), ...r.players.slice(0, at)])) {
+      const d = pod(p), dealt = r.in.includes(p), cr = cardRow(res && res.shown && dealt && !r.folded[p] ? res.shown[p] : null, 2, 'mini', res && res.shown && same ? 0 : dealtNow ? 0 : 99);
+      if (!dealt || r.folded[p]) cr.classList.add('gone');
+      d.append(cr); opps.append(d);
     }
-    box.append(seats);
-
-    // the shared cards and the pot, with my own two cards beside them
-    const centre = el('div', 'pkCentre'), table = el('div', 'pkTable');
-    table.append(el('p', 'pkInfo', `Hand ${r.handNo}${r.limit ? ' of ' + r.limit : ''} · Blinds ${r.sb}/${r.bb} · ${res ? (res.shown ? 'Showdown' : 'Hand over') : STREETS[r.street]}`),
-      cardRow(r.board, 5, 'board', pkSeen.k === handKey(r) ? pkSeen.n : 0), el('p', 'pkPot', `Pot ${r.pot}`));
-    pkSeen = { k: handKey(r), n: r.board.length };
-    if (playing && r.in.includes(me)) {
-      const own = el('div', 'pkMine' + (r.folded[me] ? ' dim' : ''));
-      own.append(el('p', 'pkInfo', 'Your cards'), cardRow(mine || null, 2), el('p', 'pkHave', mine && r.board.length >= 3 ? cap(evalHand(mine.concat(r.board)).name) : r.folded[me] ? 'Folded' : ''));
-      centre.append(own);
+    opps.dataset.n = opps.children.length;
+    const mid = el('div', 'mid'), pot = el('p', 'pkPot' + (same && r.pot !== pkWas.pot ? ' bump' : ''));
+    pot.append(el('i'), el('span', '', `Pot ${r.pot}`));
+    mid.append(el('p', 'pkInfo', `Hand ${r.handNo}${r.limit ? ' of ' + r.limit : ''} · Blinds ${r.sb}/${r.bb} · ${res ? (res.shown ? 'Showdown' : 'Hand over') : STREETS[r.street]}`), cardRow(r.board, 5, 'board', newBoard), pot);
+    felt.append(opps, mid);
+    if (at >= 0) {
+      const own = el('div', 'mine'), d = pod(me), dealt = r.in.includes(me);
+      if (dealt) own.append(cardRow(mine || null, 2, 'hole' + (r.folded[me] ? ' gone' : ''), mine && pkWas.mine !== hk && !res ? 0 : 99));
+      own.append(d);
+      felt.append(own);
     }
-    centre.append(table);
-    box.append(centre);
+    box.append(felt);
+    if (same) {                       // what just happened is heard as well as seen
+      const e = fresh[fresh.length - 1];
+      if (r.board.length > newBoard) beep([880, 990], 0.035);
+      else if (e) beep(e.a === 'fold' ? [196] : e.a === 'check' ? [330, 330] : [1245, 1480], 0.04);
+    } else if (dealtNow) beep([880, 990, 1100], 0.03);
+    pkSeen = { k: hk, n: r.board.length };
+    pkWas = { k: hk, log: r.log.length, pot: r.pot, mine: mine ? hk : pkWas.mine };
 
     const acts = el('div', 'pkActs');
     const B = (cls, a, text) => { const b = el('button', cls, text); b.type = 'button'; b.dataset.a = a; return b; };
@@ -1178,14 +1420,13 @@ function renderPoker(r, can) {
       if (may) { const go = B('', 'raise', pkAmt.n === L.max ? `All in ${pkAmt.n}` : r.cur ? `Raise to ${pkAmt.n}` : `Bet ${pkAmt.n}`); go.id = 'pkGo'; row.append(go); }
       acts.append(row);
     } else if (res && !r.over && playing) { const b = B('', 'deal', 'Deal the next hand'); b.disabled = !can; acts.append(b); }
-    if (acts.children.length) box.append(acts);
-
-    const said = r.log.slice(-4).map(e => `${nameOf(e.p)} ${pkSay(e)}`);
-    if (said.length) box.append(el('p', 'pkLog', said.join(' · ')));
+    else acts.append(el('p', 'pkLog', r.log.slice(-3).map(e => `${who(e.p)} ${e.p === me ? pkSay(e).replace(/^(\w+?)s\b/, '$1').replace('and is all', 'and are all') : pkSay(e)}`).join(' · ')));
+    box.append(acts);
   });
 }
 
 const bySuitRank = (a, b) => b % 13 - a % 13 || a - b;
+let lrWas = { k: '', log: 0 };
 function renderLiars(r, can) {
   const box = $('liarsPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.phase === 'bid' && r.turn === me, res = r.res, b = r.bid;
   const key = `${handKey(r)}:${b ? b.n + '-' + b.k : ''}:${r.turn}`;
@@ -1194,28 +1435,35 @@ function renderLiars(r, can) {
     lrPick = { key, n: m.n, k: m.k };
   }
   paint(box, JSON.stringify([r, mine, myTurn, can, lrPick, S.seats, me]), () => {
-    const seats = el('div', 'pkSeats');
-    for (const p of r.players) {
+    const hk = handKey(r), same = lrWas.k === hk, news = same ? r.log.slice(lrWas.log) : [], said = news[news.length - 1];
+    const pod = p => {
       const dealt = r.in.includes(p), last = r.log.filter(e => e.p === p).pop();
-      const tag = !dealt ? 'out' : res ? (res.winner === p ? `+${(res.pay || 0) + res.pot}` : res.loser === p ? `−${res.pay}` : '') : r.turn === p ? 'to act' : !last ? '' : last.a === 'bid' ? `bid ${last.n} × ${RANKS[last.k]}` : last.a === 'pass' ? 'passed' : '';
-      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !res ? ' turn' : '') + (!dealt ? ' dim' : '') + (res && res.winner === p ? ' won' : ''));
-      d.append(el('span', 'nm', who(p)), el('b', '', String(r.chips[p])), el('em', '', tag));
-      seats.append(d);
-    }
-    box.append(seats);
-
-    const table = el('div', 'pkTable lrTable');
-    table.append(el('p', 'pkInfo', `Round ${r.handNo} · ${r.cards} cards in play${r.wild ? ' · twos wild' : ''}${r.pot ? ` · pot ${r.pot}` : ''}`));
-    if (b) table.append(el('p', 'lrBid', `At least ${bidText(b)}`), el('p', 'lrBy', `${b.p === me ? 'you say' : nameOf(b.p) + ' says'}`));
-    else table.append(el('p', 'lrBid none', 'No bid yet'));
+      const tag = !dealt ? 'out' : res ? (res.winner === p ? `+${(res.pay || 0) + res.pot}` : res.loser === p ? `−${res.pay}` : '') : r.turn === p ? (p === me ? 'your turn' : 'thinking') : !last ? '' : last.a === 'bid' ? `bid ${last.n} × ${RANKS[last.k]}` : last.a === 'pass' ? 'passed' : '';
+      return podOf(p, { active: isActive(r, p) && seatOf(p) && seatOf(p).on, dim: !dealt, won: !!res && res.winner === p, acted: !!said && said.p === p, score: r.chips[p], tag });
+    };
+    const shown = !!(res && res.shown), at = shown ? -1 : r.players.indexOf(me), felt = el('div', 'felt lr' + (shown ? ' show' : '')), opps = el('div', 'opps');
+    const dealMine = !!mine && lrWas.mine !== hk && !res;
+    for (const p of (at < 0 ? r.players : [...r.players.slice(at + 1), ...r.players.slice(0, at)])) opps.append(pod(p));
+    opps.dataset.n = opps.children.length;
+    const mid = el('div', 'mid');
+    if (!shown) mid.append(el('p', 'pkInfo', `Round ${r.handNo} · ${r.cards} cards in play${r.wild ? ' · twos wild' : ''}${r.pot ? ` · pot ${r.pot}` : ''}`));
+    if (shown) mid.append(el('p', 'pkInfo', `The bid was at least ${bidText(b)}`));
+    else if (b) mid.append(el('p', 'lrBid' + (said && said.a === 'bid' ? ' new' : ''), `At least ${bidText(b)}`), el('p', 'lrBy', `${b.p === me ? 'you say' : nameOf(b.p) + ' says'}`));
+    else mid.append(el('p', 'lrBid none', 'No bid yet'));
     if (res && res.shown) {                      // a call: every hand face up, the counted cards lit
       const all = el('div', 'lrShow');
-      for (const p of r.in) { const row = el('div', 'lrRow ' + cOf(p)); row.append(el('span', '', who(p)), cardRow(res.shown[p].slice().sort(bySuitRank), 5, 'mini', 99, c => liarsHit(r, c, b.k))); all.append(row); }
-      table.append(all, el('p', 'pkPot', `${res.count} ${rankWord(b.k, res.count)} · ${res.ok ? 'true' : 'bluff'}`));
+      for (const p of r.in) { const row = el('div', 'lrRow ' + cOf(p)); row.append(el('span', '', who(p)), cardRow(res.shown[p].slice().sort(bySuitRank), 5, 'mini', same ? 0 : 99, c => liarsHit(r, c, b.k))); all.append(row); }
+      mid.append(all, el('p', 'pkPot', `${res.count} ${rankWord(b.k, res.count)} · ${res.ok ? 'true' : 'bluff'}`));
     }
-    box.append(table);
-
-    if (mine && !(res && res.shown)) { const own = el('div', 'lrMine'); own.append(el('p', 'pkInfo', 'Your cards'), cardRow(mine.slice().sort(bySuitRank), mine.length, '', 99, b ? c => liarsHit(r, c, b.k) : null)); box.append(own); }
+    felt.append(opps, mid);
+    if (at >= 0) {
+      const own = el('div', 'mine');
+      if (mine) own.append(cardRow(mine.slice().sort(bySuitRank), mine.length, 'hole', dealMine ? 0 : 99, b ? c => liarsHit(r, c, b.k) : null));
+      own.append(pod(me)); felt.append(own);
+    }
+    box.append(felt);
+    if (said) beep(said.a === 'bid' ? [660, 880] : said.a === 'pass' ? [330] : [523, 392, 523], 0.05); else if (dealMine) beep([880, 990, 1100], 0.03);
+    lrWas = { k: hk, log: r.log.length, mine: mine ? hk : lrWas.mine };
 
     const acts = el('div', 'pkActs');
     const B = (cls, a, text) => { const x = el('button', cls, text); x.type = 'button'; x.dataset.a = a; return x; };
@@ -1232,9 +1480,8 @@ function renderLiars(r, can) {
       row.append(go);
       acts.append(pickRow, row);
     } else if (res && !r.over && playing) { const x = B('', 'deal', 'Deal the next round'); x.disabled = !can; acts.append(x); }
-    if (acts.children.length) box.append(acts);
-    const said = r.log.slice(-5).map(e => `${nameOf(e.p)} ${e.a === 'bid' ? 'bids ' + bidText(e) : e.a === 'pass' ? 'passes' : 'calls'}`);
-    if (said.length) box.append(el('p', 'pkLog', said.join(' · ')));
+    else acts.append(el('p', 'pkLog', r.log.slice(-3).map(e => `${who(e.p)} ${e.p === me ? (e.a === 'bid' ? 'bid ' + bidText(e) : e.a === 'pass' ? 'pass' : 'call') : e.a === 'bid' ? 'bids ' + bidText(e) : e.a === 'pass' ? 'passes' : 'calls'}`).join(' · ')));
+    box.append(acts);
   });
 }
 
@@ -1247,30 +1494,30 @@ function handGroups(cards, lit) {
   }
   return row;
 }
+let stWas = { k: '', log: 0 };
 function renderSets(r, can) {
   const box = $('setsPanel'), playing = inRound(me), mine = playing ? myCards(r) : null, myTurn = can && r.turn === me && !!mine, a = r.ask;
   const key = `${handKey(r)}:${r.turn}:${a ? a.stage : 0}`, foes = r.players.filter(p => p !== me && r.count[p] > 0);
   if (stPick.key !== key) stPick = { key, to: foes.includes(stPick.to) ? stPick.to : foes.length === 1 ? foes[0] : null, k: null, s: [] };
   paint(box, JSON.stringify([r, mine, myTurn, can, stPick, S.seats, me]), () => {
-    const seats = el('div', 'pkSeats');
-    for (const p of r.players) {
-      const d = el('div', `pkSeat ${cOf(p)}` + (r.turn === p && !r.over ? ' turn' : '') + (r.over && r.winners.includes(p) ? ' won' : ''));
-      d.append(el('span', 'nm', who(p)), el('b', '', '★'.repeat(r.pts[p]) || '–'), el('em', '', `${r.count[p]} ${r.count[p] === 1 ? 'card' : 'cards'}${a && a.to === p ? ' · asked' : ''}`));
-      seats.append(d);
-    }
-    box.append(seats);
+    const hk = r.turnId, same = stWas.k === hk, news = same ? r.log.length - stWas.log : 0, said = news > 0 ? r.log[r.log.length - 1] : null;
+    const felt = el('div', 'felt st'), opps = el('div', 'opps');
+    for (const p of r.players) opps.append(podOf(p, { active: isActive(r, p) && seatOf(p) && seatOf(p).on, won: r.over && r.winners.includes(p), acted: !!said && said.p === p, score: r.pts[p],
+      tag: `${r.count[p]} ${r.count[p] === 1 ? 'card' : 'cards'}${a && a.to === p ? ' · asked' : ''}` }));
+    opps.dataset.n = opps.children.length;
+    const mid = el('div', 'mid');                // everything said so far: the whole game is in here
+    mid.append(el('p', 'pkInfo', `First to ${r.goal} sets · ${r.stock} in the stock`));
+    const log = el('ol', 'stLog' + (said ? ' new' : ''));
+    for (const e of r.log.slice(-7)) log.append(el('li', (e.q === 'set' ? 'set ' : e.q === 'draw' ? 'draw ' : e.yes ? 'yes ' : 'no ') + cOf(e.p), setsLine(e)));
+    if (!log.children.length) log.append(el('li', 'draw', 'Nobody has asked anything yet.'));
+    mid.append(log);
+    felt.append(opps, mid);
+    if (mine) { const own = el('div', 'mine'); own.append(handGroups(mine, a && r.turn === me ? a.k : stPick.k)); felt.append(own); }
+    box.append(felt);
+    if (said) beep(said.q === 'set' ? [659, 880, 1047] : said.q === 'draw' ? [330] : said.yes ? [660, 880] : [392, 330], 0.05);
+    stWas = { k: hk, log: r.log.length };
 
-    const table = el('div', 'pkTable stTable');                // everything said so far: the whole game is in here
-    table.append(el('p', 'pkInfo', `First to ${r.goal} sets · ${r.stock} in the stock`));
-    const said = el('ol', 'stLog');
-    for (const e of r.log.slice(-7)) said.append(el('li', (e.q === 'set' ? 'set ' : e.q === 'draw' ? 'draw ' : e.yes ? 'yes ' : 'no ') + cOf(e.p), setsLine(e)));
-    if (!said.children.length) said.append(el('li', 'draw', 'Nobody has asked anything yet.'));
-    table.append(said);
-    box.append(table);
-
-    if (mine) { const own = el('div', 'lrMine'); own.append(el('p', 'pkInfo', 'Your cards'), handGroups(mine, a && r.turn === me ? a.k : stPick.k)); box.append(own); }
-
-    const acts = el('div', 'pkActs');
+    const acts = el('div', 'pkActs' + (r.players.length > 2 ? ' who' : ''));
     if (myTurn && !a) {
       if (foes.length > 1) { const who2 = el('div', 'stWho'); who2.append(el('span', '', 'Ask')); for (const p of foes) { const x = el('button', (p === stPick.to ? 'on ' : '') + cOf(p), nameOf(p)); x.type = 'button'; x.dataset.to = p; x.setAttribute('aria-pressed', String(p === stPick.to)); who2.append(x); } acts.append(who2); }
       const ranks = el('div', 'lrRanks');
@@ -1289,7 +1536,8 @@ function renderSets(r, can) {
       go.type = 'button'; go.dataset.a = 'suits'; go.disabled = stPick.s.length !== a.n;
       acts.append(row, go);
     }
-    if (acts.children.length) box.append(acts);
+    else if (!r.over && r.turn !== me) acts.append(el('p', 'pkWait', `Waiting for ${nameOf(r.turn)}`));
+    box.append(acts);
   });
 }
 
@@ -1363,7 +1611,7 @@ function renderGuess(r) {
   if (showOpp) for (const p of r.players) {
     if (p === me) continue;
     const ob = r.boards[p], t = nextP(r, p), box = el('div', 'opp ' + cOf(p));
-    box.append(el('p', 'lbl', r.players.length === 2 && playing ? `${nameOf(p)}'s guesses` : `${nameOf(p)} → ${t === me ? 'you' : nameOf(t)}`));
+    box.append(el('p', 'lbl', r.players.length === 2 && playing ? nameOf(p) : `${nameOf(p)} → ${t === me ? 'you' : nameOf(t)}`));
     for (let k = 0; k < (isCode ? ob.guesses.length : T); k++) {
       const gu = ob.guesses[k], row = el('div', 'mrow');
       if (isCode) row.append(el('span', 'mnum', `${k + 1}.`), counts(gu.marks, true));

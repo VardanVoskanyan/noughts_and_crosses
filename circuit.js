@@ -245,11 +245,11 @@ function ctStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still racing') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Steer with the arrows, hold Gas to drive, brake before the bends.' : 'Arrow keys or WASD to drive, Space or Shift for boost. Brake before the bends: too fast and you slide wide.';
+  const hint = coarse() ? 'Steer with the arrows, hold Gas, brake before bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
-  return { status: playing ? `${r.laps} laps: stay on the road and carry your speed` : 'Race in progress', detail: playing ? 'Drifting and tucking in behind another car fill the boost bar.' : times, tone: playing ? 'mine' : '' };
+  return { status: playing ? `${r.laps} laps: stay on the road` : 'Race in progress', detail: playing ? 'Drifting and slipstreaming fill the boost bar.' : times, tone: playing ? 'mine' : '' };
 }
 function ctSub(r, s) {
   if (r.fin[s.id] !== undefined) return secs(r.fin[s.id]);

@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 27;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 28;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -48,7 +48,7 @@ const GAMES = {
            help: 'Take turns placing your mark. The first to get three in a line (across, down or diagonal) wins the round. The starter alternates each round.',
            modes: [
              { id: 'classic', label: 'Classic', blurb: '3 by 3, three in a line.' },
-             { id: 'nested', label: 'Nested', blurb: 'Nine boards in one. Your move decides where the other player goes next.', kind: 'nest',
+             { id: 'nested', label: 'Nested', blurb: 'Nine boards in one. Your move picks their next board.', kind: 'nest',
                help: 'The big board is made of nine small boards. Your mark\'s position inside a small board decides which small board the other player must play in next: play in the top-right square and they go to the top-right board. If that board is already decided, they may play anywhere. Win a small board with three in a line; win the round with three small boards in a line. If nobody manages that, whoever won more small boards wins.' },
              { id: 'fade', label: 'Vanishing', blurb: 'Three marks each. Place a fourth and your oldest disappears.',
                help: 'Classic rules on a 3 by 3 board, but each player can only have three marks down. When you place a fourth, your oldest mark disappears (it is shown faded when it is next to go). There are no draws: play until someone gets three in a line.' },
@@ -60,12 +60,12 @@ const GAMES = {
            modes: [
              { id: 'classic', label: 'Classic', blurb: '15 by 15 board.' },
              { id: 'large', label: 'Large', blurb: '23 by 23: more room for long plans.',
-               help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. On a small screen you can scroll around the board.' },
+               help: 'Take turns placing your mark on a 23 by 23 board. The first to get five in a line (across, down or diagonal) wins the round. If the board does not fit your screen, drag to move around it and pinch to zoom.' },
              { id: 'points', label: 'Keep going', blurb: 'Open board. A five scores a point and play carries on to the number of lines you choose.', open: true,
                goal: { label: 'Play to', unit: 'lines', values: [1, 3, 5, 10], def: 3, min: 1, max: 50 },
-               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. The board is open: it grows whenever play gets near an edge. Drag or scroll to move around, and use the buttons in the corner to zoom or jump to the last move.' },
+               help: 'Nobody wins on the first five. Every line of five (across, down or diagonal) scores a point and play carries on until someone reaches the number of lines you chose. Making a scored line longer does not score again, but its marks can be part of a new line in another direction. The board is open: it grows whenever play gets near an edge. Drag to move around; pinch, or use the buttons in the corner, to zoom or jump to the last move.' },
              { id: 'endless', label: 'Endless', blurb: 'Open board that grows whenever play gets near an edge. First five wins.', open: true,
-               help: 'The board is open: whenever a mark is placed near an edge it grows on every side, so you can never be cornered. The first to get five in a line wins. Drag or scroll to move around, and use the buttons in the corner to zoom or jump to the last move.' },
+               help: 'The board is open: whenever a mark is placed near an edge it grows on every side, so you can never be cornered. The first to get five in a line wins. Drag to move around; pinch, or use the buttons in the corner, to zoom or jump to the last move.' },
            ] },
   four:  { label: 'Four in a row', kind: 'board', max: 4, hue: 'var(--accent)', blurb: 'Drop discs, connect four.',
            help: 'Take turns dropping a disc into a column; it falls to the lowest free space. The first to get four in a line (across, down or diagonal) wins the round. With three or four players the board is 9 by 7.',
@@ -100,12 +100,12 @@ const GAMES = {
              { id: 'turbo', label: 'Turbo', blurb: '600 chips each, blinds rise every three hands. Short and sharp.' },
              { id: 'fixed', label: 'Set of hands', blurb: '1,000 chips each, blinds stay at 10 and 20. Most chips at the end wins.', goal: { label: 'Play', unit: 'hands', values: [8, 12, 20], def: 12, min: 2, max: 60 } },
            ] },
-  liars: { label: 'Liar\'s Count', kind: 'liars', max: 4, hue: 'var(--p3)', blurb: 'Bid on the cards in every hand at once. Raise, call the bluff, or pay to pass.',
+  liars: { label: 'Liar\'s Count', kind: 'liars', max: 4, hue: 'var(--p3)', blurb: 'Bid on all the hands at once. Raise, call the bluff or pass.',
            help: 'Everyone gets five cards only they can see and starts with 12 chips. Players take turns bidding on all the hands together: "at least four jacks among us". On your turn you must do one of three things. Raise: bid a higher count, or the same count of a higher rank. Call: every hand is shown and the cards are counted; if the bid was true the caller pays the bidder, otherwise the bidder pays the caller. The price is the count that was bid, so bold bids are expensive to get wrong. Pass: pay one chip into the pot and stay out of it. The winner of a call also takes the pot; if everyone passes, the bidder takes it without showing anything. Then new cards are dealt and whoever lost starts. A player with no chips is out, and the last one with chips wins.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'Only the rank you name counts.' },
                    { id: 'wild', label: 'Twos wild', blurb: 'Every two counts as any rank, so bids run higher.',
                      help: 'Classic rules, with one change: every two counts as whatever rank was bid, so there are up to eight of each rank in the deck. Twos themselves cannot be bid. Everyone gets five cards and 12 chips. On your turn raise the bid, call it, or pay one chip to pass. When a bid is called all hands are shown: the loser pays the winner the count that was bid, and the winner takes the pot. The last player with chips wins.' }] },
-  sets:  { label: 'Four of a Kind', kind: 'sets', max: 4, hue: 'var(--p1)', blurb: 'Question the others out of their cards: which rank, how many, which suits.',
+  sets:  { label: 'Four of a Kind', kind: 'sets', max: 4, hue: 'var(--p1)', blurb: 'Question the others out of their cards: rank, count, suits.',
            help: 'Everyone gets five cards. On your turn pick a player and a rank you hold yourself, and question them in three steps. First: do you have any? If so: how many? If you are right: which suits? Get all three right and you take those cards and question again, the same player or another. Any wrong answer ends your turn and you draw a card from the stock. Everyone hears every question and every answer, so listen: a player who asks for kings holds a king. Collect all four cards of a rank to score a set; those cards are shuffled back into the stock. The first to the number of sets you chose wins.',
            modes: [{ id: 'classic', label: 'Classic', blurb: '36 cards, six up to ace.', goal: { label: 'Play to', unit: 'sets', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
                    { id: 'full', label: 'Full deck', blurb: 'All 52 cards: more ranks to keep track of.', goal: { label: 'Play to', unit: 'sets', values: [2, 3, 5], def: 3, min: 1, max: 9 } }] },
@@ -127,12 +127,12 @@ const GAMES = {
              { id: 'wrap', label: 'No walls', blurb: 'Leave by one edge and come back on the opposite one.', goal: { label: 'Play to', unit: 'points', values: [3, 5, 10], def: 5, min: 1, max: 50 },
                help: 'Everyone moves at once and never stops. You leave a trail behind you, and touching any trail (yours included) puts you out of the heat. There are no walls: leave by one edge and you come back on the opposite one. The last one still moving scores a point; heats follow one another until someone reaches the number of points you chose. Steer with the arrow keys or WASD. On a phone, swipe in the direction you want to go, or tap the left or right side of the arena to turn that way.' },
            ] },
-  circuit: { label: 'Circuit', kind: 'circuit', max: 4, hue: 'var(--p1)', blurb: 'A real lap race: brake, turn in, slide wide if you get it wrong.',
+  circuit: { label: 'Circuit', kind: 'circuit', max: 4, hue: 'var(--p1)', blurb: 'A real lap race: brake, turn in, or slide wide.',
            help: 'A top-down lap race on a closed track, everyone at once. Your car has real grip: go into a bend too fast and it slides wide onto the run-off, where you crawl, or into the barrier. Brake before the bend, turn in, and get back on the power on the way out. Pick a car on the grid: Agile turns best, Fast has the top speed but needs earlier braking. The boost bar fills while you drift on the road and while you sit close behind another car, which also gives you a tow. Laps only count if you go all the way round. Fastest total time wins; once the first car finishes the rest have 15 seconds. Keys: arrows or WASD to steer, drive and brake, Space or Shift for boost. On a phone use the buttons under the track.',
            modes: [{ id: 'harbour', label: 'Harbour', blurb: 'Flowing bends and one tight chicane.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
                    { id: 'hairpins', label: 'Hairpins', blurb: 'Technical: braking decides it.', goal: { label: 'Race', unit: 'laps', values: [2, 3, 5], def: 3, min: 1, max: 9 } },
                    { id: 'speedway', label: 'Speedway', blurb: 'Fast and wide open: slipstream to pass.', goal: { label: 'Race', unit: 'laps', values: [3, 5, 8], def: 5, min: 1, max: 9 } }] },
-  skyway: { label: 'Skyway', kind: 'obby', max: 4, hue: 'var(--p3)', blurb: 'A 3D obstacle course in the sky. Run, jump, do not fall.',
+  skyway: { label: 'Skyway', kind: 'obby', max: 4, hue: 'var(--p3)', blurb: 'A 3D obstacle course in the sky. Run, jump, stay on.',
            help: 'A 3D obstacle course raced by everyone at once: you see the other runners on the same course. Run and jump from platform to platform to the gold one at the end. Each stretch is a different problem: gaps, narrow beams, moving platforms and lifts, yellow tiles that drop away after you step on them, green pads that launch you, sweeping red bars to jump, and red blocks that send you back. Falling or touching red puts you back at the last checkpoint flag you reached, so the time you lose depends on how far you had got. Watch your shadow to judge a landing. Fastest time wins; once the first runner finishes the rest have 15 seconds. Keys: WASD or arrows to run, Space to jump (a tap is a short hop, holding it a full jump), drag the mouse or use Q and E to turn the camera. On a phone drag on the left side to run, drag on the right to look, and tap Jump.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'Eight stretches, a new course every time.' }, { id: 'sprint', label: 'Sprint', blurb: 'Five stretches.' }, { id: 'long', label: 'Marathon', blurb: 'Fourteen stretches.' }] },
   race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
@@ -221,6 +221,7 @@ let mySecret = null;    // { turnId, text }: stays in this browser until the rou
 let fleet = null;       // { turnId, ships, sel }: stays in this browser during a battle
 let undo = null;        // host only: { turnId, by, snap }, the round as it was before the last move
 const UNDO_KINDS = ['board', 'nest', 'rev', 'dots', 'gridlock'];   // games with nothing hidden and no luck
+let pairMem = { turnId: null, seen: new Map() };   // host only: the memory cards Milo has seen this round
 let deck = null;        // host only: where the memory cards are; only turned-over cards are sent
 let entry = [];         // characters typed for the current secret or guess
 let chatLog = [];
@@ -599,28 +600,91 @@ function hostSets(sid, d) {
 }
 const botDue = r => !isLive(r) && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
 
+// Milo on a board of lines (noughts and crosses, five in a row): every free square near the play is valued by the lines it
+// would make for Milo and the lines it would spoil for the others; the best one is played. No reading ahead, but no stray marks.
+function lineMove(r) {
+  const n = r.cols, rows = r.rows, need = r.need, cells = r.cells, foes = r.players.filter(p => p !== BOT_ID);
+  if (!r.gravity && !r.queue && cells.length <= 9 && foes.length === 1) {     // a 3 by 3 board is small enough to read to the end: Milo never loses it
+    const a = cells.slice(), foe = foes[0];
+    const look = (p, at, depth) => {
+      if (at >= 0 && findLine(a, n, rows, need, at)) return p === BOT_ID ? depth - 20 : 20 - depth;   // the player who just moved (not p) made a line
+      const free = []; a.forEach((c, i) => { if (c === -1) free.push(i); });
+      if (!free.length) return 0;
+      let best = p === BOT_ID ? -99 : 99;
+      for (const i of free) { a[i] = p; const v = look(p === BOT_ID ? foe : BOT_ID, i, depth + 1); a[i] = -1; best = p === BOT_ID ? Math.max(best, v) : Math.min(best, v); }
+      return best;
+    };
+    let pickAt = -1, top = -99;
+    a.forEach((c, i) => { if (c !== -1) return; a[i] = BOT_ID; const v = look(foe, i, 1) + Math.random() * 0.5; a[i] = -1; if (v > top) { top = v; pickAt = i; } });
+    if (pickAt >= 0) return pickAt;
+  }
+  const lands = x => { for (let y = rows - 1; y >= 0; y--) if (cells[y * n + x] === -1) return y; return -1; };   // where a dropped disc comes to rest
+  if (cells.every(c => c === -1)) return (r.gravity ? rows - 1 : Math.floor(rows / 2)) * n + Math.floor(n / 2);
+  const at = (x, y) => x < 0 || y < 0 || x >= n || y >= rows ? -2 : cells[y * n + x];
+  const worth = (x, y, p) => {
+    let sum = 0;
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      let len = 1, open = 0, room = 1;
+      for (const s of [1, -1]) {
+        let k = 1;
+        while (at(x + s * k * dx, y + s * k * dy) === p) { len++; k++; }
+        if (at(x + s * k * dx, y + s * k * dy) === -1) open++;
+        while (room < need && (c => c === -1 || c === p)(at(x + s * k * dx, y + s * k * dy))) { room++; k++; }
+      }
+      room += len - 1;
+      if (len >= need) { sum += 1e7; continue; }
+      if (room < need) continue;                                  // this line can never be finished
+      const gap = need - len;
+      sum += gap === 1 ? (open === 2 ? 2e5 : 2e4) : gap === 2 ? (open === 2 ? 6e3 : 500) : gap === 3 ? (open === 2 ? 200 : 20) : open;
+    }
+    return sum;
+  };
+  let best = -1, top = -1;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
+    if (cells[y * n + x] !== -1 || (r.gravity && lands(x) !== y)) continue;
+    let near = !!r.gravity;
+    for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) if (at(x + i, y + j) >= 0) { near = true; break; }
+    if (!near) continue;
+    let v = worth(x, y, BOT_ID) * 1.1 + Math.max(...foes.map(p => worth(x, y, p))) + Math.random() * 4;
+    if (r.gravity) { v += 3 - Math.abs(x - (n - 1) / 2); if (y > 0 && v < 1e6 && foes.some(p => worth(x, y - 1, p) >= 1e7)) v -= 5e4; }   // the middle is worth more; never hand over the square above
+    if (v > top) { top = v; best = y * n + x; }
+  }
+  return best >= 0 ? best : cells.indexOf(-1);
+}
 function botAction(r) {
   const pick = a => a.length ? a[rnd(a.length)] : null;
   switch (r.kind) {
     case 'board': {
-      if (r.gravity) return { i: pick(Array.from({ length: r.cols }, (_, i) => i).filter(i => r.cells[i] === -1)) };
-      const free = r.cells.map((c, i) => c === -1 ? i : -1).filter(i => i >= 0);
-      const winning = free.find(i => { const a = r.cells.slice(); a[i] = BOT_ID; return !!findLine(a, r.cols, r.rows, r.need, i); });
-      if (winning !== undefined) return { i: winning };
-      const foe = r.players.find(p => p !== BOT_ID), block = free.find(i => { const a = r.cells.slice(); a[i] = foe; return !!findLine(a, r.cols, r.rows, r.need, i); });
-      return { i: block !== undefined ? block : pick(free) };
+      return { i: r.gravity ? lineMove(r) % r.cols : lineMove(r) };   // a disc is dropped by naming its column
     }
     case 'nest': {
       const free = r.cells.map((c, i) => c === -1 && r.won[Math.floor(i / 9)] === -1 && (r.zone === -1 || r.zone === Math.floor(i / 9)) ? i : -1).filter(i => i >= 0);
       return { i: pick(free) };
     }
-    case 'rev': return { i: pick(revMoves(r.cells, BOT_ID)) };
-    case 'dots': {
-      const made = [];
-      for (const k of ['h', 'v']) r[k].forEach((o, i) => { if (o === -1) made.push({ i, k }); });
-      return pick(made);
+    case 'rev': {                               // most discs turned, with corners prized and the squares that give a corner away avoided
+      const N = Math.round(Math.sqrt(r.cells.length)), L = N - 1, edge = v => v === 0 || v === L;
+      let best = null, top = -1e9;
+      for (const i of revMoves(r.cells, BOT_ID)) {
+        const y = Math.floor(i / N), x = i % N, cx = x < N / 2 ? 0 : L, cy = y < N / 2 ? 0 : L, nearCorner = Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1;
+        let v = revFlips(r.cells, i, BOT_ID).length + Math.random();
+        if (edge(x) && edge(y)) v += 40; else if (nearCorner && r.cells[cy * N + cx] === -1) v -= x !== cx && y !== cy ? 18 : 8; else if (edge(x) || edge(y)) v += 4;
+        if (v > top) { top = v; best = i; }
+      }
+      return { i: best };
     }
-    case 'pairs': return { i: pick(r.faces.map((f, i) => f === -1 ? i : -1).filter(i => i >= 0)) };
+    case 'dots': {                              // close a box when one is on offer; otherwise never draw a box's third side if it can be helped
+      const sides = b => { const n = r.n, y = Math.floor(b / n), x = b % n; return (r.h[y * n + x] !== -1) + (r.h[(y + 1) * n + x] !== -1) + (r.v[y * (n + 1) + x] !== -1) + (r.v[y * (n + 1) + x + 1] !== -1); };
+      const take = [], safe = [], rest = [];
+      for (const k of ['h', 'v']) r[k].forEach((o, i) => { if (o !== -1) return; const s = dotsBoxes(r.n, k, i).map(sides); (s.includes(3) ? take : s.includes(2) ? rest : safe).push({ i, k }); });
+      return pick(take) || pick(safe) || pick(rest);
+    }
+    case 'pairs': {                             // Milo remembers most of the cards it has been shown, as a player would
+      if (pairMem.turnId !== r.turnId) pairMem = { turnId: r.turnId, seen: new Map() };
+      const down = r.faces.map((f, i) => f === -1 && r.owner[i] === -1 ? i : -1).filter(i => i >= 0), known = down.filter(i => pairMem.seen.has(i)), fresh = down.filter(i => !pairMem.seen.has(i));
+      if (r.open.length === 1) { const f = r.faces[r.open[0]], twin = known.find(i => pairMem.seen.get(i) === f); return { i: twin !== undefined ? twin : pick(fresh.length ? fresh : down) }; }
+      const pair = known.find(i => known.some(j => j !== i && pairMem.seen.get(j) === pairMem.seen.get(i)));
+      return { i: pair !== undefined ? pair : pick(fresh.length ? fresh : down) };
+    }
     case 'dice': return { a: r.pot === 0 || (r.pot < 12 && r.score[BOT_ID] + r.pot < r.target) ? 'roll' : 'bank' };
     case 'gridlock': {
       const at = r.pos[BOT_ID], y = Math.floor(at / r.n), x = at % r.n, free = [];
@@ -775,6 +839,8 @@ function hostPlay(sid, d) {
     case 'pairs': {
       if (!int(r.faces.length) || r.hold || r.faces[i] !== -1 || !deck || deck.turnId !== r.turnId) return;
       r.faces[i] = deck.cards[i]; r.open.push(i);
+      if (pairMem.turnId !== r.turnId) pairMem = { turnId: r.turnId, seen: new Map() };
+      if (Math.random() < 0.8) pairMem.seen.set(i, deck.cards[i]);      // one card in five slips Milo's mind
       if (r.open.length === 2) {
         const [a, b] = r.open;
         if (r.faces[a] === r.faces[b]) {

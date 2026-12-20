@@ -352,7 +352,7 @@ function obStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still running') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Run again');
-  const hint = coarse() ? 'Drag on the left to run, drag on the right to look around, and tap Jump.' : 'WASD or arrows to run, Space to jump (hold for a longer jump), drag the mouse (or Q and E) to turn the camera.';
+  const hint = coarse() ? 'Drag on the left to run, drag on the right to look around, and tap Jump.' : 'WASD or arrows to run, Space to jump (hold to jump further), drag to look around.';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };

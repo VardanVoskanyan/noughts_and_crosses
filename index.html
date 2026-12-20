@@ -1,18 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light" data-palette="neon" data-font="sleek">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#edf0fb">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
 <header>
   <h1><span class="logo"><i>✕</i><i>○</i></span><span class="brand">Noughts &amp; more</span></h1>
-  <div class="tools">
+  <div class="tools" id="tools">
     <span id="conn" class="pill">Not connected</span>
     <button id="themeBtn" type="button" class="icon" aria-label="Appearance" title="Appearance">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.5-.04-1-.12-1.47A7 7 0 0 1 12 3Z"/></svg>
@@ -96,7 +97,7 @@
 
         <div id="play" hidden>
           <div class="stagehead">
-            <button id="homeBtn" type="button" class="ghost">‹ Games</button>
+            <button id="homeBtn" type="button" class="ghost" aria-label="Back to the games"><b>‹</b><span> Games</span></button>
             <h2 id="gameTitle"></h2>
             <span id="gameMeta"></span>
             <button id="restartBtn" type="button" class="icon" aria-label="Restart round" title="Restart round">
@@ -116,6 +117,7 @@
             <button id="zoomIn" type="button" class="icon" aria-label="Zoom in">+</button>
             <button id="findLast" type="button" class="icon" aria-label="Go to the last move">◎</button>
           </div>
+          <div id="intro" hidden><b></b><span></span><em></em></div>
           <div id="arena">
           <div id="board" hidden></div>
           <div id="nest" hidden></div>
@@ -250,11 +252,10 @@
 </dialog>
 
 <dialog id="setup">
-  <div class="dlgHead"><span id="setupIcon"></span><div><h2 id="setupTitle"></h2><p id="setupWho"></p></div></div>
+  <div class="dlgHead"><span id="setupIcon"></span><div><h2 id="setupTitle"></h2><p id="setupWho"></p></div><button type="button" class="ghost" data-help>How to play</button></div>
   <div id="setupFacts" aria-label="Game details"></div>
   <div id="modes" role="radiogroup" aria-label="Game mode"></div>
   <div id="goalPick" hidden><span id="goalLabel"></span><div id="goalBtns"></div><label id="goalOwn">or <input id="goalInput" type="number" inputmode="numeric" aria-label="Your own number"></label></div>
-  <p id="setupHelp"></p>
   <div class="row">
     <button id="startBtn" type="button">Start</button>
     <button type="button" class="ghost" data-close>Cancel</button>
@@ -268,30 +269,30 @@
 </dialog>
 
 <dialog id="themeDlg">
-  <div class="themeTitle"><span>Aa</span><div><h2>Make it yours</h2><p>Choose a colour world and a type style.</p></div></div>
+  <div class="themeTitle"><span>Aa</span><div><h2>Make it yours</h2><p>Choose a colour world, light or dark, and a type style.</p></div></div>
   <section class="themeSection">
     <h3>Colour palette</h3>
     <div id="paletteChoices" class="choiceGrid">
-      <button type="button" data-palette="forest"><span class="swatch forest"><i></i><i></i><i></i><i></i></span><b>Forest</b><small>Pine, moss and fern</small></button>
-      <button type="button" data-palette="meadow"><span class="swatch meadow"><i></i><i></i><i></i><i></i></span><b>Meadow</b><small>Sage, leaf and sunshine</small></button>
-      <button type="button" data-palette="coast"><span class="swatch coast"><i></i><i></i><i></i><i></i></span><b>Coast</b><small>Teal, seafoam and sand</small></button>
-      <button type="button" data-palette="ember"><span class="swatch ember"><i></i><i></i><i></i><i></i></span><b>Ember</b><small>Tomato, mustard and blue</small></button>
+      <button type="button" data-palette="neon"><span class="swatch neon"><i></i><i></i><i></i><i></i></span><b>Neon</b><small>Cyan, violet and pink</small></button>
+      <button type="button" data-palette="aurora"><span class="swatch aurora"><i></i><i></i><i></i><i></i></span><b>Aurora</b><small>Mint, sky and lilac</small></button>
+      <button type="button" data-palette="solar"><span class="swatch solar"><i></i><i></i><i></i><i></i></span><b>Solar</b><small>Amber, coral and ice</small></button>
+      <button type="button" data-palette="ice"><span class="swatch ice"><i></i><i></i><i></i><i></i></span><b>Ice</b><small>Pale blue on graphite</small></button>
     </div>
   </section>
   <section class="themeSection">
     <h3>Room light</h3>
     <div id="modeChoices" class="segmented">
-      <button type="button" data-mode="light">☀ Day table</button>
-      <button type="button" data-mode="dark">☾ Night table</button>
+      <button type="button" data-mode="light">☀ Daylight</button>
+      <button type="button" data-mode="dark">☾ Dark</button>
     </div>
   </section>
   <section class="themeSection">
     <h3>Typeface</h3>
     <div id="fontChoices" class="fontChoices">
-      <button type="button" data-font="rounded"><b>Friendly</b><small>Soft and playful</small></button>
-      <button type="button" data-font="humanist"><b>Clear</b><small>Calm and familiar</small></button>
-      <button type="button" data-font="editorial"><b>Storybook</b><small>Warm and characterful</small></button>
-      <button type="button" data-font="mono"><b>Arcade</b><small>Digital and punchy</small></button>
+      <button type="button" data-font="sleek"><b>Sleek</b><small>Clean and precise</small></button>
+      <button type="button" data-font="rounded"><b>Soft</b><small>Rounded and friendly</small></button>
+      <button type="button" data-font="mono"><b>Terminal</b><small>Digital and exact</small></button>
+      <button type="button" data-font="classic"><b>Classic</b><small>A bookish serif</small></button>
     </div>
   </section>
   <div class="row"><button type="button" data-close>Done</button></div>
@@ -303,13 +304,13 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=27"></script>
-<script src="logic.js?v=27"></script>
-<script src="ui.js?v=27"></script>
-<script src="arcade.js?v=27"></script>
-<script src="circuit.js?v=27"></script>
-<script src="skyway.js?v=27"></script>
-<script src="relay.js?v=27"></script>
-<script src="net.js?v=27"></script>
+<script src="game.js?v=28"></script>
+<script src="logic.js?v=28"></script>
+<script src="ui.js?v=28"></script>
+<script src="arcade.js?v=28"></script>
+<script src="circuit.js?v=28"></script>
+<script src="skyway.js?v=28"></script>
+<script src="relay.js?v=28"></script>
+<script src="net.js?v=28"></script>
 </body>
 </html>

@@ -1,0 +1,7 @@
+{
+  "name": "noughts-and-more-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node run.mjs", "test:play": "node run.mjs play", "test:rules": "node run.mjs rules", "test:net": "node run.mjs net" },
+  "devDependencies": { "playwright": "1.66.0" }
+}
