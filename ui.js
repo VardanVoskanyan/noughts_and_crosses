@@ -1028,7 +1028,7 @@ function isPan(r) {
 }
 let cellPx = 30, panSeen = { id: null, cols: 0, last: -1 };
 function boardCell(r, c, i, win, going) {
-  return [own(c) + (win.has(i) ? ' win' : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''),
+  return [own(c) + (win.has(i) ? ' win' : '') + (r.used && r.used[i] ? [0, 1, 2, 3].filter(k => r.used[i] & 1 << k).map(k => ' u' + k).join('') : '') + (i === r.last ? ' last' : '') + (going.has(i) ? ' going' : ''),
     `Row ${Math.floor(i / r.cols) + 1}, column ${i % r.cols + 1}, ${c === -1 ? 'empty' : nameOf(c)}`, r.gravity || c === -1 ? '' : MARKS[r.players.indexOf(c)]];
 }
 function renderBoard(r, can) {
@@ -1037,10 +1037,10 @@ function renderBoard(r, can) {
   board.style.setProperty('--ar', r.cols / r.rows);
   board.style.setProperty('--cell', cellPx + 'px');
   const going = new Set(r.queue && !r.over ? r.players.filter(p => r.queue[p].length === 3).map(p => r.queue[p][0]) : []);
-  const sig = JSON.stringify([r.turnId, r.cells, r.line, r.last, live, dim, pan, S.seats.map(s => s.c)]), shape = `${r.turnId}:${r.cols}:${r.rows}`;
+  const sig = JSON.stringify([r.turnId, r.cells, r.line, r.used, r.last, live, dim, pan, S.seats.map(s => s.c)]), shape = `${r.turnId}:${r.cols}:${r.rows}`;
   if (board.dataset.sig !== sig) {
     board.dataset.sig = sig;
-    board.className = (r.cols > 10 ? 'big' : '') + (pan ? ' pan' : '') + (r.gravity ? ' drop' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
+    board.className = (r.cols > 10 ? 'big' : '') + (pan ? ' pan' : '') + (r.gravity ? ' drop' : '') + (r.used ? ' pts' : '') + (live ? ' myturn' : '') + (dim ? ' dim' : '');
     const win = new Set(r.line), kids = board.children;
     if (board.dataset.shape === shape && kids.length === r.cells.length) {       // same board: only touch what changed
       r.cells.forEach((c, i) => {

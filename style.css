@@ -1465,3 +1465,12 @@ body.playing[data-kind="holdem"] #seats, body.playing[data-kind="liars"] #seats,
 }
 /* the other players' small boards on a phone: a name you can read, on one line */
 @container (max-width: 640px) { .opp .lbl { font-size: .72rem; text-transform: none; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; max-width: 76px; } }
+
+/* ---------- KEEP GOING: every scored five is crossed out along its own direction, so it is clear which marks are still free that way ---------- */
+:root #board.pts button.win { background: color-mix(in srgb, var(--pc) 16%, var(--solid, #fff)); color: var(--pc); border-color: var(--grid, var(--line)); box-shadow: none; text-shadow: none; --h: calc(var(--cell, 40px) * .05); --c: var(--ink); }
+:root #board.pts button.win::after { content: ""; position: absolute; inset: -1px; border: 0; border-radius: 0; opacity: .9; pointer-events: none;
+  background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none); }
+#board.pts button.u0 { --s0: linear-gradient(to bottom, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
+#board.pts button.u1 { --s1: linear-gradient(to right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
+#board.pts button.u2 { --s2: linear-gradient(to top right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
+#board.pts button.u3 { --s3: linear-gradient(to bottom right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
