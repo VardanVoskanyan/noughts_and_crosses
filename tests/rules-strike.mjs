@@ -22,6 +22,10 @@ const out = await page.evaluate(({ row, col, m, loose, pts, c0 }) => {
   const a = at(row[0]), h = bg(a), w = bg(at(col[0]));
   log.push(`strikes differ by direction` + (h !== w ? '' : ' FAIL: the row and column strikes look the same'));
   log.push(`a mark outside any five carries no strike` + (n(bg(at(loose))) === 0 ? '' : ' FAIL: it is crossed out'));
+  // Milo must treat a crossed-out five as finished: no "blocking" its ends, no adding a sixth mark to it
+  const ends = [row[0] - 1, row[4] + 1, col[0] - c0, col[3] + c0].map(i => (Math.floor(i / c0) + sh) * r.cols + i % c0 + sh); let dead = 0;
+  for (let k = 0; k < 20; k++) if (ends.includes(lineMove(r))) dead++;
+  log.push(`Milo leaves the ends of a crossed-out five alone` + (dead ? ` FAIL: it played there ${dead} times in 20` : ''));
   return log;
 }, cells);
 for (const l of out) console.log(l);

@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 29;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 30;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -620,34 +620,60 @@ function lineMove(r) {
   }
   const lands = x => { for (let y = rows - 1; y >= 0; y--) if (cells[y * n + x] === -1) return y; return -1; };   // where a dropped disc comes to rest
   if (cells.every(c => c === -1)) return (r.gravity ? rows - 1 : Math.floor(rows / 2)) * n + Math.floor(n / 2);
-  const at = (x, y) => x < 0 || y < 0 || x >= n || y >= rows ? -2 : cells[y * n + x];
+  const raw = (x, y) => x < 0 || y < 0 || x >= n || y >= rows ? -2 : cells[y * n + x], used = r.used;
+  const at = (x, y, k) => x < 0 || y < 0 || x >= n || y >= rows ? -2 : used && cells[y * n + x] >= 0 && used[y * n + x] & 1 << k ? -2 : cells[y * n + x];   // keep going: a mark already counted along this direction cannot count that way again
   const worth = (x, y, p) => {
-    let sum = 0;
-    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    let sum = 0, fours = 0, threes = 0;
+    for (const [d, [dx, dy]] of [[1, 0], [0, 1], [1, 1], [1, -1]].entries()) {
       let len = 1, open = 0, room = 1;
       for (const s of [1, -1]) {
         let k = 1;
-        while (at(x + s * k * dx, y + s * k * dy) === p) { len++; k++; }
-        if (at(x + s * k * dx, y + s * k * dy) === -1) open++;
-        while (room < need && (c => c === -1 || c === p)(at(x + s * k * dx, y + s * k * dy))) { room++; k++; }
+        while (at(x + s * k * dx, y + s * k * dy, d) === p) { len++; k++; }
+        if (at(x + s * k * dx, y + s * k * dy, d) === -1) open++;
+        while (room < need && (c => c === -1 || c === p)(at(x + s * k * dx, y + s * k * dy, d))) { room++; k++; }
       }
       room += len - 1;
       if (len >= need) { sum += 1e7; continue; }
       if (room < need) continue;                                  // this line can never be finished
       const gap = need - len;
+      if (gap === 1) fours++; else if (gap === 2 && open === 2) threes++;
       sum += gap === 1 ? (open === 2 ? 2e5 : 2e4) : gap === 2 ? (open === 2 ? 6e3 : 500) : gap === 3 ? (open === 2 ? 200 : 20) : open;
     }
+    if (need >= 4) sum += fours >= 2 || (fours && threes) ? 1.5e5 : threes >= 2 ? 3e4 : 0;   // two threats at once cannot both be answered
     return sum;
   };
   let best = -1, top = -1;
   for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
     if (cells[y * n + x] !== -1 || (r.gravity && lands(x) !== y)) continue;
     let near = !!r.gravity;
-    for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) if (at(x + i, y + j) >= 0) { near = true; break; }
+    for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) if (raw(x + i, y + j) >= 0) { near = true; break; }
     if (!near) continue;
     let v = worth(x, y, BOT_ID) * 1.1 + Math.max(...foes.map(p => worth(x, y, p))) + Math.random() * 4;
     if (r.gravity) { v += 3 - Math.abs(x - (n - 1) / 2); if (y > 0 && v < 1e6 && foes.some(p => worth(x, y - 1, p) >= 1e7)) v -= 5e4; }   // the middle is worth more; never hand over the square above
     if (v > top) { top = v; best = y * n + x; }
+  }
+  if (!r.gravity && need >= 4 && foes.length === 1 && best >= 0) {     // read ahead: my move, their answer, mine, theirs, keeping only the strongest few moves at each step
+    const foe = foes[0];
+    const rank = (p, q) => { const a = []; for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) { if (cells[y * n + x] !== -1) continue; let near = false; for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) if (raw(x + i, y + j) >= 0) { near = true; break; } if (!near) continue; const m = worth(x, y, p), o = worth(x, y, q); a.push({ i: y * n + x, m, o, v: m * 1.1 + o }); } return a.sort((a, b) => b.v - a.v); };
+    const look = (p, q, depth) => {            // the value of the position for p, who is about to move
+      const all = rank(p, q);
+      if (!all.length) return 0;
+      let mine = 0, theirs = 0, fives = 0;
+      for (const c of all) { if (c.m > mine) mine = c.m; if (c.o > theirs) theirs = c.o; if (c.o >= 1e7) fives++; }
+      if (mine >= 1e7) return 1e8 + depth;                         // p makes five now
+      if (fives >= 2) return -9e7 - depth;                         // q has two ways to five: only one can be stopped
+      if (!depth) return fives ? -4e4 + mine - theirs % 1e7 : mine >= 1.5e5 ? 5e6 : theirs >= 1.5e5 ? -1e5 + mine : mine * 1.2 - theirs;
+      const moves = fives ? all.filter(c => c.o >= 1e7) : all.slice(0, depth >= 3 ? 6 : 4);
+      let top = -Infinity;
+      for (const c of moves) { cells[c.i] = p; const v = -look(q, p, depth - 1); cells[c.i] = -1; if (v > top) top = v; if (top >= 1e8) break; }
+      return top;
+    };
+    const first = rank(BOT_ID, foe);
+    if (first[0].m >= 1e7) return first[0].i;
+    const must = first.filter(c => c.o >= 1e7), tries = must.length ? must : first.slice(0, 8);
+    let pick = tries[0].i, high = -Infinity;
+    for (const c of tries) { cells[c.i] = BOT_ID; const v = -look(foe, BOT_ID, 3) + c.v * 0.02 + Math.random() * 2; cells[c.i] = -1; if (v > high) { high = v; pick = c.i; } }
+    return pick;
   }
   return best >= 0 ? best : cells.indexOf(-1);
 }
