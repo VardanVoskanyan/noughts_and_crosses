@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 31;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 32;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -113,10 +113,12 @@ const GAMES = {
            help: 'Everyone picks a secret English word of the same length at the same time. After a countdown each player tries to guess the secret of the next player in 6 tries, and every guess must be a real word. After each guess the letters are coloured: green is the right place, amber is in the word but elsewhere, grey is not in the word. Fewest tries wins; with the same number of tries, whoever finished first wins.' },
   eq:    { label: 'Equation guess', kind: 'guess', max: 4, hue: 'var(--p1)', blurb: 'Same idea, with sums.',
            help: 'Everyone picks a secret equation of exactly 8 characters at the same time, such as 12+35=47. It must be true. After a countdown each player tries to guess the next player\'s equation in 6 tries, and every guess must also be a true equation. Colours work as in word guess. Fewest tries wins; with the same number of tries, whoever finished first wins.' },
-  code:  { label: 'Bulls & cows', kind: 'guess', max: 4, tries: 10, hue: 'var(--p2)', blurb: 'Break a 4-digit code.',
-           help: 'Everyone picks a secret code of 4 different digits at the same time. After a countdown each player tries to crack the next player\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewest tries wins; with the same number of tries, whoever finished first wins.' },
-  duel:  { label: 'Digit duel', kind: 'guess', max: 4, hue: 'var(--p0)', blurb: 'Uncover a secret number digit by digit. A hit keeps your turn.',
-           modes: [{ id: 'classic', label: 'Classic', blurb: 'Digits may repeat. Find a new digit in its place and you guess again.', goal: { label: 'Number length', unit: 'digits', values: [3, 4, 5, 6], def: 4, min: 2, max: 8 } }],
+  code:  { label: 'Bulls & cows', kind: 'guess', max: 4, tries: 10, hue: 'var(--p2)', blurb: 'Break a secret number. Two ways to play.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'Four different digits. Each guess tells you how many are right, and how many are in the right place.' },
+                   { id: 'digits', label: 'Digit by digit', blurb: 'Choose the length; digits may repeat. Uncover a new digit in its place and you guess again.', as: 'duel', goal: { label: 'Number length', unit: 'digits', values: [3, 4, 5, 6], def: 4, min: 2, max: 8 } }],
+           help: 'Everyone picks a secret code of 4 different digits at the same time. After a countdown each player tries to crack the next player\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewest tries wins; with the same number of tries, whoever finished first wins. In the Digit by digit mode you choose the length of the number and digits may repeat; players take turns, every right digit in the right place is uncovered, a guess that uncovers a new digit earns another guess, and the first to uncover the whole number wins.' },
+  duel:  { label: 'Bulls & cows', hidden: true, kind: 'guess', max: 4, hue: 'var(--p2)', blurb: 'Uncover a secret number digit by digit. A hit keeps your turn.',
+           modes: [{ id: 'digits', label: 'Digit by digit', blurb: 'Digits may repeat. Find a new digit in its place and you guess again.', goal: { label: 'Number length', unit: 'digits', values: [3, 4, 5, 6], def: 4, min: 2, max: 8 } }],
            help: 'Everyone picks a secret number at the same time. Its length is chosen before the game and digits may repeat, like 4414. Players then take turns guessing the next player\'s number. Every digit of your guess that is right and in the right place is uncovered and stays uncovered. If your guess uncovers at least one new digit you guess again; if it uncovers nothing new, the turn passes. Under each place you can see the digits you have already tried there. The first player to uncover the whole number wins.' },
   sea:   { label: 'Sea battle', kind: 'sea', max: 2, hue: 'var(--accent)', blurb: 'Hide a fleet, sink theirs.',
            help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.',
@@ -1125,7 +1127,11 @@ function hostOnData(sid, d) {
   if (!d || typeof d !== 'object' || typeof d.t !== 'string' || !seatOf(sid)) return;
   const r = S.r;
   switch (d.t) {
-    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode, d.goal)) { S.r.noBack = !!d.noBack; push(); } break;
+    case 'pick': {                               // a mode may be a game of its own under the same name
+      const as = Object.hasOwn(GAMES, d.game) ? ((GAMES[d.game].modes || []).find(m => m.id === d.mode) || {}).as : null, g = as || d.game;
+      if (Object.hasOwn(GAMES, g) && startRound(g, null, as ? null : d.mode, d.goal)) { S.r.noBack = !!d.noBack; push(); }
+      break;
+    }
     case 'home': if (S.game) { S.game = null; S.r = null; pending = {}; pendingShot = null; push(); } break;
     case 'next': if (r && r.over && startRound(r.game, null, r.mode, r.goal)) { S.r.noBack = !!r.noBack; push(); } break;
     case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); S.r.noBack = !!r.noBack; push(); } break;

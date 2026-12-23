@@ -75,8 +75,10 @@ $('soundBtn').addEventListener('click', () => {
   if (soundOn) beep([660, 880]);
 });
 
-let colourTheme = 'light', colourPalette = 'neon', typeStyle = 'sleek';
+let colourTheme = 'light', colourPalette = 'cobalt', typeStyle = 'sleek';
+try { const k = JSON.parse(localStorage.getItem('nm-look') || 'null'); if (k && typeof k === 'object') { if (['light', 'dark'].includes(k.t)) colourTheme = k.t; if (/^[a-z]{2,12}$/.test(k.p) && document.querySelector(`#paletteChoices button[data-palette="${k.p}"]`)) colourPalette = k.p; if (/^[a-z]{2,12}$/.test(k.f) && document.querySelector(`#fontChoices button[data-font="${k.f}"]`)) typeStyle = k.f; } } catch (e) { /* no saved look: keep the defaults */ }
 function applyAppearance() {
+  try { localStorage.setItem('nm-look', JSON.stringify({ t: colourTheme, p: colourPalette, f: typeStyle })); } catch (e) { /* private window: the look simply is not remembered */ }
   document.documentElement.dataset.theme = colourTheme;
   document.documentElement.dataset.palette = colourPalette;
   document.documentElement.dataset.font = typeStyle;
@@ -211,6 +213,7 @@ function renderSetup() {
 }
 function chooseGame(g) {
   if (!g || !GAMES[g] || !S) return;
+  if (soloMode && !SOLO_GAMES.includes(g)) return toast(`${GAMES[g].label} needs another person: Milo cannot play it. Open a room and invite a friend.`);
   setupGame = g; renderSetup(); openDlg($('setup'));
 }
 $('gallery').addEventListener('click', e => {
@@ -219,7 +222,7 @@ $('gallery').addEventListener('click', e => {
 });
 $('surpriseBtn').addEventListener('click', () => {
   if (!S) return;
-  const pool = Object.keys(GAMES).filter(g => (!soloMode || SOLO_GAMES.includes(g)) && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter)));
+  const pool = Object.keys(GAMES).filter(g => !GAMES[g].hidden && (!soloMode || SOLO_GAMES.includes(g)) && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter)));
   chooseGame(pool[rnd(pool.length)]);
 });
 $('modes').addEventListener('click', e => {
@@ -570,28 +573,28 @@ const ICONS = {
 };
 
 const GAME_META = {
-  holdem: { groups: ['main', 'cards'], time: '15–40 min', vibe: 'Deep' },
-  liars: { groups: ['main', 'cards'], time: '10–20 min', vibe: 'New' },
-  sets: { groups: ['main', 'cards'], time: '10–25 min', vibe: 'New' },
-  ttt: { groups: ['classics'], time: '2–8 min', vibe: 'Classic' },
-  five: { groups: ['main'], time: '10–25 min', vibe: 'Deep' },
-  four: { groups: ['classics'], time: '5–12 min', vibe: 'Tactical' },
-  rev: { groups: ['main'], time: '10–20 min', vibe: 'Tactical' },
-  dots: { groups: ['classics'], time: '8–20 min', vibe: 'Sneaky' },
-  pairs: { groups: ['classics'], time: '5–10 min', vibe: 'Memory' },
-  dice: { groups: ['classics'], time: '3–10 min', vibe: 'Lucky' },
-  gridlock: { groups: ['main'], time: '4–12 min', vibe: 'Tactical' },
-  word: { groups: ['puzzle'], time: '5–12 min', vibe: 'Words' },
-  eq: { groups: ['puzzle'], time: '5–12 min', vibe: 'Numbers' },
-  code: { groups: ['puzzle'], time: '4–10 min', vibe: 'Logic' },
-  duel: { groups: ['puzzle'], time: '3–8 min', vibe: 'Deduction' },
-  sea: { groups: ['main'], time: '15–30 min', vibe: 'Hidden' },
-  trail: { groups: ['arcade'], time: '3–8 min', vibe: 'Live' },
-  circuit: { groups: ['main', 'arcade'], time: '3–8 min', vibe: 'New' },
-  skyway: { groups: ['main', 'arcade'], time: '3–10 min', vibe: '3D' },
-  race: { groups: ['arcade'], time: '2–5 min', vibe: 'Live' },
+  holdem: { groups: ['cards'], time: '15–40 min', vibe: 'Deep' },
+  liars: { groups: ['cards'], time: '10–20 min', vibe: 'New' },
+  sets: { groups: ['cards'], time: '10–25 min', vibe: 'New' },
+  ttt: { groups: ['board'], time: '2–8 min', vibe: 'Classic' },
+  five: { groups: ['board'], time: '10–25 min', vibe: 'Deep' },
+  four: { groups: ['board'], time: '5–12 min', vibe: 'Tactical' },
+  rev: { groups: ['board'], time: '10–20 min', vibe: 'Tactical' },
+  dots: { groups: ['board'], time: '8–20 min', vibe: 'Sneaky' },
+  pairs: { groups: ['board'], time: '5–10 min', vibe: 'Memory' },
+  dice: { groups: ['cards'], time: '3–10 min', vibe: 'Lucky' },
+  gridlock: { groups: ['board'], time: '4–12 min', vibe: 'Tactical' },
+  word: { groups: ['guess'], time: '5–12 min', vibe: 'Words' },
+  eq: { groups: ['guess'], time: '5–12 min', vibe: 'Numbers' },
+  code: { groups: ['guess'], time: '4–10 min', vibe: 'Logic' },
+  duel: { groups: ['guess'], time: '3–8 min', vibe: 'Deduction' },
+  sea: { groups: ['board'], time: '15–30 min', vibe: 'Hidden' },
+  trail: { groups: ['action'], time: '3–8 min', vibe: 'Live' },
+  circuit: { groups: ['action'], time: '3–8 min', vibe: 'New' },
+  skyway: { groups: ['action'], time: '3–10 min', vibe: '3D' },
+  race: { groups: ['action'], time: '2–5 min', vibe: 'Live' },
 };
-const FILTERS = [['all', 'All games'], ['main', 'Main table'], ['classics', 'Quick classics'], ['puzzle', 'Puzzles'], ['arcade', 'Arcade']];
+const FILTERS = [['all', 'All'], ['board', 'Board'], ['cards', 'Cards'], ['guess', 'Guessing'], ['action', 'Action']];
 const FEATURED = 'holdem';
 let homeFilter = 'all', homeQuery = '';
 
@@ -603,33 +606,38 @@ function iconOf(g) {
 }
 function renderHome(on) {
   $('homeNote').textContent = soloMode ? 'Practice against Milo' : on < 2 ? 'Invite a friend to start' : `${on} players here`;
-  paint($('gameFilters'), homeFilter, box => {
+  paint($('gameFilters'), homeFilter + soloMode, box => {
     for (const [id, label] of FILTERS) {
-      const b = el('button', id === homeFilter ? 'on' : '', label);
-      b.type = 'button'; b.dataset.filter = id; b.setAttribute('aria-pressed', String(id === homeFilter)); box.append(b);
+      const b = el('button', id === homeFilter ? 'on' : '');
+      b.type = 'button'; b.dataset.filter = id; b.setAttribute('aria-pressed', String(id === homeFilter));
+      b.append(el('span', '', label), el('i', '', String(Object.keys(GAMES).filter(g => !GAMES[g].hidden && (id === 'all' || GAME_META[g].groups.includes(id))).length))); box.append(b);
     }
   });
   const q = homeQuery.trim().toLowerCase();
-  const shown = Object.keys(GAMES).filter(g => (!soloMode || SOLO_GAMES.includes(g)) && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter))
+  const needsFriend = g => soloMode && !SOLO_GAMES.includes(g);        // Milo cannot play these: shown, but marked
+  const shown = Object.keys(GAMES).filter(g => !GAMES[g].hidden && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter))
     && (!q || `${GAMES[g].label} ${GAMES[g].blurb} ${GAME_META[g].vibe} ${GAME_META[g].groups.join(' ')}`.toLowerCase().includes(q)));
   if (homeFilter === 'all' && !q) shown.sort((a, b) => (a === FEATURED ? -1 : b === FEATURED ? 1 : 0));
+  shown.sort((a, b) => needsFriend(a) - needsFriend(b));
+  $('gallery').style.setProperty('--n', shown.length);
+  $('gallery').classList.toggle('many', shown.length > 15);
   $('gameCount').textContent = `${shown.length} ${shown.length === 1 ? 'game' : 'games'}`;
   $('galleryEmpty').hidden = shown.length > 0;
   $('galleryEmpty').textContent = q ? `No games match “${homeQuery.trim()}”.` : 'No games in this group yet.';
-  paint($('gallery'), `${on}:${homeFilter}:${q}`, box => {
+  paint($('gallery'), `${on}:${homeFilter}:${q}:${soloMode}`, box => {
     shown.forEach((g, k) => {
       const G = GAMES[g], b = el('button', 'tile-g'), n = (G.modes || []).length;
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
       b.style.animationDelay = Math.min(k, 8) * 14 + 'ms';
-      if (GAME_META[g].vibe === 'New') b.classList.add('new');
+      if (needsFriend(g)) b.classList.add('friend'); else if (GAME_META[g].vibe === 'New') b.classList.add('new');
       if (g === FEATURED && homeFilter === 'all' && !q) b.classList.add('featured');
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
       const foot = el('span', 'tags');
       foot.append(el('em', '', note));
       foot.append(el('em', 'm', GAME_META[g].time));
       if (n > 1) foot.append(el('em', 'm', `${n} modes`));
-      b.append(iconOf(g), el('b', '', G.label), el('small', '', G.blurb), foot);
+      b.append((typeof PV === 'function' && PV(g)) || iconOf(g), el('b', '', G.label), el('small', '', needsFriend(g) ? 'Needs a friend: Milo cannot play it.' : G.blurb), foot);
       box.append(b);
     });
   });
@@ -744,6 +752,7 @@ function renderSheet() {
   const head = $('sheetHead'), body = $('sheetBody'), foot = $('sheetFoot');
   const played = Object.keys(GAMES).filter(g => S.scores[g].d > 0 || Object.values(S.scores[g].w).some(n => n > 0));
   $('sheetEmpty').hidden = played.length > 0;
+  document.body.classList.toggle('noscore', !played.length);        // nothing to show yet: the space goes to the games
   $('sheetWrap').hidden = !played.length;
   head.textContent = ''; body.textContent = ''; foot.textContent = '';
   head.append(el('th', '', 'Game'));
@@ -1752,6 +1761,7 @@ function renderChat(fresh) {
   const log = $('chatLog');
   log.textContent = '';
   if (!chatLog.length) log.append(el('p', 'empty', 'No messages yet.'));
+  document.body.classList.toggle('nochat', !chatLog.length);
   for (const m of chatLog) {
     const p = el('p', 'c' + m.c + (m.from === me ? ' me' : ''));
     p.append(el('b', '', m.from === me ? 'You' : m.name), document.createTextNode(m.text));

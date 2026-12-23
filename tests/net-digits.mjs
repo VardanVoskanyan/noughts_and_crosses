@@ -52,7 +52,7 @@ const play = async (g, sa, sb, rounds) => {
 
 // Bo holds 1234 and Ann guesses it; Ann holds 7777.
 const st = p => p.evaluate(() => ({ turn: S.r.turn, me, found: S.r.boards[me].found.join('-'), tried: S.r.boards[me].tried.join('-'), over: S.r.over, win: S.r.winners, status: document.getElementById('status').textContent, boxes: [...document.querySelectorAll('#rows .grow.entry .tile:not(.lock)')].length, known: [...document.querySelectorAll('#rows .grow.known .tile')].map(e => e.textContent).join('') }));
-await A.evaluate(() => { act({ t: 'pick', game: 'duel', mode: 'classic', goal: 4 }); }); await A.waitForTimeout(1600);
+await A.evaluate(() => { act({ t: 'pick', game: 'code', mode: 'digits', goal: 4 }); }); await A.waitForTimeout(1600);
 for (const p of [A, B]) { if (await p.evaluate(() => !S.r || S.r.game !== 'duel' || S.r.len !== 4)) fails.push(`${p.who}: the digit duel did not open with 4 digits`); await p.evaluate(() => { const i = document.getElementById('intro'); if (i) i.hidden = true; }); }
 await shot(B, 'duel-pick'); for (const x of [A, B]) for (const f of await x.evaluate(pageAudit, x.touchy)) fails.push(`${x.who} duel choosing: ${f}`);
 await type(A, 'duel', '7777'); await type(B, 'duel', '1234');

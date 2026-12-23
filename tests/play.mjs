@@ -28,8 +28,21 @@ export async function run(base, { only, shots } = {}) {
     if (home.wide > 1) fails.push(`${v.name} game shelf: scrolls sideways by ${home.wide}px`);
     { const cut = await page.evaluate(() => [...document.querySelectorAll('#gallery .tile-g small')].filter(e => e.getClientRects().length && e.scrollHeight > e.clientHeight + 1).map(e => e.textContent.slice(0, 24))); if (cut.length) fails.push(`${v.name} game shelf: ${cut.length} descriptions are cut off ("${cut[0]}…")`); }
     if (home.seen < home.n) fails.push(`${v.name} game shelf: only ${home.seen} of ${home.n} games fit on the first screen`);
+    // category tabs: each one lists its games, all on screen, names whole; against Milo the friend-only games are listed but do not start
+    for (const tab of ['board', 'cards', 'guess', 'action', 'all']) {
+      await page.evaluate(t => document.querySelector(`#gameFilters button[data-filter="${t}"]`).click(), tab); await page.waitForTimeout(350);
+      const t = await page.evaluate(tab => { const cards = [...document.querySelectorAll('#gallery button')], want = Object.keys(GAMES).filter(g => !GAMES[g].hidden && (tab === 'all' || GAME_META[g].groups.includes(tab))).length, bar = document.getElementById('gameFilters'); return { n: cards.length, want, off: cards.filter(c => { const b = c.getBoundingClientRect(); return b.top < 0 || b.bottom > innerHeight || b.height < 44 || b.width < 44; }).length, cut: cards.filter(c => { const e = c.querySelector('b'); return e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom || e.getBoundingClientRect().top < c.querySelector('svg').getBoundingClientRect().bottom - 2; }).length, tall: Math.max(...cards.map(c => c.getBoundingClientRect().height)), tabs: [...bar.children].filter(b => { const s = b.querySelector('span'); return s.scrollWidth > s.clientWidth + 1 || b.getBoundingClientRect().height < 36; }).length, on: bar.querySelectorAll('button.on').length }; }, tab);
+      if (t.n !== t.want) fails.push(`${v.name} ${tab} tab: shows ${t.n} games, expected ${t.want}`);
+      if (t.off) fails.push(`${v.name} ${tab} tab: ${t.off} games are off screen or too small to tap`);
+      if (t.cut) fails.push(`${v.name} ${tab} tab: ${t.cut} game names are cut off or sit over the icon`);
+      if (t.tall > 260) fails.push(`${v.name} ${tab} tab: tiles are stretched to ${Math.round(t.tall)}px tall`);
+      if (t.tabs) fails.push(`${v.name} ${tab} tab: ${t.tabs} tab labels are cut off or too small`);
+      if (t.on !== 1) fails.push(`${v.name} ${tab} tab: ${t.on} tabs look selected`);
+      if (shots) await page.screenshot({ path: path.join(shotDir, `${v.name}-tab-${tab}.png`) });
+    }
+    { const r = await page.evaluate(async () => { const b = document.querySelector('#gallery button.friend'); if (!b) return 'none'; b.click(); await new Promise(r => setTimeout(r, 300)); return (S.game || document.getElementById('setup').open) ? 'opened' : 'ok'; }); if (r !== 'ok') fails.push(`${v.name} game shelf: ${r === 'none' ? 'the games Milo cannot play are not listed' : 'a game Milo cannot play opened against Milo'}`); }
     // a full room sees every game, not only the ones Milo can play
-    const all = await page.evaluate(async () => { soloMode = false; document.body.classList.remove('solo'); render(); await new Promise(r => setTimeout(r, 400)); const cards = [...document.querySelectorAll('#gallery button')]; const r = { n: cards.length, seen: cards.filter(c => { const b = c.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.height >= 44 && b.width >= 44; }).length, cut: cards.filter(c => { const t = c.querySelector('b'); return t && (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom); }).length, scroll: document.getElementById('home').scrollHeight - document.getElementById('home').clientHeight }; soloMode = true; document.body.classList.add('solo'); render(); return r; });
+    const all = await page.evaluate(async () => { soloMode = false; document.body.classList.remove('solo'); render(); await new Promise(r => setTimeout(r, 400)); await Promise.race([Promise.all(document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#gallery')).map(a => a.finished.catch(() => 0))), new Promise(r => setTimeout(r, 1500))]); const cards = [...document.querySelectorAll('#gallery button')]; const r = { n: cards.length, seen: cards.filter(c => { const b = c.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.height >= 44 && b.width >= 44; }).length, cut: cards.filter(c => { const t = c.querySelector('b'); return t && (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().bottom > c.getBoundingClientRect().bottom); }).length, scroll: document.getElementById('home').scrollHeight - document.getElementById('home').clientHeight }; soloMode = true; document.body.classList.add('solo'); render(); return r; });
     if (all.seen < all.n) fails.push(`${v.name} full game list: only ${all.seen} of ${all.n} games fit on the first screen at a tappable size`);
     if (all.cut) fails.push(`${v.name} full game list: ${all.cut} game names are cut off`);
     if (all.scroll > 1) fails.push(`${v.name} full game list: scrolls by ${all.scroll}px`);
@@ -48,7 +61,7 @@ export async function run(base, { only, shots } = {}) {
       if (only && !only.includes(G.g)) continue;
       // 0) the setup dialog of every mode, and the rules, must fit the screen with nothing to scroll
       for (const mode of (G.modes.length ? G.modes : [null])) {
-        await page.evaluate(([g, m]) => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); S.r = null; render(); if (m) lastMode[g] = m; chooseGame(g); }, [G.g, mode]);
+        await page.evaluate(([g, m]) => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); S.r = null; render(); if (m) lastMode[g] = m; const was = soloMode; if (!SOLO_GAMES.includes(g)) soloMode = false; chooseGame(g); soloMode = was; }, [G.g, mode]);
         await page.waitForTimeout(330);
         for (const p of await page.evaluate(pageDialogAudit, v.touch)) fails.push(`${v.name} ${G.g}${mode ? '/' + mode : ''} setup: ${p}`);
         checked++;

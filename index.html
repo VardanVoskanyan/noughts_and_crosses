@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light" data-palette="neon" data-font="sleek">
+<html lang="en" data-theme="light" data-palette="cobalt" data-font="sleek">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#edf0fb">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -109,7 +109,7 @@
             <p id="status" aria-live="polite"></p>
             <p id="detail"></p>
             <button id="nextBtn" type="button" hidden></button>
-            <button id="undoBtn" type="button" aria-label="Take back" title="Take back" hidden>↶<span> Take back</span></button>
+            <button id="undoBtn" type="button" aria-label="Take back" title="Take back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg><span> Take back</span></button>
           </div>
 
           <div id="panBar" hidden>
@@ -274,10 +274,12 @@
   <section class="themeSection">
     <h3>Colour palette</h3>
     <div id="paletteChoices" class="choiceGrid">
-      <button type="button" data-palette="neon"><span class="swatch neon"><i></i><i></i><i></i><i></i></span><b>Neon</b><small>Cyan, violet and pink</small></button>
-      <button type="button" data-palette="aurora"><span class="swatch aurora"><i></i><i></i><i></i><i></i></span><b>Aurora</b><small>Mint, sky and lilac</small></button>
-      <button type="button" data-palette="solar"><span class="swatch solar"><i></i><i></i><i></i><i></i></span><b>Solar</b><small>Amber, coral and ice</small></button>
-      <button type="button" data-palette="ice"><span class="swatch ice"><i></i><i></i><i></i><i></i></span><b>Ice</b><small>Pale blue on graphite</small></button>
+      <button type="button" data-palette="cobalt"><span class="swatch cobalt"><i></i><i></i><i></i><i></i></span><b>Cobalt</b><small>Clear blue, the house look</small></button>
+      <button type="button" data-palette="ember"><span class="swatch ember"><i></i><i></i><i></i><i></i></span><b>Ember</b><small>Warm red and terracotta</small></button>
+      <button type="button" data-palette="jade"><span class="swatch jade"><i></i><i></i><i></i><i></i></span><b>Jade</b><small>Deep green and teal</small></button>
+      <button type="button" data-palette="orchid"><span class="swatch orchid"><i></i><i></i><i></i><i></i></span><b>Orchid</b><small>Violet and magenta</small></button>
+      <button type="button" data-palette="saffron"><span class="swatch saffron"><i></i><i></i><i></i><i></i></span><b>Saffron</b><small>Golden amber on warm paper</small></button>
+      <button type="button" data-palette="graphite"><span class="swatch graphite"><i></i><i></i><i></i><i></i></span><b>Graphite</b><small>Black, white and one red</small></button>
     </div>
   </section>
   <section class="themeSection">
@@ -305,13 +307,14 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=31"></script>
-<script src="logic.js?v=31"></script>
-<script src="ui.js?v=31"></script>
-<script src="arcade.js?v=31"></script>
-<script src="circuit.js?v=31"></script>
-<script src="skyway.js?v=31"></script>
-<script src="relay.js?v=31"></script>
-<script src="net.js?v=31"></script>
+<script src="game.js?v=32"></script>
+<script src="logic.js?v=32"></script>
+<script src="wow.js?v=32"></script>
+<script src="ui.js?v=32"></script>
+<script src="arcade.js?v=32"></script>
+<script src="circuit.js?v=32"></script>
+<script src="skyway.js?v=32"></script>
+<script src="relay.js?v=32"></script>
+<script src="net.js?v=32"></script>
 </body>
 </html>
