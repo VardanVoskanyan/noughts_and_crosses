@@ -98,9 +98,9 @@ function markCode(secret, guess) {
 }
 
 // Shape check used on anything that arrives over the network.
-const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : game === 'code' ? checkCode(s).text || null : null);
+const normSecret = (game, s) => (game === 'word' ? normWord(s) : game === 'eq' ? normEq(s) : game === 'code' ? checkCode(s).text || null : game === 'duel' ? (/^[0-9]{2,8}$/.test(String(s)) ? String(s) : null) : null);
 // Full check used on what this player types.
-const checkEntry = (game, s) => (game === 'word' ? checkWord(s) : game === 'code' ? checkCode(s) : checkEq(s));
+const checkEntry = (game, s) => (game === 'word' ? checkWord(s) : game === 'code' ? checkCode(s) : game === 'duel' ? (/^[0-9]{2,8}$/.test(s) ? { text: s } : { error: 'Digits only.' }) : checkEq(s));
 const wordKnown = w => wordsState !== 'ready' || WORDS.has(w.toLowerCase());
 
 // 2 = right place, 1 = wrong place, 0 = not in the secret.
@@ -111,8 +111,8 @@ function markGuess(secret, guess) {
   return marks;
 }
 
-const marksFor = (game, secret, guess) => (game === 'code' ? markCode(secret, guess) : markGuess(secret, guess));
-const isSolved = (game, marks) => (game === 'code' ? marks[0] === 4 : marks.every(x => x === 2));
+const marksFor = (game, secret, guess) => (game === 'code' ? markCode(secret, guess) : game === 'duel' ? chars(guess).map((c, i) => (c === secret[i] ? 2 : 0)) : markGuess(secret, guess));
+const isSolved = (game, marks) => (game === 'code' ? marks[0] === 4 : game === 'duel' ? false : marks.every(x => x === 2));   // a digit duel ends when every place has been found, over several guesses
 const validMarks = (game, m, len) => Array.isArray(m) && (game === 'code'
   ? m.length === 2 && m.every(x => Number.isInteger(x) && x >= 0) && m[0] + m[1] <= 4
   : m.length === len && m.every(x => x === 0 || x === 1 || x === 2));

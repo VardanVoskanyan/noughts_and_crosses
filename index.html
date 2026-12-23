@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#edf0fb">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -109,7 +109,7 @@
             <p id="status" aria-live="polite"></p>
             <p id="detail"></p>
             <button id="nextBtn" type="button" hidden></button>
-            <button id="undoBtn" type="button" hidden>↶ Take back</button>
+            <button id="undoBtn" type="button" aria-label="Take back" title="Take back" hidden>↶<span> Take back</span></button>
           </div>
 
           <div id="panBar" hidden>
@@ -256,6 +256,7 @@
   <div id="setupFacts" aria-label="Game details"></div>
   <div id="modes" role="radiogroup" aria-label="Game mode"></div>
   <div id="goalPick" hidden><span id="goalLabel"></span><div id="goalBtns"></div><label id="goalOwn">or <input id="goalInput" type="number" inputmode="numeric" aria-label="Your own number"></label></div>
+  <div id="backPick" hidden><span>Take back a move</span><div id="backBtns" role="radiogroup" aria-label="Take back a move"><button type="button" role="radio" data-back="on">Allowed</button><button type="button" role="radio" data-back="off">Off</button></div></div>
   <div class="row">
     <button id="startBtn" type="button">Start</button>
     <button type="button" class="ghost" data-close>Cancel</button>
@@ -304,13 +305,13 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=30"></script>
-<script src="logic.js?v=30"></script>
-<script src="ui.js?v=30"></script>
-<script src="arcade.js?v=30"></script>
-<script src="circuit.js?v=30"></script>
-<script src="skyway.js?v=30"></script>
-<script src="relay.js?v=30"></script>
-<script src="net.js?v=30"></script>
+<script src="game.js?v=31"></script>
+<script src="logic.js?v=31"></script>
+<script src="ui.js?v=31"></script>
+<script src="arcade.js?v=31"></script>
+<script src="circuit.js?v=31"></script>
+<script src="skyway.js?v=31"></script>
+<script src="relay.js?v=31"></script>
+<script src="net.js?v=31"></script>
 </body>
 </html>

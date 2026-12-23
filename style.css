@@ -537,13 +537,15 @@ dialog .row button:first-child { flex: 1 1 auto; }
 @media (hover: hover) { .mode:hover { filter: none; border-color: var(--muted); } }
 .mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--solid)); }
 .mode small { color: var(--muted); font-size: .85rem; }
-#goalPick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; color: var(--muted); font-size: .92rem; }
+#backPick[hidden] { display: none; }
+#goalPick, #backPick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; color: var(--muted); font-size: .92rem; }
 #goalBtns { display: flex; gap: 5px; }
 #goalOwn { display: inline-flex; align-items: center; gap: 8px; }
 #goalInput { width: 4.6rem; height: 38px; margin: 0; padding: 0 8px; text-align: center; }
 #goalInput.on { border-color: var(--accent); }
-#goalBtns button { min-width: 40px; height: 38px; padding: 0 8px; border-radius: 10px; background: var(--soft2); color: var(--ink); }
-#goalBtns button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--on-accent); }
+#backBtns { display: flex; gap: 6px; }
+#goalBtns button, #backBtns button { min-width: 40px; height: 38px; padding: 0 8px; border-radius: 10px; background: var(--soft2); color: var(--ink); }
+#goalBtns button.on, #backBtns button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--on-accent); }
 #setupHelp { max-height: 8.5em; overflow: auto; margin: 0; }
 #share input { margin: 4px 0 0; }
 
@@ -846,7 +848,7 @@ dialog[open] { animation: dlg .26s cubic-bezier(.2, .9, .3, 1.1); }
 dialog::backdrop { background: rgba(2, 3, 9, .66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .mode { border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: none; }
 .mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 22px var(--glow1); }
-#goalBtns button { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); border: 1px solid var(--line); } #goalBtns button.on { color: var(--on-accent); border-color: transparent; }
+#goalBtns button, #backBtns button { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); border: 1px solid var(--line); } #goalBtns button.on, #backBtns button.on { color: var(--on-accent); border-color: transparent; }
 .themeTitle > span { border: 1px solid var(--edge); box-shadow: 0 0 24px var(--glow1); }
 #toasts > * { border: 1px solid var(--edge); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
@@ -1050,9 +1052,9 @@ dialog { max-height: 96dvh; overflow: hidden; }
 #modes:has(.mode:nth-child(3)) { grid-template-columns: 1fr 1fr; }
 .mode { padding: 9px 11px; align-content: start; min-height: 44px; border-radius: 12px; }
 .mode b { font-size: .95rem; } .mode small { font-size: .78rem; line-height: 1.3; }
-#goalPick { gap: 8px; margin-bottom: 12px; font-size: .86rem; }
+#goalPick, #backPick { gap: 8px; margin-bottom: 12px; font-size: .86rem; }
 #goalLabel { flex: 1 0 100%; }
-#goalBtns button, #goalInput { height: 40px; min-width: 44px; }
+#goalBtns button, #backBtns button, #goalInput { height: 40px; min-width: 44px; }
 #goalInput { width: 5rem; }
 #setup .row { margin-top: 4px; }
 #setup .row button { height: 46px; }
@@ -1474,3 +1476,15 @@ body.playing[data-kind="holdem"] #seats, body.playing[data-kind="liars"] #seats,
 #board.pts button.u1 { --s1: linear-gradient(to right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
 #board.pts button.u2 { --s2: linear-gradient(to top right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
 #board.pts button.u3 { --s3: linear-gradient(to bottom right, transparent calc(50% - var(--h)), var(--c) calc(50% - var(--h)), var(--c) calc(50% + var(--h)), transparent calc(50% + var(--h))); }
+
+/* the Take back button now stays through the opponent's reply: on a phone it is just the arrow, so the status line keeps its room */
+@media (max-width: 760px) { #detail { line-height: 1.2; } #undoBtn span { display: none; } #undoBtn { min-width: 40px; padding: 0 10px; font-size: 1.1rem; } }
+
+/* ---------- DIGIT DUEL: the number so far, with the digits already tried under each place ---------- */
+.tile.unk { color: var(--muted); opacity: .55; border-style: dashed; animation: none; }
+.tile.lock { opacity: .8; animation: none; }
+.grow.known .tile.m2 { animation: pop .25s ease-out; }
+.grow.tried { align-items: flex-start; margin-bottom: 6px; }
+.grow.tried .tr { flex: none; width: var(--ts, 2.6rem); min-height: 2.5em; font-size: max(.8rem, calc(var(--ts, 2.6rem) * .32)); line-height: 1.25; text-align: center; color: var(--muted); text-decoration: line-through; overflow-wrap: anywhere; font-weight: 700; }
+.drow { display: flex; gap: 4px; justify-content: center; }
+.dt { width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border-radius: 7px; border: 1.5px solid var(--line); background: var(--soft); font-weight: 800; font-size: .9rem; color: var(--ink); }

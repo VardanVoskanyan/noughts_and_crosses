@@ -118,7 +118,7 @@ function confetti() {
 /* ---------- what is expected of whom ---------- */
 function isActive(r, p) {
   if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
-  if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done;
+  if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done && (r.game !== 'duel' || r.turn === p);
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
   if (r.kind === 'holdem') return r.phase === 'bet' && r.turn === p;
   if (r.kind === 'liars') return r.phase === 'bid' && r.turn === p;
@@ -170,6 +170,8 @@ function dock(playing) {
 let setupGame = null;
 const lastMode = {}, lastGoal = {};
 const goalFor = (g, m) => { const G = (modeOf(g, m) || {}).goal; return G ? (goalOk(G, lastGoal[g + m]) ? lastGoal[g + m] : G.def) : undefined; };
+let backOff = false;      // take-backs are allowed unless switched off before the game starts
+const canBack = (g, mode) => UNDO_KINDS.includes((modeOf(g, mode) || {}).kind || GAMES[g].kind);
 function renderSetup() {
   const g = setupGame, G = GAMES[g];
   if (!g || !S) return;
@@ -194,6 +196,8 @@ function renderSetup() {
     }
   });
   const GL = (modeOf(g, cur) || {}).goal, goal = goalFor(g, cur);
+  $('backPick').hidden = !canBack(g, cur);
+  for (const b of $('backBtns').children) { const on = (b.dataset.back === 'off') === backOff; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
   $('goalPick').hidden = !GL;
   if (GL) {
     $('goalLabel').textContent = `${GL.label} (${GL.unit})`;
@@ -224,6 +228,11 @@ $('modes').addEventListener('click', e => {
   lastMode[setupGame] = b.dataset.mode;
   renderSetup();
 });
+$('backBtns').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  backOff = b.dataset.back === 'off'; renderSetup();
+});
 $('goalBtns').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || !setupGame) return;
@@ -244,7 +253,7 @@ $('startBtn').addEventListener('click', () => {
   if (S.seats.filter(s => s.on).length < 2) return openInvite();
   closeDlg($('setup'));
   const mid = (modeOf(setupGame, lastMode[setupGame]) || {}).id;
-  act({ t: 'pick', game: setupGame, mode: mid, goal: goalFor(setupGame, mid) });
+  act({ t: 'pick', game: setupGame, mode: mid, goal: goalFor(setupGame, mid), noBack: canBack(setupGame, mid) && backOff });
 });
 $('setup').querySelector('[data-help]').addEventListener('click', e => {
   e.stopPropagation();
@@ -378,9 +387,11 @@ function formMode() {
   const r = S && S.r;
   if (!r || r.kind !== 'guess' || !canPlay(r)) return null;
   if (r.phase === 'setting' && !r.ready[me]) return 'secret';
-  if (r.phase === 'guessing' && !r.boards[me].done) return 'guess';
+  if (r.phase === 'guessing' && !r.boards[me].done && (r.game !== 'duel' || r.turn === me)) return 'guess';
   return null;
 }
+// a digit duel only asks for the places not yet uncovered
+const entryMax = r => (r.game === 'duel' && r.phase === 'guessing' && r.boards[me] ? r.boards[me].found.filter(c => !c).length : r.len);
 function showErr(text) {
   $('gErr').textContent = text;
   if (text) {
@@ -390,8 +401,8 @@ function showErr(text) {
 }
 function typeChar(ch) {
   const r = S && S.r;
-  if (!formMode() || entry.length >= r.len) return;
-  if (!(r.game === 'word' ? /^[A-Z]$/ : r.game === 'code' ? /^[0-9]$/ : /^[0-9+\-*\/=]$/).test(ch)) return;
+  if (!formMode() || entry.length >= entryMax(r)) return;
+  if (!(r.game === 'word' ? /^[A-Z]$/ : r.game === 'code' || r.game === 'duel' ? /^[0-9]$/ : /^[0-9+\-*\/=]$/).test(ch)) return;
   entry.push(ch);
   $('gErr').textContent = '';
   renderGuess(r);
@@ -405,8 +416,9 @@ function backspace() {
 function submitEntry() {
   const mode = formMode();
   if (!mode) return;
-  const r = S.r, typed = entry.join('');
-  if (entry.length !== r.len) return showErr(`Fill all ${r.len} boxes first.`);
+  const r = S.r, max = entryMax(r);
+  if (entry.length !== max) return showErr(max === r.len ? `Fill all ${r.len} boxes first.` : 'Fill the empty boxes first.');
+  let k = 0; const typed = r.game === 'duel' && mode === 'guess' ? r.boards[me].found.map(c => c || entry[k++]).join('') : entry.join('');
   const res = checkEntry(r.game, typed);
   if (res.error) return showErr(res.error);
   if (mode === 'secret') {
@@ -548,6 +560,7 @@ const ICONS = {
   sets: '<rect class="i-fa" x="4" y="14" width="13" height="20" rx="3"/><rect class="i-fb" x="13" y="14" width="13" height="20" rx="3"/><rect class="i-fc" x="22" y="14" width="13" height="20" rx="3"/><rect class="i-fd" x="31" y="14" width="13" height="20" rx="3"/>',
   word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
+  duel: '<rect class="i-fh" x="4" y="13" width="12" height="22" rx="3"/><rect class="i-fc" x="18" y="13" width="12" height="22" rx="3"/><rect class="i-fh" x="32" y="13" width="12" height="22" rx="3"/><text class="i-ft" x="10" y="29" text-anchor="middle">4</text><text class="i-ft" x="24" y="29" text-anchor="middle">?</text><text class="i-ft" x="38" y="29" text-anchor="middle">4</text>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
   trail: '<path class="i-sa" d="M6 38h14V22h10"/><circle class="i-fa" cx="30" cy="22" r="4.2"/><path class="i-sb" d="M30 10h12v22h-8"/><circle class="i-fb" cx="34" cy="32" r="4.2"/>',
   skyway: '<path class="i-fb" d="M4 34l10-5 10 5-10 5z"/><path class="i-fc" d="M22 24l9-4.500 9 4.500-9 4.500z"/><path class="i-fd" d="M30 13l7-3.500 7 3.500-7 3.500z"/><rect class="i-fa" x="10" y="17" width="8" height="11" rx="2"/><rect class="i-fi" x="11" y="10" width="6" height="6" rx="1.500"/>',
@@ -571,6 +584,7 @@ const GAME_META = {
   word: { groups: ['puzzle'], time: '5–12 min', vibe: 'Words' },
   eq: { groups: ['puzzle'], time: '5–12 min', vibe: 'Numbers' },
   code: { groups: ['puzzle'], time: '4–10 min', vibe: 'Logic' },
+  duel: { groups: ['puzzle'], time: '3–8 min', vibe: 'Deduction' },
   sea: { groups: ['main'], time: '15–30 min', vibe: 'Hidden' },
   trail: { groups: ['arcade'], time: '3–8 min', vibe: 'Live' },
   circuit: { groups: ['main', 'arcade'], time: '3–8 min', vibe: 'New' },
@@ -651,6 +665,7 @@ function seatSub(r, s) {
       const b = r.boards[s.id];
       if (r.phase === 'setting') return r.ready[s.id] ? 'ready' : 'picking…';
       if (r.phase === 'countdown') return 'ready';
+      if (r.game === 'duel') return `${b.found.filter(c => c).length} of ${r.len} found`;
       return b.done ? (b.solved ? `solved in ${b.guesses.length}` : 'out of tries') : `try ${b.guesses.length + 1} of ${tries(r.game)}`;
     }
     default: return r.phase === 'placing' ? (r.ready[s.id] ? 'ready' : 'placing…') : `sunk ${r.sunk[s.id].length} of ${SHIPS.length}`;
@@ -843,7 +858,7 @@ function statusOf(r) {
     case 'gridlock': {
       const trapped = r.players.filter(p => r.out[p]).map(who);
       if (r.over) return overSt(r, 'The board closed in until only one player had an escape.', 'round', 'Play again');
-      return turnSt(r, 'Your turn: move to a glowing square', 'The tile you leave will burn out. Keep an escape route open.',
+      return turnSt(r, 'Your turn: move to a glowing square', 'Your old tile burns out. Keep a way out.',
         (trapped.length ? `${trapped.join(', ')} ${trapped.length === 1 ? 'is' : 'are'} trapped. ` : '') + 'Watch the exits around you.');
     }
     case 'holdem': return pokerStatus(r);
@@ -912,16 +927,23 @@ function setsStatus(r) {
 }
 
 function guessStatus(r) {
-  const thing = { word: 'word', eq: 'equation', code: 'code' }[r.game], T = tries(r.game), playing = inRound(me);
+  const thing = { word: 'word', eq: 'equation', code: 'code', duel: 'number' }[r.game], T = tries(r.game), playing = inRound(me);
   const tgt = playing ? nextP(r, me) : null, from = playing ? prevP(r, me) : null;
   if (r.phase === 'setting') {
     const left = r.players.filter(p => !r.ready[p]), done = r.players.filter(p => r.ready[p] && p !== me);
     if (playing && !r.ready[me]) return { status: `Pick a secret ${thing} for ${nameOf(from)}`, tone: 'mine',
-      detail: (r.game === 'word' ? `A real English word of ${r.len} letters.` : r.game === 'code' ? 'Four different digits, like 4071.' : 'A true equation of exactly 8 characters, like 12+35=47.')
+      detail: (r.game === 'word' ? `A real English word of ${r.len} letters.` : r.game === 'duel' ? `Any ${r.len} digits. They may repeat, like ${'4414414'.slice(0, r.len)}.` : r.game === 'code' ? 'Four different digits, like 4071.' : 'A true equation of exactly 8 characters, like 12+35=47.')
         + (done.length ? ` ${listNames(done)} ${done.length > 1 ? 'are' : 'is'} ready.` : ' Everyone picks at the same time.') };
     return { status: `Waiting for ${listNames(left)} to pick`, detail: playing ? `Your secret is ${dispText(mySecretFor(r))}.` : '', tone: '' };
   }
   if (r.phase === 'countdown') return { status: 'Get ready…', tone: '', detail: playing ? `Guess ${nameOf(tgt)}'s ${thing} before ${r.players.length > 2 ? 'the others finish' : nameOf(from) + ' guesses yours'}.` : '' };
+  if (r.game === 'duel' && r.phase !== 'countdown') {
+    const s = r.said, n = k => `${k} new digit${k === 1 ? '' : 's'}`, prog = r.players.filter(p => p !== me).map(p => `${nameOf(p)} has ${r.boards[p].found.filter(c => c).length} of ${r.len}`).join(' · ');
+    if (r.phase === 'over') { const w = r.winners[0]; return overSt(r, `${who(w)} uncovered ${nameOf(nextP(r, w))}'s number ${r.boards[w].secret} in ${r.boards[w].n} guesses`, 'match', 'New match'); }
+    if (r.turn === me && playing) return { status: s && s.p === me && s.fresh ? `${n(s.fresh)} in ${s.text}! Guess again` : `Your turn: guess ${nameOf(tgt)}'s number`, tone: 'mine', detail: (s && s.p !== me && !s.fresh ? `${nameOf(s.p)} found nothing new with ${s.text}. ` : '') + 'Uncover a new digit to keep the turn.' };
+    return { status: `${nameOf(r.turn)} is guessing ${r.players.length > 2 ? nameOf(nextP(r, r.turn)) + "'s" : playing ? 'your' : nameOf(nextP(r, r.turn)) + "'s"} number`, tone: '',
+      detail: (s && s.p === me && !s.fresh ? `Nothing new in ${s.text}: the turn passed. ` : s && s.p !== me && s.fresh ? `${nameOf(s.p)} found ${n(s.fresh)} with ${s.text}. ` : '') + prog + '.' };
+  }
   if (r.phase === 'guessing') {
     const others = r.players.filter(p => p !== me).map(p => { const b = r.boards[p]; return b.done ? `${nameOf(p)} ${b.solved ? 'solved in ' + b.guesses.length : 'ran out of tries'}` : `${nameOf(p)} is on try ${b.guesses.length + 1} of ${T}`; }).join(' · ');
     if (!playing) return { status: 'Everyone is guessing', detail: others, tone: '' };
@@ -1011,7 +1033,7 @@ function renderRound(r) {
   $('status').textContent = st.status;
   $('detail').textContent = st.detail || '';
   $('detail').hidden = !st.detail;
-  $('undoBtn').hidden = r.over || r.undo !== me || !playing;
+  $('undoBtn').hidden = r.over || r.noBack || !(Array.isArray(r.undo) && r.undo.includes(me)) || !playing;
   const bk = r.back ? `${r.turnId}:${r.back.n}` : '';
   if (bk && bk !== backSeen && r.back.by !== me) toast(`${nameOf(r.back.by)} took back a move`);
   backSeen = bk;
@@ -1545,11 +1567,12 @@ const KEY_ROWS = {
   word: ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'],
   eq: ['1234567890', '+-*/=', '><'],
   code: ['12345', '67890', '><'],
+  duel: ['12345', '67890', '><'],
 };
 let lastFormKey = '';
 function renderGuess(r) {
-  const mode = formMode(), rows = $('rows'), isCode = r.game === 'code', T = tries(r.game), playing = inRound(me);
-  const key = mode + ':' + r.turnId;
+  const mode = formMode(), rows = $('rows'), isCode = r.game === 'code', isDuel = r.game === 'duel', T = tries(r.game), playing = inRound(me);
+  const key = mode + ':' + r.turnId + (isDuel && r.said ? ':' + r.said.p + r.said.n : '');
   if (key !== lastFormKey) { lastFormKey = key; entry = []; $('gErr').textContent = ''; }
 
   const tileRow = (cs, marks, cls) => {
@@ -1564,7 +1587,7 @@ function renderGuess(r) {
     return f;
   };
   const guessRow = gu => { if (!isCode) return tileRow(plain(gu.text), gu.marks); const row = tileRow(plain(gu.text), null); row.append(counts(gu.marks)); return row; };
-  if (entry.length > r.len) entry.length = r.len;
+  if (entry.length > entryMax(r)) entry.length = entryMax(r);
   const entryRow = () => { const row = tileRow(Array.from({ length: r.len }, (_, i) => ({ c: entry[i], cls: i === entry.length ? 'cur' : '' })), null, 'entry'); if (isCode && r.phase === 'guessing') row.append(counts(null)); return row; };
   const blankRow = () => tileRow(Array.from({ length: r.len }, () => ({})), null);
 
@@ -1584,7 +1607,7 @@ function renderGuess(r) {
   const mb = playing ? r.boards[me] : null;
   $('myWrap').hidden = !playing && r.phase !== 'countdown';
   $('myWrap').style.setProperty('--len', r.len + (isCode && r.phase !== 'setting' ? 1.7 : 0));
-  $('guessPanel').style.setProperty('--rows', playing && r.phase !== 'setting' ? Math.max(isCode ? r.boards[me].guesses.length + 1 : T, 1) : 1);
+  $('guessPanel').style.setProperty('--rows', isDuel && playing && r.phase !== 'setting' ? 3.4 : playing && r.phase !== 'setting' ? Math.max(isCode ? r.boards[me].guesses.length + 1 : T, 1) : 1);
   rows.textContent = '';
   let label = '';
   if (r.phase === 'countdown') rows.append(el('div', 'count', String(r.count)));
@@ -1592,6 +1615,11 @@ function renderGuess(r) {
     label = 'Your secret';
     const mine = r.ready[me] ? mySecretFor(r) : '';
     rows.append(mode === 'secret' ? entryRow() : mine ? tileRow(plain(mine), null) : blankRow());
+  } else if (playing && isDuel) {               // the number so far, the digits already tried under each place, then the next guess
+    label = `${nameOf(nextP(r, me))}'s number`;
+    rows.append(tileRow(mb.found.map(c => ({ c: c || '?', cls: c ? 'm2' : 'unk' })), null, 'known'));
+    const tr = el('div', 'grow tried'); mb.tried.forEach((t, i) => tr.append(el('span', 'tr', mb.found[i] ? '' : chars(t).join(' ')))); rows.append(tr);
+    if (mode === 'guess') { let k = 0; rows.append(tileRow(mb.found.map(c => (c ? { c, cls: 'm2 lock' } : { c: entry[k], cls: k++ === entry.length ? 'cur' : '' })), null, 'entry')); }
   } else if (playing) {
     label = 'Your guesses';
     // bulls and cows has 10 tries, so only the rows in use are shown
@@ -1612,6 +1640,12 @@ function renderGuess(r) {
     if (p === me) continue;
     const ob = r.boards[p], t = nextP(r, p), box = el('div', 'opp ' + cOf(p));
     box.append(el('p', 'lbl', r.players.length === 2 && playing ? nameOf(p) : `${nameOf(p)} → ${t === me ? 'you' : nameOf(t)}`));
+    if (isDuel) {                                  // my own number, with the digits this player has uncovered so far
+      const mine = t === me && playing ? chars(mySecretFor(r)) : [], row = el('div', mine.length ? 'drow' : 'mrow');
+      if (mine.length) box.firstChild.textContent = r.players.length === 2 ? 'Your number' : `Yours · ${nameOf(p)}`;
+      ob.found.forEach((c, i) => row.append(mine.length ? el('span', 'dt' + (c ? ' m2' : ''), mine[i]) : el('span', 'mt' + (c ? ' m2' : ''))));
+      box.append(row); opps.append(box); continue;
+    }
     for (let k = 0; k < (isCode ? ob.guesses.length : T); k++) {
       const gu = ob.guesses[k], row = el('div', 'mrow');
       if (isCode) row.append(el('span', 'mnum', `${k + 1}.`), counts(gu.marks, true));
@@ -1622,12 +1656,12 @@ function renderGuess(r) {
     any = any || ob.guesses.length > 0;
     opps.append(box);
   }
-  $('legend').hidden = isCode || !any;
+  $('legend').hidden = isCode || isDuel || !any;
   $('legendCode').hidden = !isCode || !any;
 
   // on-screen keys, coloured by what the guesses have shown so far
   const best = {};
-  if (mode === 'guess' && !isCode) for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
+  if (mode === 'guess' && !isCode && !isDuel) for (const gu of mb.guesses) chars(gu.text).forEach((ch, i) => { best[ch] = Math.max(best[ch] ?? -1, gu.marks[i]); });
   const keys = $('keys');
   keys.hidden = !mode;
   paint(keys, mode ? r.game + mode + JSON.stringify(best) : '', () => {

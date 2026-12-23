@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 30;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 31;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -115,6 +115,9 @@ const GAMES = {
            help: 'Everyone picks a secret equation of exactly 8 characters at the same time, such as 12+35=47. It must be true. After a countdown each player tries to guess the next player\'s equation in 6 tries, and every guess must also be a true equation. Colours work as in word guess. Fewest tries wins; with the same number of tries, whoever finished first wins.' },
   code:  { label: 'Bulls & cows', kind: 'guess', max: 4, tries: 10, hue: 'var(--p2)', blurb: 'Break a 4-digit code.',
            help: 'Everyone picks a secret code of 4 different digits at the same time. After a countdown each player tries to crack the next player\'s code in 10 tries. After each guess you see two numbers: green is how many digits are right and in the right place (bulls), amber is how many are right but in the wrong place (cows). Fewest tries wins; with the same number of tries, whoever finished first wins.' },
+  duel:  { label: 'Digit duel', kind: 'guess', max: 4, hue: 'var(--p0)', blurb: 'Uncover a secret number digit by digit. A hit keeps your turn.',
+           modes: [{ id: 'classic', label: 'Classic', blurb: 'Digits may repeat. Find a new digit in its place and you guess again.', goal: { label: 'Number length', unit: 'digits', values: [3, 4, 5, 6], def: 4, min: 2, max: 8 } }],
+           help: 'Everyone picks a secret number at the same time. Its length is chosen before the game and digits may repeat, like 4414. Players then take turns guessing the next player\'s number. Every digit of your guess that is right and in the right place is uncovered and stays uncovered. If your guess uncovers at least one new digit you guess again; if it uncovers nothing new, the turn passes. Under each place you can see the digits you have already tried there. The first player to uncover the whole number wins.' },
   sea:   { label: 'Sea battle', kind: 'sea', max: 2, hue: 'var(--accent)', blurb: 'Hide a fleet, sink theirs.',
            help: 'You each place 5 ships (5, 4, 3, 3 and 2 squares) on your own 10 by 10 grid; ships cannot overlap. Then you take turns firing at the other grid. A hit gives you another shot, a miss passes the turn. The first to sink all 5 ships wins.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'A hit gives you another shot.' },
@@ -219,7 +222,7 @@ let isHost = false;
 let S = null;           // { seats, game, r (the round), scores, rounds, history }
 let mySecret = null;    // { turnId, text }: stays in this browser until the round ends
 let fleet = null;       // { turnId, ships, sel }: stays in this browser during a battle
-let undo = null;        // host only: { turnId, by, snap }, the round as it was before the last move
+let undo = null;        // host only: { turnId, by: { seat: { snap, n } } }, the round as it was before each player's latest move
 const UNDO_KINDS = ['board', 'nest', 'rev', 'dots', 'gridlock'];   // games with nothing hidden and no luck
 let pairMem = { turnId: null, seen: new Map() };   // host only: the memory cards Milo has seen this round
 let deck = null;        // host only: where the memory cards are; only turned-over cards are sent
@@ -321,8 +324,8 @@ function freshRound(game, players, mode, goal) {
     case 'race':
       return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
     case 'guess':
-      return { ...base, phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : wordLen, ready: fill(players, () => false), count: 0,
-               boards: fill(players, () => ({ guesses: [], done: false, solved: false, secret: '' })), finished: [] };
+      return { ...base, phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : game === 'duel' ? goal : wordLen, ready: fill(players, () => false), count: 0, said: null,
+               boards: fill(players, () => (game === 'duel' ? { guesses: [], done: false, solved: false, secret: '', n: 0, found: Array(goal).fill(''), tried: Array(goal).fill('') } : { guesses: [], done: false, solved: false, secret: '' })), finished: [] };
     default:
       return { ...base, again: mode !== 'single', phase: 'placing', ready: fill(players, () => false), shots: fill(players, () => []), sunk: fill(players, () => []),
                last: null, fleets: fill(players, () => null) };
@@ -921,7 +924,10 @@ function hostPlay(sid, d) {
       break;
     }
   }
-  if (snap && !r.over) { undo = { turnId: r.turnId, by: sid, snap }; r.undo = sid; } else { undo = null; r.undo = null; }
+  if (snap && !r.over && !r.noBack) {        // a move can be taken back even after the others have answered it, unless take-backs were switched off
+    if (!undo || undo.turnId !== r.turnId) undo = { turnId: r.turnId, by: {}, n: 0 };
+    undo.by[sid] = { snap, n: ++undo.n }; r.undo = Object.keys(undo.by).map(Number);
+  } else { undo = null; r.undo = []; }
   push();
 }
 
@@ -950,7 +956,7 @@ function hostSecretReady(sid, len) {
 }
 function hostGuess(sid, raw) {
   const r = S.r;
-  if (!r || r.kind !== 'guess' || r.phase !== 'guessing' || !r.players.includes(sid) || r.boards[sid].done || pending[sid] || awayIn(r).length) return;
+  if (!r || r.kind !== 'guess' || r.phase !== 'guessing' || !r.players.includes(sid) || r.boards[sid].done || pending[sid] || awayIn(r).length || (r.game === 'duel' && r.turn !== sid)) return;
   const text = normSecret(r.game, raw);
   if (!text || chars(text).length !== r.len || (r.game === 'word' && !wordKnown(text))) return;
   const owner = nextP(r, sid);
@@ -974,6 +980,14 @@ function hostMarks(from, d) {
 }
 function applyMarks(p, text, marks, secret) {
   const r = S.r, b = r.boards[p], T = tries(r.game);
+  if (r.game === 'duel') {                       // turn by turn: a guess that uncovers a new digit keeps the turn
+    let fresh = 0;
+    chars(text).forEach((ch, i) => { if (b.found[i]) return; if (marks[i] === 2) { b.found[i] = ch; fresh++; } else if (!b.tried[i].includes(ch)) b.tried[i] += ch; });
+    b.n++; r.said = { p, text, fresh, n: b.n };
+    if (b.found.every(c => c)) { b.done = b.solved = true; b.secret = b.found.join(''); r.finished.push(p); r.phase = 'over'; finish([p]); }
+    else if (!fresh) r.turn = nextP(r, p);
+    push(); return;
+  }
   b.guesses.push({ text, marks });
   const solved = isSolved(r.game, marks);
   if (solved || b.guesses.length >= T) {
@@ -1094,7 +1108,7 @@ function dealIn() {
   const r = S.r;
   if (!r || r.over || roundInProgress() || r.players.some(p => r.ready && r.ready[p])) return;
   const all = widened(r);
-  if (all.length > r.players.length) startRound(r.game, all, r.mode, r.goal);
+  if (all.length > r.players.length) { startRound(r.game, all, r.mode, r.goal); S.r.noBack = !!r.noBack; }
 }
 
 function hostSeatLeft(sid) {
@@ -1111,16 +1125,18 @@ function hostOnData(sid, d) {
   if (!d || typeof d !== 'object' || typeof d.t !== 'string' || !seatOf(sid)) return;
   const r = S.r;
   switch (d.t) {
-    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode, d.goal)) push(); break;
+    case 'pick': if (Object.hasOwn(GAMES, d.game) && startRound(d.game, null, d.mode, d.goal)) { S.r.noBack = !!d.noBack; push(); } break;
     case 'home': if (S.game) { S.game = null; S.r = null; pending = {}; pendingShot = null; push(); } break;
-    case 'next': if (r && r.over && startRound(r.game, null, r.mode, r.goal)) push(); break;
-    case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); push(); } break;
+    case 'next': if (r && r.over && startRound(r.game, null, r.mode, r.goal)) { S.r.noBack = !!r.noBack; push(); } break;
+    case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); S.r.noBack = !!r.noBack; push(); } break;
     case 'play': hostPlay(sid, d); break;
-    case 'undo':                                 // take back your last move, until the next move is made
-      if (r && !r.over && undo && undo.turnId === r.turnId && undo.by === sid && r.undo === sid) {
+    case 'undo':                                 // take back your latest move, and with it whatever was played after it
+      if (r && !r.over && !r.noBack && undo && undo.turnId === r.turnId && undo.by[sid]) {
         const n = (r.back ? r.back.n : 0) + 1;
-        S.r = JSON.parse(undo.snap); S.r.undo = null; S.r.back = { by: sid, n };
-        undo = null; push();
+        const u = undo.by[sid];
+        for (const k of Object.keys(undo.by)) if (undo.by[k].n >= u.n) delete undo.by[k];     // moves made after it are gone too
+        S.r = JSON.parse(u.snap); S.r.undo = Object.keys(undo.by).map(Number); S.r.back = { by: sid, n };
+        push();
       }
       break;
     case 'setLen': hostSetLen(d.len); break;
