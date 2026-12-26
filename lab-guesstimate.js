@@ -95,6 +95,6 @@ labGame((() => {
       .gs-pad button { height: clamp(48px, 9.5cqh, 62px); border-radius: 16px; font-size: 1.3rem; font-weight: 800; padding: 0; }
       .gs-pad button.go { background: var(--accent); color: var(--on-accent, #fff); border-color: transparent; }
       .gs-pad button:disabled { opacity: .4; }
-      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-guesstimate { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 8px 14px; } .gs-card { width: 50%; padding: 8px 12px; } .gs-q { font-size: 1.05rem; } .gs-entry { order: 3; min-height: 44px; font-size: 1.2rem; } .gs-pad { width: 42%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .gs-pad button { height: min(48px, 22cqh); } .gs-ans { font-size: 1.5rem; } }`,
+      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-guesstimate { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 8px 14px; } .gs-card { width: 50%; padding: 8px 12px; } .gs-q { font-size: 1.05rem; } .gs-entry { order: 3; min-height: 44px; font-size: 1.2rem; } .gs-pad { width: 42%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .gs-pad button { height: 44px; } .gs-ans { font-size: 1.5rem; } }`,
   };
 })());

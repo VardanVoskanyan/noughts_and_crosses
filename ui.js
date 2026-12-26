@@ -600,8 +600,8 @@ const GAME_META = {
   skyway: { groups: ['action'], time: '3–10 min', vibe: '3D' },
   race: { groups: ['action'], time: '2–5 min', vibe: 'Live' },
 };
-const FILTERS = [['all', 'All'], ['board', 'Board'], ['cards', 'Cards'], ['guess', 'Guessing'], ['action', 'Action'], ['test', 'In test']];
-const inFilter = (g, id) => !GAMES[g].hidden && (id === 'all' ? !GAMES[g].test : GAME_META[g].groups.includes(id));   // games in test have a shelf of their own
+const FILTERS = [['all', 'All'], ['board', 'Board'], ['cards', 'Cards'], ['guess', 'Guessing'], ['action', 'Action']];
+const inFilter = (g, id) => !GAMES[g].hidden && (id === 'all' || GAME_META[g].groups.includes(id));
 const FEATURED = 'holdem';
 let homeFilter = 'all', homeQuery = '';
 
@@ -1347,7 +1347,7 @@ let diceWas = { id: '', score: '' }, diceSpin = 0;
 function labGame(def) {
   LAB[def.id] = def;
   GAMES[def.id] = { label: def.label, kind: 'lab', max: def.max || 2, hue: def.hue || 'var(--p0)', blurb: def.blurb, help: def.help, modes: def.modes || [], test: true, canvas: !!def.canvas };
-  GAME_META[def.id] = { groups: ['test'], time: def.time || '', vibe: def.cat || 'In test' };
+  GAME_META[def.id] = { groups: [{ Board: 'board', Cards: 'cards', Guessing: 'guess', Action: 'action' }[def.cat] || 'board'], time: def.time || '', vibe: 'In test' };
   ICONS[def.id] = def.icon || '<path class="i-sa" d="M19 8h10M21 8v12L11 37a3 3 0 0 0 2.600 4.500h20.800A3 3 0 0 0 37 37L27 20V8"/><circle class="i-fb" cx="21" cy="33" r="3"/>';
   if (def.bot && !SOLO_GAMES.includes(def.id)) SOLO_GAMES.push(def.id);
   if (def.css) { const st = document.createElement('style'); st.textContent = def.css; document.head.append(st); }

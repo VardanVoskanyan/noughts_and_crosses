@@ -57,6 +57,7 @@ labGame((() => {
       .tr-grid button:active { transform: scale(.95); }
       .tr-grid button.lit { background: var(--hit); border-color: transparent; box-shadow: 0 0 0 6px color-mix(in srgb, var(--hit) 30%, transparent), 0 10px 26px color-mix(in srgb, var(--hit) 45%, transparent); }
       .tr-grid button.done { background: var(--pc); border-color: transparent; opacity: .75; }
-      .tr-grid.out { opacity: .45; }`,
+      .tr-grid.out { opacity: .45; }
+      @media (orientation: landscape) and (max-height: 540px) { .tr-grid { --s: min(calc((100cqw - 60px) / 5), calc((100cqh - 14px) / 2)); grid-template-columns: repeat(5, var(--s)); gap: 10px; } }`,
   };
 })());

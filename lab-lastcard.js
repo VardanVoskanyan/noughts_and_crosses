@@ -103,7 +103,7 @@ labGame((() => {
       .lc-pass { min-height: 54px; padding: 0 22px; border-radius: 16px; font-weight: 800; }
       .lc-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 6px; width: 100%; max-height: 58cqh; padding: 8px 4px 2px; flex: none; }
       .lc-hand .lc-card { --w: clamp(40px, min(calc((100cqw - 60px) / min(var(--k), 8)), 17cqh), 72px); }
-      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-lastcard { flex-direction: row; } .lc-mid { flex-direction: column; gap: 8px; } .lc-mid .top, .lc-stack { --w: 26cqh; width: 26cqh; height: 36cqh; } .lc-hand { width: auto; flex: 1; max-height: 100cqh; } .lc-hand .lc-card { --w: clamp(40px, 22cqh, 64px); } }`,
+      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-lastcard { flex-direction: row; } .lc-mid { flex-direction: column; gap: 8px; } .lc-mid .top, .lc-stack { --w: max(46px, 26cqh); width: max(46px, 26cqh); height: max(62px, 36cqh); } .lc-hand { width: auto; flex: 1; max-height: 100cqh; } .lc-hand .lc-card { --w: clamp(40px, 22cqh, 64px); } }`,
   };
   var ui2;
 })());

@@ -1765,3 +1765,11 @@ body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-s
 #labPanel[hidden] { display: none; }
 #gallery .tile-g.test::after { content: "TEST"; position: absolute; top: 7px; right: 7px; padding: 2px 6px; border-radius: 999px; font-size: .62rem; font-weight: 900; letter-spacing: .06em; color: var(--on-accent, #fff); background: var(--accent); }
 @media (max-width: 600px) { #home #gameFilters button { padding-left: 4px; padding-right: 4px; } #home #gameFilters button span { font-size: .78rem; } #home #gameFilters button i { display: none; } }
+@media (orientation: landscape) and (max-height: 540px) {
+  #home #gallery.many { --cols: 8; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+  #home #gallery.many .tile-g svg, #home #gallery.many .tile-g small, #home #gallery.many .tile-g > :not(b) { display: none; }
+  #home #gallery.many .tile-g, #home #gallery.many .tile-g.featured { justify-content: center; align-items: center; padding: 2px 4px; border-radius: 12px; }
+  #home #gallery.many .tile-g b { font-size: .66rem; line-height: 1.1; overflow-wrap: anywhere; }
+  #home #gallery.many .tile-g::after { display: none; }
+  #home #gallery.many .tile-g.test { border-color: var(--accent); }
+}
