@@ -31,6 +31,7 @@ labGame((() => {
     slots.className = 'us-slots' + (R.phase === 'show' ? ' done' : full ? ' wrong' : '');
     [...tiles.children].forEach((b, i) => { b.disabled = !UI.can || pick.includes(i) || R.phase !== 'ask'; b.classList.toggle('used', pick.includes(i) || R.phase !== 'ask'); });
     if (clear) slots.className = 'us-slots';
+    const undo = box.querySelector('.us-undo'); if (undo) undo.disabled = !UI.can || !pick.length || R.phase !== 'ask';
   }
   addEventListener('keydown', e => {
     const p = document.getElementById('labPanel');
@@ -78,7 +79,6 @@ labGame((() => {
       ui.paint(box.querySelector('.us-slots'), key, s => { for (let k = 0; k < r.letters.length; k++) s.append(ui.el('span')); });
       ui.paint(box.querySelector('.us-tiles'), key, t => { t.style.setProperty('--n', r.letters.length); [...r.letters].forEach((c, i) => { const b = ui.el('button', '', c); b.type = 'button'; b.dataset.i = i; t.append(b); }); });
       box.style.setProperty('--n', r.letters.length);
-      box.querySelector('.us-undo').disabled = !ui.can;
       paintTiles();
     },
     css: `
@@ -86,7 +86,8 @@ labGame((() => {
       .us-no { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .72rem; color: var(--muted); }
       .us-slots, .us-tiles { display: flex; gap: 6px; flex: none; }
       .us-slots span { width: var(--w); height: calc(var(--w) * 1.15); border-radius: 12px; border: 2px dashed var(--line); display: flex; align-items: center; justify-content: center; font-size: calc(var(--w) * .5); font-weight: 800; color: var(--ink); }
-      .us-slots span.on { border-style: solid; border-color: var(--accent); background: var(--solid, #fff); }
+      .us-slots span.on { border-style: solid; border-color: var(--accent); background: var(--solid, #fff); animation: usIn .16s ease; }
+      @keyframes usIn { from { transform: scale(.7); } }
       .us-slots.wrong { animation: usNo .35s ease; } .us-slots.wrong span.on { border-color: var(--bad, #d2402f); }
       .us-slots.done span.on { background: var(--accent); color: var(--on-accent, #fff); }
       @keyframes usNo { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }

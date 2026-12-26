@@ -62,7 +62,7 @@ labGame((() => {
     status(r, ui) {
       const l = r.last;
       if (r.over) return ui.over('Out of cards first.', 'game', 'Play again');
-      const said = !l ? 'Match the suit or the rank. Jacks go on anything.' : l.c !== undefined ? `${ui.who(l.by)} played ${name(l.c)}${l.fx === 'two' ? `: ${ui.who(l.on)} took two and missed a turn` : l.fx === 'ace' ? `: ${ui.who(l.on)} missed a turn` : ''}.` : l.pass ? `${ui.who(l.by)} passed.` : `${ui.who(l.by)} took a card.`;
+      const said = !l ? 'Jacks go on anything.' : l.c !== undefined ? `${ui.who(l.by)} played ${name(l.c)}${l.fx === 'two' ? `: ${ui.who(l.on)} takes 2` : l.fx === 'ace' ? `: ${ui.who(l.on)} skipped` : ''}.` : l.pass ? `${ui.who(l.by)} passed.` : `${ui.who(l.by)} took a card.`;
       return r.turn === ui.me ? { status: r.drew ? 'Play the card you took, or pass' : 'Your turn: play a card or take one', detail: said, tone: 'mine' } : { status: `${ui.nameOf(r.turn)}'s turn`, detail: said, tone: '' };
     },
     render(r, box, ui) {
@@ -88,7 +88,7 @@ labGame((() => {
       });
     },
     css: `
-      #labPanel.g-lastcard { justify-content: space-evenly; }
+      #labPanel.g-lastcard { display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; gap: 10px; padding-top: 6px; }
       .lc-card { --w: clamp(42px, 13cqw, 72px); width: var(--w); height: calc(var(--w) * 1.4); padding: 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border-radius: 12px; background: #fff; color: #1c2233; border: 1px solid rgba(20, 30, 60, .16); box-shadow: 0 4px 12px rgba(15, 20, 40, .14); font-size: calc(var(--w) * .36); line-height: 1.05; flex: none; transition: transform .14s ease, opacity .2s ease; }
       .lc-card.red { color: #d2402f; }
       .lc-card i { font-style: normal; font-size: 1.15em; }
@@ -101,9 +101,9 @@ labGame((() => {
       .lc-stack b { font-size: 1.5rem; } .lc-stack small { font-weight: 700; font-size: .78rem; }
       .lc-stack:disabled { opacity: .6; }
       .lc-pass { min-height: 54px; padding: 0 22px; border-radius: 16px; font-weight: 800; }
-      .lc-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 6px; width: 100%; max-height: 58cqh; padding: 8px 4px 2px; flex: none; }
-      .lc-hand .lc-card { --w: clamp(40px, min(calc((100cqw - 60px) / min(var(--k), 8)), 17cqh), 72px); }
-      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-lastcard { flex-direction: row; } .lc-mid { flex-direction: column; gap: 8px; } .lc-mid .top, .lc-stack { --w: max(46px, 26cqh); width: max(46px, 26cqh); height: max(62px, 36cqh); } .lc-hand { width: auto; flex: 1; max-height: 100cqh; } .lc-hand .lc-card { --w: clamp(40px, 22cqh, 64px); } }`,
+      .lc-hand { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px 6px; width: 100%; height: 100%; min-height: 0; padding: 8px 4px 2px; }
+      .lc-hand .lc-card { --w: clamp(40px, min(calc((100cqw - 60px) / 8), 15cqh), 72px); }
+      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-lastcard { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); align-items: center; padding-top: 0; } .lc-mid { flex-direction: column; gap: 8px; } .lc-mid .top, .lc-stack { --w: max(46px, 26cqh); width: max(46px, 26cqh); height: max(62px, 36cqh); } .lc-hand { width: auto; flex: 1; max-height: 100cqh; } .lc-hand .lc-card { --w: clamp(40px, 22cqh, 64px); } }`,
   };
   var ui2;
 })());

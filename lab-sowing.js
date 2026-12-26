@@ -51,7 +51,7 @@ labGame((() => {
     status(r, ui) {
       const l = r.last;
       if (r.over) return ui.over(`${ui.who(r.players[0])} ${r.pits[6]} · ${ui.who(r.players[1])} ${r.pits[13]}`, 'game', 'Play again');
-      const said = !l ? 'Pick one of your pits. Finish in your store to move again.' : `${ui.who(l.by)} sowed${l.took ? ` and captured ${l.took}` : ''}${l.again ? ' and moved again' : ''}.`;
+      const said = !l ? 'End in your store to move again.' : `${ui.who(l.by)} sowed${l.took ? ` and captured ${l.took}` : ''}${l.again ? ' and moved again' : ''}.`;
       return r.turn === ui.me ? { status: l && l.again && l.by === ui.me ? 'Last seed in your store: move again' : 'Your turn: pick a pit', detail: said, tone: 'mine' } : { status: `${ui.nameOf(r.turn)}'s turn`, detail: said, tone: '' };
     },
     render(r, box, ui) {
@@ -77,7 +77,7 @@ labGame((() => {
       for (const [cls, s] of [['me', meS], ['op', opS]]) { const e = g.querySelector('.sw-store.' + cls); e.firstChild.textContent = r.pits[store(s)]; e.lastChild.textContent = ui.who(r.players[s]); e.classList.toggle('hot', !!r.last && r.last.at === store(s)); }
     },
     css: `
-      .sw-board { --u: min(calc((100cqw - 24px) / 8.4), calc((100cqh - 24px) / 2.3), 96px); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(2, var(--u)); gap: calc(var(--u) * .08); padding: calc(var(--u) * .12); border-radius: calc(var(--u) * .7); background: color-mix(in srgb, var(--ink) 9%, var(--solid, #fff)); box-shadow: var(--shadow); flex: none; }
+      .sw-board { --u: min(calc((100cqw - 24px) / 9), calc((100cqh - 24px) / 2.4), 96px); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(2, var(--u)); gap: calc(var(--u) * .08); padding: calc(var(--u) * .12); border-radius: calc(var(--u) * .7); background: color-mix(in srgb, var(--ink) 9%, var(--solid, #fff)); box-shadow: var(--shadow); flex: none; }
       .sw-pit { padding: 0; border-radius: 50%; border: 3px solid transparent; background: var(--solid, #fff); box-shadow: inset 0 4px 10px rgba(15, 20, 40, .14); color: var(--ink); font-size: calc(var(--u) * .4); font-weight: 800; transition: transform .12s ease, border-color .2s ease; }
       .sw-pit.me { grid-row: 2; grid-column: calc(var(--k) + 2); border-color: color-mix(in srgb, var(--mc) 45%, transparent); }
       .sw-pit.op { grid-row: 1; grid-column: calc(7 - var(--k)); border-color: color-mix(in srgb, var(--oc) 45%, transparent); }
@@ -85,12 +85,12 @@ labGame((() => {
       .sw-pit.me:not(:disabled):active { transform: scale(.93); }
       .sw-pit:disabled { opacity: 1; } .sw-pit.none b { opacity: .3; }
       .sw-pit.hot, .sw-store.hot { animation: swHot .5s ease; }
-      @keyframes swHot { 0% { transform: scale(1.18); } }
+      @keyframes swHot { 0% { filter: brightness(1.5); } }
       .sw-store { grid-row: 1 / 3; border-radius: calc(var(--u) * .5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #fff; min-width: 0; }
       .sw-store b { font-size: calc(var(--u) * .5); } .sw-store small { font-size: .76rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
       .sw-store.me { grid-column: 8; background: var(--mc); } .sw-store.op { grid-column: 1; background: var(--oc); }
       @container (max-width: 560px) and (min-height: 420px) {
-        .sw-board { --u: min(calc((100cqw - 24px) / 2.6), calc((100cqh - 24px) / 8.6), 84px); grid-template-columns: repeat(2, calc(var(--u) * 1.15)); grid-template-rows: repeat(8, var(--u)); border-radius: calc(var(--u) * .6); }
+        .sw-board { --u: min(calc((100cqw - 24px) / 2.7), calc((100cqh - 40px) / 9), 84px); grid-template-columns: repeat(2, calc(var(--u) * 1.15)); grid-template-rows: repeat(8, var(--u)); border-radius: calc(var(--u) * .6); }
         .sw-pit { border-radius: 40%; }
         .sw-pit.me { grid-column: 2; grid-row: calc(var(--k) + 2); } .sw-pit.op { grid-column: 1; grid-row: calc(7 - var(--k)); }
         .sw-store { grid-column: 1 / 3; flex-direction: row; gap: 10px; } .sw-store.me { grid-row: 8; } .sw-store.op { grid-row: 1; }

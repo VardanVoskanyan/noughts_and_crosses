@@ -120,7 +120,7 @@ function confetti() {
 /* ---------- what is expected of whom ---------- */
 function isActive(r, p) {
   if (r && r.kind === 'lab') return labActive(r, p);
-  if (r && r.kind === 'quiz') return !r.over && !!r.q && r.players.includes(p) && !(p === me && quizLock > Date.now());
+  if (r && r.kind === 'quiz') return !r.over && !!r.q && r.players.includes(p);
   if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done && (r.game !== 'duel' || r.turn === p);
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
@@ -815,7 +815,7 @@ function render() {
   $('play').hidden = !r;
   if (!r) $('intro').hidden = true;
   dock(!!r);
-  if (r) renderRound(r); else { liveStop(); document.body.classList.remove('quizon'); renderHome(on); }
+  if (r) renderRound(r); else { liveStop(); document.body.classList.remove('quizon', 'labon'); renderHome(on); }
   effects(r);
 }
 
@@ -1038,6 +1038,7 @@ function renderRound(r) {
   $('quizPanel').hidden = r.kind !== 'quiz';
   $('labPanel').hidden = r.kind !== 'lab';
   document.body.classList.toggle('quizon', r.kind === 'quiz' && !r.over);
+  document.body.classList.toggle('labon', r.kind === 'lab' && !r.over);
   $('pokerPanel').hidden = r.kind !== 'holdem';
   $('liarsPanel').hidden = r.kind !== 'liars';
   $('setsPanel').hidden = r.kind !== 'sets';

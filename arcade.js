@@ -688,7 +688,7 @@ function liveStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still running') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. Hold Sprint while your energy lasts. ⚡ throws a trap at the runner ahead.' : '↑ or Space jumps, ↓ ducks, → sprints while your energy lasts, E throws a trap at the runner ahead once you hold a ⚡.';
+  const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. Hold Sprint while your energy lasts. ⚡ throws a trap at the runner ahead.' : '↑ jump · ↓ duck · → sprint · E throws a trap once you hold a ⚡';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };

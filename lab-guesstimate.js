@@ -12,7 +12,7 @@ labGame((() => {
     ['How many minutes are there in a week?', 10080], ['How many seconds are there in a day?', 86400], ['How many sonnets did Shakespeare publish?', 154], ['How high is Kilimanjaro, in metres?', 5895],
     ['How many squares of any size are on a chessboard?', 204], ['How many strings does a concert harp have?', 47], ['How many days are there from 1 January to 31 October in a normal year?', 304], ['What is 17 times 23?', 391]];
   const fmt = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
-  let typed = '', typedFor = -1, UI = null, R = null;
+  let typed = '', typedFor = -1, sent = '', UI = null, R = null;
   function ask(r, api) {
     const S = api.secret, n = ++r.n;
     S.a = Q[S.order[(n - 1) % Q.length]][1]; S.g = {};
@@ -27,9 +27,9 @@ labGame((() => {
     if (top >= r.goal) return api.finish(r.players.filter(p => r.pts[p] === top));
     api.after(5000, a => ask(r, a));
   }
-  const send = () => { if (typed && UI && UI.can) { UI.act({ v: +typed }); typed = ''; } };
+  const send = () => { if (typed && UI && UI.can) { const v = +typed; typed = ''; sent = typedFor; draw(); UI.act({ v }); } };
   const key = k => { if (!UI || !UI.can) return; if (k === 'ok') return send(); typed = k === 'del' ? typed.slice(0, -1) : typed.length < 7 ? (typed === '0' ? '' : typed) + k : typed; draw(); };
-  const draw = () => { const e = document.querySelector('.gs-entry'); if (e && R) { e.textContent = R.phase !== 'ask' ? '' : !UI.playing ? 'Watching' : R.in[UI.me] ? 'Guess sent ✓' : typed ? fmt(typed) : 'Your guess'; e.classList.toggle('dim', !typed || R.in[UI.me]); } };
+  const draw = () => { const e = document.querySelector('.gs-entry'); if (e && R) { e.textContent = R.phase !== 'ask' ? '' : !UI.playing ? 'Watching' : R.in[UI.me] || sent === typedFor ? 'Guess sent ✓' : typed ? fmt(typed) : 'Your guess'; e.classList.toggle('dim', !typed || R.in[UI.me]); const ok = document.querySelector('.gs-pad button.go'); if (ok) ok.disabled = !UI.can || !typed; } };
   addEventListener('keydown', e => { const p = document.getElementById('labPanel'); if (!p || p.hidden || p.dataset.game !== 'guesstimate' || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = /^[0-9]$/.test(e.key) ? e.key : e.key === 'Backspace' ? 'del' : e.key === 'Enter' ? 'ok' : null; if (k) { e.preventDefault(); key(k); } });
   return {
     id: 'guesstimate', label: 'Guesstimate', cat: 'Guessing', max: 4, hue: 'var(--p2)', time: '3–6 min', botDelay: 3200,
@@ -95,6 +95,6 @@ labGame((() => {
       .gs-pad button { height: clamp(48px, 9.5cqh, 62px); border-radius: 16px; font-size: 1.3rem; font-weight: 800; padding: 0; }
       .gs-pad button.go { background: var(--accent); color: var(--on-accent, #fff); border-color: transparent; }
       .gs-pad button:disabled { opacity: .4; }
-      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-guesstimate { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 8px 14px; } .gs-card { width: 50%; padding: 8px 12px; } .gs-q { font-size: 1.05rem; } .gs-entry { order: 3; min-height: 44px; font-size: 1.2rem; } .gs-pad { width: 42%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .gs-pad button { height: 44px; } .gs-ans { font-size: 1.5rem; } }`,
+      @media (orientation: landscape) and (max-height: 540px) { #labPanel.g-guesstimate { flex-direction: row; flex-wrap: wrap; align-content: center; gap: 8px 14px; } .gs-card { width: 50%; padding: 8px 12px; } .gs-q { font-size: 1.05rem; } .gs-entry { order: 3; min-height: 44px; font-size: 1.2rem; } .gs-pad { width: 42%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .gs-pad button { height: 44px; } .gs-ans { font-size: 1.5rem; } #labPanel.g-guesstimate.show .gs-pad { display: none; } #labPanel.g-guesstimate.show .gs-card { width: 90%; } }`,
   };
 })());
