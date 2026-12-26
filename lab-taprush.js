@@ -27,7 +27,7 @@ labGame((() => {
       if (r.pts[sid] >= r.goal) return api.finish([sid]);
       api.after(1200, a => arm(r, a));
     },
-    bot: r => ({ i: r.lit }),
+    bot: r => (r.phase === 'lit' ? { i: r.lit } : null),
     started: r => r.n > 1 || r.phase !== 'wait',
     score: (r, id) => ({ v: r.pts[id], unit: `of ${r.goal} points`, short: `of ${r.goal}` }),
     sub: (r, id) => (r.over ? '' : r.out[id] ? 'sitting out' : ''),

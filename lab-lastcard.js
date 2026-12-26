@@ -70,7 +70,7 @@ labGame((() => {
       ui.paint(box, 'shell', b => {
         const mid = ui.el('div', 'lc-mid'), hand = ui.el('div', 'lc-hand');
         b.append(mid, hand);
-        b.addEventListener('click', e => { const t = e.target.closest('button'); if (!t || t.disabled) return; ui2.act(t.dataset.a === 'play' ? { a: 'play', c: +t.dataset.c } : { a: t.dataset.a }); });
+        for (const part of [mid, hand]) part.addEventListener('click', e => { const t = e.target.closest('button'); if (!t || t.disabled) return; ui2.act(t.dataset.a === 'play' ? { a: 'play', c: +t.dataset.c } : { a: t.dataset.a }); });
       });
       ui2 = ui;
       const mid = box.querySelector('.lc-mid'), hand = box.querySelector('.lc-hand');
