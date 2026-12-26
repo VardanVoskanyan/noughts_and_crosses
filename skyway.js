@@ -26,7 +26,7 @@ function obCourse(seed, sections) {
   const side = () => Math.max(-9, Math.min(9, cx + R(-2.6, 2.6))) - cx;
 
   const kinds = {
-    hops() { const n = 5 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) plat(R(2.2, 3.5), side(), R(-0.6, 0.9), R(2.2, 3), R(2.2, 3)); },
+    hops() { const n = 5 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) plat(R(2, 3.1), side(), R(-0.6, 0.8), R(2.8, 3.6), R(2.8, 3.6)); },
     beams() {
       for (let i = 0; i < 2; i++) {
         const len = R(9, 12), b = plat(i ? 2.4 : 1.6, i ? pick([-2.5, 2.5]) : 0, 0, 0.9, len);
@@ -115,7 +115,7 @@ function obStep(p, inp, C, t) {
   let ix = inp.x, iz = inp.z; const il = Math.hypot(ix, iz);
   if (il > 1) { ix /= il; iz /= il; }
   if (p.stun > 0) ix = iz = 0;
-  const grip = (p.ground >= 0 ? 60 : 22) * dt, tx = ix * OB_SPEED, tz = iz * OB_SPEED;
+  const grip = (p.ground >= 0 ? 60 : 32) * dt, tx = ix * OB_SPEED, tz = iz * OB_SPEED;
   if (p.stun <= 0) {
     p.vx += Math.max(-grip, Math.min(grip, tx - p.vx)); p.vz += Math.max(-grip, Math.min(grip, tz - p.vz));
   }
@@ -127,7 +127,7 @@ function obStep(p, inp, C, t) {
   inp.jump = false;
   if (p.buf > 0 && p.coy > 0 && p.stun <= 0) { p.vy = OB_JUMP; p.buf = 0; p.coy = 0; p.ground = -1; p.jumped = true; p.rising = true; }
   if (p.rising && (p.vy <= 0 || p.ground >= 0)) p.rising = false;
-  if (p.rising && !inp.hold && p.vy > 5) { p.vy = 5; p.rising = false; }   // letting go early makes a shorter hop
+  if (p.rising && !inp.hold && p.vy > 7.5) { p.vy = 7.5; p.rising = false; }   // letting go early makes a shorter hop, but a quick tap still clears an ordinary gap
   p.vy = Math.max(-30, p.vy - OB_G * dt);
 
   const solids = C.boxes.filter(b => Math.abs(b.z - p.z) < b.d / 2 + 3 && obSolid(b, t));
@@ -333,8 +333,8 @@ function obDraw(r, ctx, W, H, now) {
   if (c.p) {
     const p = c.p, prog = q => q.cp * 1000 + q.z, place = 1 + ghosts.filter(o => r.fin[o.p] !== undefined || (c.gh[o.pi].cp || 0) * 1000 + o.at.z > prog(p) || (!c.gh[o.pi].cp && o.at.z > p.z)).length;
     const ms = c.done ? c.fin : t * 1000;
-    liveText(ctx, `Checkpoint ${p.cp}/${r.n}`, 14, 22, 16, LC.ink, 1, 'left');
-    liveText(ctx, `${['1st', '2nd', '3rd', '4th'][Math.min(3, place - 1)]} · ${(ms / 1000).toFixed(1)} s${p.falls ? ` · ${p.falls} ${p.falls === 1 ? 'fall' : 'falls'}` : ''}`, 14, 45, 13, LC.ink, 1, 'left');
+    liveText(ctx, `Checkpoint ${p.cp}/${r.n}`, 14 + LV.inset, 22, 16, LC.ink, 1, 'left');
+    liveText(ctx, `${['1st', '2nd', '3rd', '4th'][Math.min(3, place - 1)]} · ${(ms / 1000).toFixed(1)} s${p.falls ? ` · ${p.falls} ${p.falls === 1 ? 'fall' : 'falls'}` : ''}`, 14 + LV.inset, 45, 13, LC.ink, 1, 'left');
     const bw = Math.min(220, W * 0.4), bx = W - bw - 14;                 // how far along everyone is
     ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.8; rr(ctx, bx, 16, bw, 10, 5); ctx.fill(); ctx.globalAlpha = 1;
     for (const o of ghosts) { ctx.fillStyle = pcol(o.pi); ctx.beginPath(); ctx.arc(bx + bw * clamp01(o.at.z / C.zEnd), 21, 5, 0, 7); ctx.fill(); }
@@ -342,7 +342,14 @@ function obDraw(r, ctx, W, H, now) {
     if (p.dead > 0) liveText(ctx, 'Back to the checkpoint', W / 2, H * 0.4, Math.max(15, W * 0.035), LC.warn);
     else if (c.note && now - c.note.t < 1400 && !c.done) liveText(ctx, c.note.text, W / 2, H * 0.3, Math.max(15, W * 0.035), LC.ink, 1 - (now - c.note.t) / 1400);
   }
-  if (obStick.id !== null) { ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = LC.ink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(obStick.ox, obStick.oy, 44, 0, 7); ctx.stroke(); ctx.fillStyle = LC.ink; ctx.beginPath(); ctx.arc(obStick.ox + obStick.x * 44, obStick.oy - obStick.z * 44, 18, 0, 7); ctx.fill(); ctx.restore(); }
+  if (c.p && c.ctl && !c.done && (obStick.id !== null || LV.over)) {       // the run stick: it waits in the corner, and moves to wherever the thumb lands
+    const on = obStick.id !== null, R = Math.max(40, Math.min(54, Math.min(W, H) * 0.13)), ox = on ? obStick.ox : 24 + R, oy = on ? obStick.oy : H - 28 - R;
+    ctx.save(); ctx.globalAlpha = on ? 0.5 : 0.3; ctx.fillStyle = LC.solid; ctx.beginPath(); ctx.arc(ox, oy, R, 0, 7); ctx.fill();
+    ctx.globalAlpha = on ? 0.6 : 0.42; ctx.strokeStyle = LC.ink; ctx.lineWidth = 2.5; ctx.stroke();
+    if (!on) { ctx.fillStyle = LC.ink; for (let k = 0; k < 4; k++) { const a = k * 1.5708, x = ox + Math.cos(a) * R * 0.72, y = oy + Math.sin(a) * R * 0.72, ux = Math.cos(a), uy = Math.sin(a); ctx.beginPath(); ctx.moveTo(x + ux * 6, y + uy * 6); ctx.lineTo(x - uy * 5, y + ux * 5); ctx.lineTo(x + uy * 5, y - ux * 5); ctx.fill(); } }
+    ctx.globalAlpha = on ? 0.75 : 0.5; ctx.fillStyle = LC.ink; ctx.beginPath(); ctx.arc(ox + obStick.x * R, oy - obStick.z * R, R * 0.42, 0, 7); ctx.fill(); ctx.restore();
+    obStick.r = R;
+  }
   if (c.done && !r.over) liveText(ctx, `Finished · ${secs(c.fin)}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink);
   liveCount(ctx, c, W, H, now);
 }
@@ -352,11 +359,11 @@ function obStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still running') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Run again');
-  const hint = coarse() ? 'Drag on the left to run, drag on the right to look around, and tap Jump.' : 'WASD or arrows to run, Space to jump (hold to jump further), drag to look around.';
+  const hint = coarse() ? 'Left thumb runs, right thumb jumps. Hold Jump to go higher and further.' : 'WASD or arrows to run, Space to jump (hold to jump further), drag to look around.';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
-  return { status: playing ? 'Reach the gold platform first' : 'Race in progress', detail: playing ? hint : times, tone: playing ? 'mine' : '' };
+  return { status: playing ? 'Reach the gold platform first' : 'Race in progress', detail: playing ? hint : times, tone: playing ? 'mine' : '', quiet: playing };
 }
 function obSub(r, s) {
   if (r.fin[s.id] !== undefined) return secs(r.fin[s.id]);
@@ -366,7 +373,7 @@ function obSub(r, s) {
 }
 
 /* ---------- controls ---------- */
-const obStick = { id: null, ox: 0, oy: 0, x: 0, z: 0 };
+const obStick = { id: null, ox: 0, oy: 0, x: 0, z: 0, r: 44 };
 {
   const keys = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', q: 'camL', e: 'camR' };
   const live = () => { const r = S && S.r; return !!r && r.kind === 'obby' && !r.over; };
@@ -391,13 +398,13 @@ const obStick = { id: null, ox: 0, oy: 0, x: 0, z: 0 };
   cv.addEventListener('pointermove', e => {
     if (!live()) return;
     const box = cv.getBoundingClientRect();
-    if (e.pointerId === obStick.id) { let dx = (e.clientX - box.left - obStick.ox) / 44, dz = -(e.clientY - box.top - obStick.oy) / 44; const l = Math.hypot(dx, dz); if (l > 1) { dx /= l; dz /= l; } obStick.x = l < 0.15 ? 0 : dx; obStick.z = l < 0.15 ? 0 : dz; }
+    if (e.pointerId === obStick.id) { let dx = (e.clientX - box.left - obStick.ox) / obStick.r, dz = -(e.clientY - box.top - obStick.oy) / obStick.r; const l = Math.hypot(dx, dz); if (l > 1) { dx /= l; dz /= l; } obStick.x = l < 0.15 ? 0 : dx; obStick.z = l < 0.15 ? 0 : dz; }
     else if (look[e.pointerId]) { const L = look[e.pointerId]; obCam.yaw -= (e.clientX - L.x) * 0.006; obCam.pitch = Math.max(0.12, Math.min(1.1, obCam.pitch + (e.clientY - L.y) * 0.004)); L.x = e.clientX; L.y = e.clientY; }
   });
   const up = e => { if (e.pointerId === obStick.id) { obStick.id = null; obStick.x = obStick.z = 0; } delete look[e.pointerId]; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   const jb = $('obJump');
-  jb.addEventListener('pointerdown', e => { e.preventDefault(); try { jb.setPointerCapture(e.pointerId); } catch (x) {} if (live()) { obIn.jump = true; obIn.hold = true; } });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) jb.addEventListener(ev, () => { obIn.hold = false; });
+  jb.addEventListener('pointerdown', e => { e.preventDefault(); try { jb.setPointerCapture(e.pointerId); } catch (x) {} jb.classList.add('down'); if (live()) { obIn.jump = true; obIn.hold = true; } });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) jb.addEventListener(ev, () => { obIn.hold = false; jb.classList.remove('down'); });
   jb.addEventListener('contextmenu', e => e.preventDefault());
 }

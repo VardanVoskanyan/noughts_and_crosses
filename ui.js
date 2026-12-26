@@ -752,7 +752,9 @@ function renderSheet() {
   const head = $('sheetHead'), body = $('sheetBody'), foot = $('sheetFoot');
   const played = Object.keys(GAMES).filter(g => S.scores[g].d > 0 || Object.values(S.scores[g].w).some(n => n > 0));
   $('sheetEmpty').hidden = played.length > 0;
-  document.body.classList.toggle('noscore', !played.length);        // nothing to show yet: the space goes to the games
+  { const key = S.r ? S.r.turnId : 'home';      // nothing to show yet: the space goes to the games. The panel comes back between rounds, never under a board in play
+    if (!played.length) { document.body.classList.add('noscore'); renderSheet.key = key; }
+    else if (key !== renderSheet.key) { document.body.classList.remove('noscore'); renderSheet.key = key; } }
   $('sheetWrap').hidden = !played.length;
   head.textContent = ''; body.textContent = ''; foot.textContent = '';
   head.append(el('th', '', 'Game'));

@@ -96,7 +96,17 @@ export function pageAudit(touch) {
   }
 
   // 2. always clear what is being played, whose turn it is and what the score is
-  for (const [id, e] of [['gameTitle', $('gameTitle')], ['status', $('status')], ['the players', strip]]) { if (!e || !vis(e)) say(`${id} is not visible`); else if (!inView(e)) say(`${id} is partly off the screen`); }
+  // an action game on a touch screen puts the status line away while the race is on (it is drawn in the picture), and a phone held sideways shows nothing but the game
+  const lp = document.body.classList.contains('liveplay'), lf = document.body.classList.contains('livefull');
+  if (lp) {
+    const cv = $('live'), c = cv.getBoundingClientRect(), bs = [...document.querySelectorAll('#livePanel button')].filter(vis);
+    if (!vis(cv)) say('the game picture is not visible');
+    else if (r.kind === 'trail' ? Math.min(c.width, c.height) < Math.min(innerWidth, innerHeight) * (lf ? 0.95 : 0.5) : c.width * c.height < innerWidth * innerHeight * (lf ? 0.8 : 0.3)) say(`the game picture is small: ${Math.round(c.width)}×${Math.round(c.height)}px of a ${innerWidth}×${innerHeight}px screen`);
+    for (const b of bs) { const q = b.getBoundingClientRect(), small = b.id === 'liveExit' ? 44 : 54; if (q.width < small || q.height < small) say(`the ${b.textContent.trim() || b.getAttribute('aria-label')} control is small for a thumb: ${Math.round(q.width)}×${Math.round(q.height)}px`); if (!inView(b)) say(`the ${b.textContent.trim() || b.getAttribute('aria-label')} control is partly off the screen`); }
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const x = bs[i].getBoundingClientRect(), y = bs[j].getBoundingClientRect(); if (x.left < y.right - 1 && x.right > y.left + 1 && x.top < y.bottom - 1 && x.bottom > y.top + 1) say('two controls overlap'); }
+    if (lf && !vis($('liveExit'))) say('there is no way back to the games');
+  }
+  for (const [id, e] of [['gameTitle', $('gameTitle')], ['status', $('status')], ['the players', strip]]) { if (lf || (lp && id === 'status')) continue; if (!e || !vis(e)) say(`${id} is not visible`); else if (!inView(e)) say(`${id} is partly off the screen`); }
   // nothing may be cut off by its own box, or sit on top of something else at a card table
   for (const e of $('play').querySelectorAll('.felt, .felt .mid, .pkActs, #dicePanel, #race')) {
     if (!vis(e)) continue;
@@ -127,6 +137,7 @@ export function pageAudit(touch) {
   if (!$('status').textContent.trim()) say('no status line');
   if (typeof seatScore !== 'function') say('seat cards have no live score for the game being played');
   for (const id of r.players) {
+    if (lf) break;
     const s = seatOf(id), card = [...document.querySelectorAll(`.seat[data-seat="${id}"], .pod[data-seat="${id}"]`)].find(vis), pod = !!card && card.classList.contains('pod');
     if (!card || !vis(card)) { say(`no seat card for ${s.name}`); continue; }
     if (!inView(card)) say(`${s.name}'s seat card is partly off the screen`);

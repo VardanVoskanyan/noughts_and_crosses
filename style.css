@@ -1656,3 +1656,56 @@ body.playing[data-kind="holdem"] #seats, body.playing[data-kind="liars"] #seats,
 :root[data-theme="dark"] .seat.active { box-shadow: 0 0 0 2px var(--pc); }
 :root[data-theme="dark"] .seat.active::before { box-shadow: none; }
 :root[data-theme="dark"] .seat.active .av { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--pc); }
+
+/* ---------- ACTION GAMES ON TOUCH: thumbs at the edges, the picture gets the rest ---------- */
+#livePanel { position: relative; }
+.pad button { display: flex; align-items: center; justify-content: center; gap: .35em; }
+.pad button i { font-style: normal; font-size: 1.15em; line-height: 1; }
+.pad button.down { transform: scale(.95); filter: brightness(.93); box-shadow: none; }
+#ctBtns .pg { display: flex; gap: 8px; flex: 1 1 0; min-width: 0; }
+#ctBtns .pg:last-child { flex: 1.7 1 0; }
+#liveExit { position: absolute; left: 8px; top: 8px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 1.5rem; line-height: 1; color: var(--ink); background: color-mix(in srgb, var(--solid) 78%, transparent); border: 1.5px solid color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: none; z-index: 3; }
+#liveExit[hidden] { display: none; }
+body.liveplay #banner { display: none; }
+@media (pointer: coarse) {
+  .pad { width: 100% !important; height: clamp(84px, 13vh, 116px); gap: 10px; justify-content: space-between; }
+  .pad button { padding: 0 6px; border-radius: 22px; font-size: 1.08rem; font-weight: 800; max-width: 240px; min-width: 0; touch-action: none; }
+  #obBtns button { width: auto; flex: 0 1 240px; }
+  #liveBtns #rcDuck, #liveBtns #rcJump { flex: 1 1 0; }
+  #liveBtns #rcThrow { flex: 0 1 26%; max-width: 150px; margin-left: auto; }
+  #liveBtns #rcThrow span { display: none; }
+  #ctBtns { gap: 22px; }
+  #ctBtns .pg, #ctBtns .pg:last-child { flex: 0 1 46%; gap: 10px; }
+  #ctBtns .pg:last-child { justify-content: flex-end; }
+  #ctBtns button { flex: 1 1 0; }
+  #ctBtns button[data-in="gas"] { display: none; }
+  #ctBtns button[data-in="boost"] { flex: .8 1 0; }
+  #ctBtns button i { font-size: 1.5em; }
+  #ctCars { width: 100% !important; height: clamp(84px, 13vh, 116px); }
+  #ctCars button { min-width: 0; }
+
+  /* over the picture, in its bottom corners */
+  #livePanel.over { gap: 0; }
+  #livePanel.over .pad { --b: clamp(74px, 21vmin, 108px); position: absolute; inset: 0; width: auto !important; height: auto; display: block; pointer-events: none; z-index: 2; }
+  #livePanel.over .pad .pg { display: contents; }
+  #livePanel.over .pad button { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); width: var(--b); height: var(--b); max-width: none; flex: none; padding: 0; margin: 0; border-radius: 50%; flex-direction: column; gap: 0; font-size: .82rem; pointer-events: auto;
+    color: var(--ink); background: color-mix(in srgb, var(--solid) 74%, transparent); border: 1.5px solid color-mix(in srgb, var(--ink) 20%, transparent); box-shadow: 0 6px 18px rgba(10, 14, 30, .16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  #livePanel.over .pad button i { font-size: 1.7em; }
+  #livePanel.over .pad button:disabled { opacity: .4; }
+  #livePanel.over #rcDuck, #livePanel.over [data-in="left"] { left: 16px; }
+  #livePanel.over [data-in="right"] { left: calc(28px + var(--b)); }
+  #livePanel.over #rcJump, #livePanel.over #obJump, #livePanel.over [data-in="brake"] { right: 16px; }
+  #livePanel.over #rcJump, #livePanel.over #obJump { color: var(--on-accent, #fff); background: color-mix(in srgb, var(--accent) 86%, transparent); border-color: transparent; }
+  #livePanel.over #rcThrow, #livePanel.over [data-in="boost"] { --s: calc(var(--b) * .74); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
+  #livePanel.over #rcThrow { flex-direction: row; gap: .2em; font-size: .95rem; }
+  #livePanel.over #ctCars { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(94%, 560px) !important; height: 76px; z-index: 2; }
+  #livePanel.over #liveWrap, #livePanel.over #live, #livePanel.over #gl { border-radius: 16px; }
+}
+/* a phone held sideways: nothing but the game */
+body.livefull > header, body.livefull #seats, body.livefull #play > .stagehead { display: none !important; }
+body.livefull main { max-width: none; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+body.livefull #grid { gap: 0; }
+body.livefull #stage { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+body.livefull #livePanel.over #liveWrap, body.livefull #livePanel.over #live, body.livefull #livePanel.over #gl { border-radius: 0; box-shadow: none; }
+body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (min-width: 940px) { body.liveplay #side { display: none; } body.liveplay #grid { grid-template-columns: minmax(0, 1fr); } }

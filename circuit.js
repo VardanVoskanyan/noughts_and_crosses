@@ -62,7 +62,7 @@ function ctStep(c, inp, T, others) {
   const K = CT_CARS[c.type] || CT_CARS.even, dt = CT_DT;
   let fx = Math.cos(c.a), fy = Math.sin(c.a), vf = c.vx * fx + c.vy * fy;
   const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-  c.a += steer * K.turn * Math.min(1, Math.abs(vf) / 90) / (1 + Math.abs(vf) / 420) * Math.sign(vf || 1) * dt;
+  c.a += steer * K.turn * Math.max(inp.gas || inp.brake ? 0.3 : 0, Math.min(1, Math.abs(vf) / 90)) / (1 + Math.abs(vf) / 420) * Math.sign(vf || 1) * dt;
   fx = Math.cos(c.a); fy = Math.sin(c.a);
   vf = c.vx * fx + c.vy * fy;
   let vl = -c.vx * fy + c.vy * fx;
@@ -143,11 +143,12 @@ function ctTick(r, now) {
   let acc = c.acc + Math.min(0.1, (now - c.last) / 1000);
   c.last = now;
   const others = Object.entries(c.gh).filter(([pi]) => Number(pi) !== c.me).map(([, g]) => g);
+  const inp = coarse() ? { ...ctIn, gas: ctIn.gas || !ctIn.brake } : ctIn;      // on a touch screen the car pulls away by itself: one thumb steers, the other brakes
   while (acc >= CT_DT) {
     acc -= CT_DT;
     if (c.ctl && c.car && !c.done) {
       c.steps++;
-      if (ctStep(c.car, ctIn, c.T, others)) {
+      if (ctStep(c.car, inp, c.T, others)) {
         const t = Math.round(c.steps * CT_DT * 1000);
         c.laps.push(t - c.lapAt); c.lapAt = t; beep([784, 1047], 0.06);
         if (c.car.lap >= r.laps) { c.done = true; c.fin = t; beep([659, 784, 1047], 0.09); ctEmit({ t: 'lv', a: 'fin', ms: t }); }
@@ -227,14 +228,15 @@ function ctDraw(r, ctx, W, H, now) {
   if (c.car) {
     const k = c.car, t = c.done ? c.fin : Math.max(0, c.steps * CT_DT * 1000), mine = k.lap * T.n + k.i + (k.lap === 0 && k.cp === 0 && k.i > T.n * 0.8 ? -T.n : 0);
     const place = 1 + ghosts.filter(o => r.fin[o.p] !== undefined || o.g.lap * T.n + o.g.i + (o.g.lap === 0 && o.g.i > T.n * 0.8 ? -T.n : 0) > mine).length;
-    liveText(ctx, `Lap ${Math.min(r.laps, k.lap + 1)}/${r.laps}`, 14, 22, 17, LC.ink, 1, 'left');
-    liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, 14, 46, 14, LC.ink, 1, 'left');
-    if (c.laps.length) liveText(ctx, `Best lap ${(Math.min(...c.laps) / 1000).toFixed(2)}`, 14, 68, 12, LC.muted, 1, 'left');
-    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, 14, H - 20, 24, k.on ? LC.ink : LC.warn, 1, 'left');
-    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, 70, H - 28, 110, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, 72, H - 26, 106 * k.boost, 10, 5); ctx.fill();
-    if (k.slip) liveText(ctx, 'Slipstream', W / 2, H - 22, 13, LC.near);
-    else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, H - 22, 13, LC.warn);
+    liveText(ctx, `Lap ${Math.min(r.laps, k.lap + 1)}/${r.laps}`, 14 + LV.inset, 22, 17, LC.ink, 1, 'left');
+    liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, 14 + LV.inset, 46, 14, LC.ink, 1, 'left');
+    if (c.laps.length) liveText(ctx, `Best lap ${(Math.min(...c.laps) / 1000).toFixed(2)}`, 14 + LV.inset, 68, 12, LC.muted, 1, 'left');
+    const gx0 = LV.over ? W / 2 - 92 : 14, note = H - (LV.over || W < 480 ? 50 : 22);          // the speed and the boost bar sit between the thumbs
+    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, gx0, H - 20, 24, k.on ? LC.ink : LC.warn, 1, 'left');
+    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, gx0 + 56, H - 28, 110, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, gx0 + 58, H - 26, 106 * k.boost, 10, 5); ctx.fill();
+    if (k.slip) liveText(ctx, 'Slipstream', W / 2, note, 13, LC.near);
+    else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, note, 13, LC.warn);
   }
   if (c.done && !r.over) liveText(ctx, `Finished · ${secs(c.fin)}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink);
   liveCount(ctx, c, W, H, now);
@@ -245,11 +247,11 @@ function ctStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still racing') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Steer with the arrows, hold Gas, brake before bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
+  const hint = coarse() ? 'The car drives itself. Steer with your left thumb and brake before the bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
-  return { status: playing ? `${r.laps} laps: stay on the road` : 'Race in progress', detail: playing ? 'Drifting and slipstreaming fill the boost bar.' : times, tone: playing ? 'mine' : '' };
+  return { status: playing ? `${r.laps} laps: stay on the road` : 'Race in progress', detail: playing ? 'Drifting and slipstreaming fill the boost bar.' : times, tone: playing ? 'mine' : '', quiet: playing };
 }
 function ctSub(r, s) {
   if (r.fin[s.id] !== undefined) return secs(r.fin[s.id]);

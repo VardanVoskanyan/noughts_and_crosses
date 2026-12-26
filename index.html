@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#edf0fb">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -161,24 +161,28 @@
           </div>
 
           <div id="livePanel" hidden>
-            <div id="liveWrap"><canvas id="gl" hidden></canvas><canvas id="live" role="img"></canvas></div>
-            <div id="liveBtns" hidden>
-              <button id="rcDuck" type="button" class="alt">Duck ↓</button>
-              <button id="rcThrow" type="button" class="alt" disabled>Throw ⚡ 0</button>
-              <button id="rcJump" type="button">Jump ↑</button>
+            <div id="liveWrap"><canvas id="gl" hidden></canvas><canvas id="live" role="img"></canvas><button id="liveExit" type="button" aria-label="Back to the games" hidden>‹</button></div>
+            <div id="liveBtns" class="pad" hidden>
+              <button id="rcDuck" type="button" class="alt"><i>↓</i><span>Duck</span></button>
+              <button id="rcThrow" type="button" class="alt" disabled><span>Throw </span>⚡ <b>0</b></button>
+              <button id="rcJump" type="button"><i>↑</i><span>Jump</span></button>
             </div>
-            <div id="obBtns" hidden><button id="obJump" type="button">Jump</button></div>
+            <div id="obBtns" class="pad" hidden><button id="obJump" type="button"><i>↑</i><span>Jump</span></button></div>
             <div id="ctCars" hidden>
               <button type="button" data-car="agile"><b>Agile</b><span>Grips and turns best</span></button>
               <button type="button" data-car="even"><b>Balanced</b><span>A bit of everything</span></button>
               <button type="button" data-car="fast"><b>Fast</b><span>Top speed, brake early</span></button>
             </div>
-            <div id="ctBtns" hidden>
-              <button type="button" data-in="left" class="alt" aria-label="Steer left">◀</button>
-              <button type="button" data-in="right" class="alt" aria-label="Steer right">▶</button>
-              <button type="button" data-in="boost" class="ghost">Boost</button>
-              <button type="button" data-in="brake" class="alt">Brake</button>
-              <button type="button" data-in="gas">Gas</button>
+            <div id="ctBtns" class="pad" hidden>
+              <div class="pg">
+                <button type="button" data-in="left" class="alt" aria-label="Steer left"><i>◀</i></button>
+                <button type="button" data-in="right" class="alt" aria-label="Steer right"><i>▶</i></button>
+              </div>
+              <div class="pg">
+                <button type="button" data-in="boost" class="alt"><span>Boost</span></button>
+                <button type="button" data-in="brake" class="alt"><span>Brake</span></button>
+                <button type="button" data-in="gas"><span>Gas</span></button>
+              </div>
             </div>
           </div>
 
@@ -307,14 +311,14 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=32"></script>
-<script src="logic.js?v=32"></script>
-<script src="wow.js?v=32"></script>
-<script src="ui.js?v=32"></script>
-<script src="arcade.js?v=32"></script>
-<script src="circuit.js?v=32"></script>
-<script src="skyway.js?v=32"></script>
-<script src="relay.js?v=32"></script>
-<script src="net.js?v=32"></script>
+<script src="game.js?v=33"></script>
+<script src="logic.js?v=33"></script>
+<script src="wow.js?v=33"></script>
+<script src="ui.js?v=33"></script>
+<script src="arcade.js?v=33"></script>
+<script src="circuit.js?v=33"></script>
+<script src="skyway.js?v=33"></script>
+<script src="relay.js?v=33"></script>
+<script src="net.js?v=33"></script>
 </body>
 </html>

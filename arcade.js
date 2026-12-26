@@ -16,7 +16,7 @@ const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 let TR = null, RC = null;       // this browser's view of the heat or race being played
 let LC = null;                  // theme colours for the canvas
-const LV = { w: 0, h: 0, dpr: 1, raf: 0, font: 'sans-serif' };
+const LV = { w: 0, h: 0, dpr: 1, raf: 0, font: 'sans-serif', over: false, inset: 0, st: null, stAt: 0 };
 let trEnding = '';              // host: the heat that is being wrapped up
 
 /* ---------- host: referee ---------- */
@@ -337,6 +337,7 @@ function trDraw(r, ctx, W, now) {
       liveText(ctx, pi === TR.me ? 'You' : nameOf(r.players[pi]), Math.max(40, Math.min(W - 40, x)), y + (y > W / 2 ? -1 : 1) * cs * 2.6 * (dy ? -dy * (y > W / 2 ? -1 : 1) : 1), Math.max(12, cs * 1.25), col);
     }
   });
+  if (LV.inset) liveText(ctx, r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ') + ` · first to ${r.goal}`, W / 2, 16, 12, LC.ink, 0.85);
   liveCount(ctx, TR, W, W, now);
   if (r.phase === 'gap') liveText(ctx, r.hw === -1 ? 'No point' : `${r.hw === me ? 'You score' : nameOf(r.hw) + ' scores'}`, W / 2, W / 2, Math.max(18, W * 0.07), r.hw === -1 ? LC.ink : pcol(r.players.indexOf(r.hw)));
 }
@@ -464,7 +465,7 @@ function rcBolt(ctx, x, y, s, col) {
   ctx.restore();
 }
 function rcDraw(r, ctx, W, H, now) {
-  const c = RC, s = W / RC_VW, gy = Math.round(H * 0.8), gold = LC.near;
+  const c = RC, s = W / RC_VW, gy = Math.round(LV.over ? Math.max(H * 0.6, Math.min(H * 0.8, H - 124)) : H * 0.8), gold = LC.near;
   const gx = g => g.x + g.v * Math.min(now - g.t, 250) / 1000;
   const lead = Math.max(0, ...Object.values(c.gh).map(gx)), focus = c.me >= 0 ? c.x : lead, cam = focus - RC_VW * 0.22;
   const sx = wx => (wx - cam) * s;
@@ -531,7 +532,7 @@ function rcDraw(r, ctx, W, H, now) {
   ctx.restore();
 
   // top: where everyone is on the course
-  const x0 = 18, x1 = W - 30, at = v => x0 + (x1 - x0) * clamp01(v / r.len);
+  const x0 = 18 + LV.inset, x1 = W - 30, at = v => x0 + (x1 - x0) * clamp01(v / r.len);
   ctx.strokeStyle = LC.line; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, 16); ctx.lineTo(x1, 16); ctx.stroke();
   ctx.fillStyle = LC.ink; ctx.fillRect(x1 + 2, 7, 2.5, 18); ctx.fillRect(x1 + 4, 7, 9, 7);
   const where = r.players.map((p, pi) => [pi, r.fin[p] !== undefined ? r.len : pi === c.me ? c.x : c.gh[pi] ? gx(c.gh[pi]) : 0]);
@@ -540,11 +541,11 @@ function rcDraw(r, ctx, W, H, now) {
     if (pi === c.me) { ctx.strokeStyle = LC.ink; ctx.lineWidth = 2; ctx.stroke(); }
   }
   if (c.me >= 0) {
-    for (let k = 0; k < 3; k++) { ctx.globalAlpha = k < c.bolts ? 1 : 0.22; rcBolt(ctx, 26 + k * 26, 46, 0.95, k < c.bolts ? gold : LC.muted); }
+    for (let k = 0; k < 3; k++) { ctx.globalAlpha = k < c.bolts ? 1 : 0.22; rcBolt(ctx, 26 + LV.inset + k * 26, 46, 0.95, k < c.bolts ? gold : LC.muted); }
     ctx.globalAlpha = 1;
     const place = 1 + where.filter(a => a[0] !== c.me && a[1] > c.x).length, t = c.done ? c.fin : Math.max(0, c.steps * RC_DT * 1000);
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, W - 16, 46, 15, LC.ink, 1, 'right');
-    if (c.shown !== c.bolts) { c.shown = c.bolts; $('rcThrow').textContent = `Throw ⚡ ${c.bolts}`; $('rcThrow').disabled = !c.bolts; }
+    if (c.shown !== c.bolts) { c.shown = c.bolts; $('rcThrow').querySelector('b').textContent = c.bolts; $('rcThrow').disabled = !c.bolts; }
   }
   if (c.warn && now - c.warn.t < 1500) liveText(ctx, `⚡ Trap from ${nameOf(r.players[c.warn.from])}!`, W / 2, H * 0.3, Math.max(15, W * 0.04), pcol(c.warn.from), Math.floor((now - c.warn.t) / 130) % 2 ? 0.55 : 1);
   else if (c.note && now - c.note.t < 1300) liveText(ctx, `⚡ ${c.note.text}`, W / 2, H * 0.3, Math.max(14, W * 0.032), c.note.col, 1 - (now - c.note.t) / 1300);
@@ -564,9 +565,11 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { l
 function liveLayout() {
   const r = S && S.r, p = $('livePanel'), cv = $('live'), btns = [$('liveBtns'), $('ctBtns'), $('ctCars'), $('obBtns')].find(b => !b.hidden) || $('liveBtns');
   if (!isLive(r) || p.hidden) return;
-  const w = p.clientWidth, h = p.clientHeight - (btns.hidden ? 0 : btns.offsetHeight + 8);
+  liveChrome();
+  const w = p.clientWidth, h = p.clientHeight - (btns.hidden || LV.over ? 0 : btns.offsetHeight + 8);
   let cw, ch;
-  if (r.kind === 'trail') cw = ch = Math.max(120, Math.floor(Math.min(w, h, 760)));
+  if (LV.over) { cw = Math.max(200, Math.floor(w)); ch = Math.max(140, Math.floor(h)); }
+  else if (r.kind === 'trail') cw = ch = Math.max(120, Math.floor(Math.min(w, h, 760)));
   else if (r.kind === 'circuit' || r.kind === 'obby') { cw = Math.max(200, Math.floor(Math.min(w, 1100))); ch = Math.floor(Math.max(140, Math.min(h, cw * (cw < 600 ? 1.45 : 0.64)))); }
   else { cw = Math.max(200, Math.floor(Math.min(w, 980))); ch = Math.floor(Math.max(120, Math.min(h, cw * (h > cw ? 0.8 : 0.56)))); }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -576,6 +579,7 @@ function liveLayout() {
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
   if (TR) TR.dirty = true;
 }
+addEventListener('resize', () => { liveChrome(); liveLayout(); });
 new ResizeObserver(liveLayout).observe($('livePanel'));
 
 // Makes sure this browser has the heat or race the room is on.
@@ -612,6 +616,7 @@ function liveFrame() {
   ctx.setTransform(LV.dpr, 0, 0, LV.dpr, 0, 0);
   ctx.clearRect(0, 0, LV.w, LV.h);
   if (r.kind === 'trail') trDraw(r, ctx, LV.w, now); else if (r.kind === 'circuit') ctDraw(r, ctx, LV.w, LV.h, now); else if (r.kind === 'obby') obDraw(r, ctx, LV.w, LV.h, now); else rcDraw(r, ctx, LV.w, LV.h, now);
+  liveNotice(ctx, r, LV.w, LV.h, now);
   LV.raf = requestAnimationFrame(liveFrame);
 }
 setInterval(liveTick, 50);                       // keeps the clock going when the page is not being drawn
@@ -623,13 +628,42 @@ function liveRender(r) {
   $('liveBtns').hidden = !(r.kind === 'race' && inRound(me) && !r.over);
   if (r.kind === 'circuit') ctButtons(r); else $('ctBtns').hidden = $('ctCars').hidden = true;
   $('obBtns').hidden = !(r.kind === 'obby' && inRound(me) && !r.over);
+  LV.st = null; liveChrome(); liveLayout();
   $('gl').hidden = r.kind !== 'obby';
   $('live').setAttribute('aria-label', GAMES[r.game].label);
   liveLayout();
   if (!LV.raf) LV.raf = requestAnimationFrame(liveFrame);
 }
-function liveStop() { $('livePanel').hidden = true; TR = null; RC = null; CT = null; OB = null; }
+function liveStop() { $('livePanel').hidden = true; document.body.classList.remove('liveplay', 'livefull'); LV.over = false; LV.inset = 0; TR = null; RC = null; CT = null; OB = null; }
 
+// On a touch screen the status line is put away while a race is on, so the picture gets the room. What it would have said is drawn here.
+function liveNotice(ctx, r, W, H, now) {
+  if (!document.body.classList.contains('liveplay')) return;
+  if (!LV.st || now - LV.stAt > 250) { LV.st = liveStatus(r); LV.stAt = now; }
+  const st = LV.st, count = r.phase === 'count';
+  if (st.quiet || (!count && !st.status)) return;
+  const lines = [], px = Math.max(13, Math.min(17, W * 0.036)), maxW = Math.min(W - 28, 560);
+  ctx.save(); ctx.font = `700 ${px}px ${LV.font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const wrap = text => { let line = ''; for (const w of String(text).split(' ')) { const t = line ? line + ' ' + w : w; if (line && ctx.measureText(t).width > maxW - 28) { lines.push(line); line = w; } else line = t; } if (line) lines.push(line); };
+  if (count) wrap(st.detail || st.status); else { wrap(st.status); if (st.detail && r.kind === 'trail') wrap(st.detail); }
+  const lh = px * 1.4, bw = Math.min(maxW, Math.max(...lines.map(l => ctx.measureText(l).width)) + 28), bh = lines.length * lh + 14;
+  const top = count ? Math.min(H - bh - (LV.over ? 120 : 12), H / 2 + Math.min(W, H) * 0.2) : Math.min(84, H * 0.22);
+  ctx.globalAlpha = 0.9; ctx.fillStyle = LC.solid; rr(ctx, W / 2 - bw / 2, top, bw, bh, 14); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = LC.ink; lines.forEach((l, i) => ctx.fillText(l, W / 2, top + 7 + lh * (i + 0.5)));
+  ctx.restore();
+}
+// Which way the touch controls are laid out: 'over' the picture in its bottom corners, or as a 'deck' below it.
+function liveMode(r) {
+  const p = $('livePanel'), w = p.clientWidth, h = p.clientHeight;
+  if (!coarse() || r.kind === 'trail') return 'deck';
+  return r.kind === 'obby' || w > h * (r.kind === 'race' ? 1.3 : 1) ? 'over' : 'deck';   // the side-on race keeps its shape: on a tall screen its buttons go below
+}
+function liveChrome() {
+  const r = S && S.r, p = $('livePanel'), play = isLive(r) && !p.hidden && !r.over && inRound(me) && coarse(), full = play && innerHeight <= 540;
+  document.body.classList.toggle('liveplay', play); document.body.classList.toggle('livefull', full);
+  LV.over = play && liveMode(r) === 'over'; LV.inset = full ? 52 : 0;
+  p.classList.toggle('over', LV.over); $('liveExit').hidden = !full;
+}
 function liveStatus(r) {
   if (r.kind === 'circuit') return ctStatus(r);
   if (r.kind === 'obby') return obStatus(r);
@@ -637,20 +671,20 @@ function liveStatus(r) {
   if (r.kind === 'trail') {
     const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · ');
     if (r.over) return overSt(r, score + ' points', 'match', 'Play again');
-    const hint = coarse() ? 'Swipe to turn, or tap the left or right side.' : 'Steer with the arrow keys or WASD.';
+    const hint = coarse() ? 'Swipe the way you want to turn.' : 'Steer with the arrow keys or WASD.';
     if (r.phase === 'gap') return { status: r.hw === -1 ? 'Nobody scores this heat' : r.hw === me ? 'You take the heat!' : `${nameOf(r.hw)} takes the heat`, detail: `${score} · first to ${r.goal}`, tone: r.hw === me ? 'good' : '' };
     if (r.phase === 'count') return { status: `Heat ${r.heat}: get ready`, detail: playing ? hint : `${score} · first to ${r.goal}`, tone: playing ? 'mine' : '' };
-    if (playing && r.alive[me]) return { status: r.wrap ? 'Stay off every trail' : 'Stay off the walls and every trail', detail: `${score} · first to ${r.goal}`, tone: 'mine' };
+    if (playing && r.alive[me]) return { status: r.wrap ? 'Stay off every trail' : 'Stay off the walls and every trail', detail: `${score} · first to ${r.goal}`, tone: 'mine', quiet: true };
     return { status: playing ? 'You crashed' : `Heat ${r.heat}`, detail: `${score} · first to ${r.goal}`, tone: '' };
   }
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still running') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Jump and duck with the buttons. Collect ⚡ to throw a trap at the runner ahead.' : '↑ or Space jumps, ↓ ducks, E throws a trap at the runner ahead once you hold a ⚡.';
+  const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. ⚡ throws a trap at the runner ahead.' : '↑ or Space jumps, ↓ ducks, E throws a trap at the runner ahead once you hold a ⚡.';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
-  return { status: playing ? 'Race to the finish' : 'Race in progress', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
+  return { status: playing ? 'Race to the finish' : 'Race in progress', detail: playing ? hint : '', tone: playing ? 'mine' : '', quiet: playing };
 }
 function liveSub(r, s) {
   if (r.kind === 'circuit') return ctSub(r, s);
@@ -663,8 +697,8 @@ function liveSub(r, s) {
 {
   const keys = { ArrowRight: 0, d: 0, ArrowDown: 1, s: 1, ArrowLeft: 2, a: 2, ArrowUp: 3, w: 3 };
   const typing = e => !!(e.target.closest && e.target.closest('input, textarea, dialog'));
-  let keyDown = false, ptrDown = false;
-  const setDown = () => { if (RC) RC.down = keyDown || ptrDown; };
+  let keyDown = false, ptrDown = false, btnDown = false;
+  const setDown = () => { if (RC) RC.down = keyDown || ptrDown || btnDown; };
   addEventListener('keydown', e => {
     const r = S && S.r;
     if (!isLive(r) || r.over || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
@@ -676,13 +710,13 @@ function liveSub(r, s) {
     else if (k === 'e' || k === 'f' || k === 'Shift') { e.preventDefault(); if (!e.repeat) rcThrow(); }
   });
   addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === 'ArrowDown' || k === 's') { keyDown = false; setDown(); } });
-  addEventListener('blur', () => { keyDown = ptrDown = false; setDown(); });
+  addEventListener('blur', () => { keyDown = ptrDown = btnDown = false; setDown(); });
 
-  const cv = $('live');
+  const cv = $('livePanel');
   let P = null;
   cv.addEventListener('pointerdown', e => {
     const r = S && S.r;
-    if (!isLive(r) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!isLive(r) || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button') || r.kind === 'circuit' || r.kind === 'obby') return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     const box = cv.getBoundingClientRect(), left = e.clientX < box.left + box.width / 2;
@@ -697,21 +731,23 @@ function liveSub(r, s) {
     trTurn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3);
     P.x = e.clientX; P.y = e.clientY; P.moved = true;   // keep going from here, so one drag can make two turns
   });
-  const up = () => {
+  const up = e => {
     const r = S && S.r;
+    if (e.target.closest('button')) return;
     if (P && isLive(r) && r.kind === 'trail' && !P.moved && TR) { const base = TR.q.length ? TR.q[TR.q.length - 1] : TR.dir; trTurn((base + (P.left ? 3 : 1)) % 4); }
     P = null; ptrDown = false; setDown();
   };
   cv.addEventListener('pointerup', up);
-  cv.addEventListener('pointercancel', () => { P = null; ptrDown = false; setDown(); });
+  cv.addEventListener('pointercancel', e => { if (e.target.closest('button')) return; P = null; ptrDown = false; setDown(); });
 
   const hold = (id, on, off) => {
     const b = $(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} on(); });
-    if (off) for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, off);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('down'); on(); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { b.classList.remove('down'); if (off) off(); });
     b.addEventListener('contextmenu', e => e.preventDefault());
   };
   hold('rcJump', rcJump);
-  hold('rcDuck', () => { ptrDown = true; setDown(); }, () => { ptrDown = false; setDown(); });
+  hold('rcDuck', () => { btnDown = true; setDown(); }, () => { btnDown = false; setDown(); });
   hold('rcThrow', rcThrow);
+  $('liveExit').addEventListener('click', () => $('homeBtn').click());
 }
