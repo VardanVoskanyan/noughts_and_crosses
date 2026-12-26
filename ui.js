@@ -119,7 +119,9 @@ function confetti() {
 
 /* ---------- what is expected of whom ---------- */
 function isActive(r, p) {
-  if (!r || r.over || !r.players.includes(p) || isLive(r) || r.kind === 'quiz') return false;
+  if (r && r.kind === 'lab') return labActive(r, p);
+  if (r && r.kind === 'quiz') return !r.over && !!r.q && r.players.includes(p) && !(p === me && quizLock > Date.now());
+  if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done && (r.game !== 'duel' || r.turn === p);
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
   if (r.kind === 'holdem') return r.phase === 'bet' && r.turn === p;
@@ -138,6 +140,7 @@ function roundInProgress() {
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
     case 'quiz': return r.n > 1 || r.players.some(p => r.pts[p] > 0);
+    case 'lab': return LAB[r.game].started ? !!LAB[r.game].started(r) : !!r.moved;
     case 'gridlock': return r.last >= 0;
     case 'liars': return r.handNo > 1 || r.log.length > 0 || r.phase !== 'bid';
     case 'sets': return r.log.some(e => e.q !== 'draw' && e.q !== 'set');
@@ -597,7 +600,8 @@ const GAME_META = {
   skyway: { groups: ['action'], time: '3–10 min', vibe: '3D' },
   race: { groups: ['action'], time: '2–5 min', vibe: 'Live' },
 };
-const FILTERS = [['all', 'All'], ['board', 'Board'], ['cards', 'Cards'], ['guess', 'Guessing'], ['action', 'Action']];
+const FILTERS = [['all', 'All'], ['board', 'Board'], ['cards', 'Cards'], ['guess', 'Guessing'], ['action', 'Action'], ['test', 'In test']];
+const inFilter = (g, id) => !GAMES[g].hidden && (id === 'all' ? !GAMES[g].test : GAME_META[g].groups.includes(id));   // games in test have a shelf of their own
 const FEATURED = 'holdem';
 let homeFilter = 'all', homeQuery = '';
 
@@ -613,12 +617,12 @@ function renderHome(on) {
     for (const [id, label] of FILTERS) {
       const b = el('button', id === homeFilter ? 'on' : '');
       b.type = 'button'; b.dataset.filter = id; b.setAttribute('aria-pressed', String(id === homeFilter));
-      b.append(el('span', '', label), el('i', '', String(Object.keys(GAMES).filter(g => !GAMES[g].hidden && (id === 'all' || GAME_META[g].groups.includes(id))).length))); box.append(b);
+      b.append(el('span', '', label), el('i', '', String(Object.keys(GAMES).filter(g => inFilter(g, id)).length))); box.append(b);
     }
   });
   const q = homeQuery.trim().toLowerCase();
   const needsFriend = g => soloMode && !SOLO_GAMES.includes(g);        // Milo cannot play these: shown, but marked
-  const shown = Object.keys(GAMES).filter(g => !GAMES[g].hidden && (homeFilter === 'all' || GAME_META[g].groups.includes(homeFilter))
+  const shown = Object.keys(GAMES).filter(g => (q ? !GAMES[g].hidden : inFilter(g, homeFilter))
     && (!q || `${GAMES[g].label} ${GAMES[g].blurb} ${GAME_META[g].vibe} ${GAME_META[g].groups.join(' ')}`.toLowerCase().includes(q)));
   if (homeFilter === 'all' && !q) shown.sort((a, b) => (a === FEATURED ? -1 : b === FEATURED ? 1 : 0));
   shown.sort((a, b) => needsFriend(a) - needsFriend(b));
@@ -633,14 +637,14 @@ function renderHome(on) {
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
       b.style.animationDelay = Math.min(k, 8) * 14 + 'ms';
-      if (needsFriend(g)) b.classList.add('friend'); else if (GAME_META[g].vibe === 'New') b.classList.add('new');
+      if (needsFriend(g)) b.classList.add('friend'); else if (G.test) b.classList.add('test'); else if (GAME_META[g].vibe === 'New') b.classList.add('new');
       if (g === FEATURED && homeFilter === 'all' && !q) b.classList.add('featured');
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
       const foot = el('span', 'tags');
       foot.append(el('em', '', note));
       foot.append(el('em', 'm', GAME_META[g].time));
       if (n > 1) foot.append(el('em', 'm', `${n} modes`));
-      b.append((typeof PV === 'function' && PV(g)) || iconOf(g), el('b', '', G.label), el('small', '', needsFriend(g) ? 'Needs a friend: Milo cannot play it.' : G.blurb), foot);
+      b.append(labScene(g) || (typeof PV === 'function' && PV(g)) || iconOf(g), el('b', '', G.label), el('small', '', needsFriend(g) ? 'Needs a friend: Milo cannot play it.' : G.blurb), foot);
       box.append(b);
     });
   });
@@ -667,6 +671,7 @@ function seatSub(r, s) {
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
     case 'rev': case 'dots': case 'pairs': return turn || 'waiting';
     case 'dice': return turn || 'waiting';
+    case 'lab': return LAB[r.game].sub ? LAB[r.game].sub(r, s.id, labUi(r)) : turn || (r.over ? '' : 'waiting');
     case 'quiz': return r.over ? '' : r.last && !r.q && r.last.by === s.id ? 'got it!' : r.q && r.miss && r.miss.by === s.id ? 'wrong answer' : s.id === me ? 'you' : 'thinking';
     case 'gridlock': return join(r.out[s.id] ? 'trapped' : 'still moving', turn);
     case 'liars': return r.chips[s.id] > 0 || r.in.includes(s.id) ? (turn || 'in the round') : 'out of chips';
@@ -696,6 +701,7 @@ function seatScore(r, s) {
     case 'rev': case 'dots': case 'pairs': return { v: tally(r, id), unit: GAMES[r.game].unit };
     case 'dice': return { v: r.score[id], unit: `of ${r.target}` };
     case 'quiz': return { v: r.pts[id], unit: `of ${r.goal} points`, short: `of ${r.goal}` };
+    case 'lab': return (LAB[r.game].score && LAB[r.game].score(r, id)) || won;
     case 'liars': return { v: r.chips[id], unit: 'chips' };
     case 'holdem': return { v: r.stack[id], unit: 'chips' };
     case 'sets': return { v: r.pts[id], unit: `of ${r.goal} sets`, short: `of ${r.goal}` };
@@ -865,6 +871,7 @@ function statusOf(r) {
       return turnSt(r, r.open.length ? 'Your turn: turn over a second card' : 'Your turn: turn over a card', 'Find a pair to keep it and go again.',
         r.open.length ? 'They turned over one card…' : 'Watch which cards they turn over.');
     }
+    case 'lab': return LAB[r.game].status(r, labUi(r));
     case 'quiz': {
       const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · '), playing = inRound(me);
       if (r.over) return overSt(r, score + ' points', 'match', 'Play again');
@@ -1029,6 +1036,7 @@ function renderRound(r) {
   $('tgrid').hidden = !['rev', 'dots', 'pairs', 'gridlock'].includes(r.kind);
   $('dicePanel').hidden = r.kind !== 'dice';
   $('quizPanel').hidden = r.kind !== 'quiz';
+  $('labPanel').hidden = r.kind !== 'lab';
   document.body.classList.toggle('quizon', r.kind === 'quiz' && !r.over);
   $('pokerPanel').hidden = r.kind !== 'holdem';
   $('liarsPanel').hidden = r.kind !== 'liars';
@@ -1047,6 +1055,7 @@ function renderRound(r) {
   else if (r.kind === 'nest') renderNest(r, can);
   else if (r.kind === 'dice') renderDice(r, can);
   else if (r.kind === 'quiz') renderQuiz(r);
+  else if (r.kind === 'lab') renderLab(r);
   else if (r.kind === 'holdem') renderPoker(r, can);
   else if (r.kind === 'liars') renderLiars(r, can);
   else if (r.kind === 'sets') renderSets(r, can);
@@ -1333,6 +1342,36 @@ function renderTable(r, can) {
 
 const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 let diceWas = { id: '', score: '' }, diceSpin = 0;
+/* ---------- games in test: the page side of the plug-in ---------- */
+// A game in test registers itself with one call. See lab-flood.js for a complete one.
+function labGame(def) {
+  LAB[def.id] = def;
+  GAMES[def.id] = { label: def.label, kind: 'lab', max: def.max || 2, hue: def.hue || 'var(--p0)', blurb: def.blurb, help: def.help, modes: def.modes || [], test: true, canvas: !!def.canvas };
+  GAME_META[def.id] = { groups: ['test'], time: def.time || '', vibe: def.cat || 'In test' };
+  ICONS[def.id] = def.icon || '<path class="i-sa" d="M19 8h10M21 8v12L11 37a3 3 0 0 0 2.600 4.500h20.800A3 3 0 0 0 37 37L27 20V8"/><circle class="i-fb" cx="21" cy="33" r="3"/>';
+  if (def.bot && !SOLO_GAMES.includes(def.id)) SOLO_GAMES.push(def.id);
+  if (def.css) { const st = document.createElement('style'); st.textContent = def.css; document.head.append(st); }
+}
+function labScene(g) {
+  const def = LAB[g];
+  if (!def || !def.scene) return null;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 120 80'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'pv');
+  svg.innerHTML = def.scene;                     // a fixed drawing from the game's own file
+  return svg;
+}
+function labUi(r) {
+  return { me, mine: labMine, playing: inRound(me), can: !r.over && labActive(r, me), el, paint, who, nameOf, listNames, beep, toast, coarse: matchMedia('(pointer: coarse)').matches,
+           col: id => { const s = seatOf(id); return `var(--p${s ? s.c : 0})`; }, cls: id => cOf(id), seats: S.seats,
+           over: (detail, noun, next) => overSt(r, detail, noun || 'game', next || 'Play again'),
+           act: d => { if (isHost) hostOnData(me, { t: 'lab', d }); else send({ t: 'lab', d }); } };
+}
+function renderLab(r) {
+  const box = $('labPanel'), def = LAB[r.game];
+  if (box.dataset.game !== r.game) { box.replaceChildren(); for (const k of Object.keys(box.dataset)) delete box.dataset[k]; box.dataset.game = r.game; box.className = 'g-' + r.game; }
+  try { def.render(r, box, labUi(r)); } catch (e) { console.error(e); }
+}
+
 /* ---------- Maths sprint ---------- */
 let quizTyped = '', quizN = '', quizLock = 0, quizMissK = '', quizLockT = 0;
 const mathsNum = n => (n < 0 ? '−' + -n : String(n));

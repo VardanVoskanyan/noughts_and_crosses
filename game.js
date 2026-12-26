@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 34;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 35;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -332,6 +332,10 @@ function freshRound(game, players, mode, goal) {
       return { ...base, track: CT_TRACKS[mode] ? mode : 'harbour', laps: goal, phase: 'count', fin: {}, dl: false };
     case 'race':
       return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
+    case 'lab': {
+      labClear(); labHost = { turnId: base.turnId, secret: {}, timers: [] };
+      return { ...base, moved: false, ...LAB[game].fresh({ players, mode, goal, n, rnd, shuffled, fill, secret: labHost.secret, solo: soloMode, bot: BOT_ID }) };
+    }
     case 'quiz':
       return { ...base, turn: -1, level: mode, goal, pts: fill(players, () => 0), n: 0, q: null, last: null, miss: null };
     case 'guess':
@@ -359,6 +363,7 @@ function startRound(game, keep, mode, goal) {
   S.r = freshRound(game, players.slice(), mode, goal);
   if (isLive(S.r)) hostLiveStart(S.r);
   if (S.r.kind === 'quiz') quizNext(S.r);
+  if (S.r.kind === 'lab' && LAB[game].begin) LAB[game].begin(S.r, labApi(S.r));
   return true;
 }
 
@@ -373,6 +378,31 @@ function finish(winners) {
   if (S.history.length > HISTORY_KEEP) S.history.shift();
 }
 const finishByTally = r => { const top = Math.max(...r.players.map(p => tally(r, p))); finish(r.players.filter(p => tally(r, p) === top)); };
+
+/* ---------- games in test: each lives in a file of its own (lab-*.js) and plugs in here ---------- */
+const LAB = {};
+let labHost = null, labMine = null;      // host: what only the host may know about the round. Every browser: its own private part of it.
+function labClear() { if (labHost) for (const t of labHost.timers) clearTimeout(t); labHost = null; }
+function labApi(r) {
+  if (!labHost || labHost.turnId !== r.turnId) { labClear(); labHost = { turnId: r.turnId, secret: {}, timers: [] }; }
+  const H = labHost;
+  return { secret: H.secret, rnd, shuffled, fill, bot: BOT_ID, solo: soloMode, next: p => nextP(r, p === undefined ? r.turn : p),
+           finish: w => { finish(w); },
+           after(ms, fn) { H.timers.push(setTimeout(() => { if (S && S.r === r && labHost === H && !r.over) { try { fn(labApi(r)); } catch (e) { console.error(e); } push(); } }, ms)); } };
+}
+const labActive = (r, p) => { const d = LAB[r.game]; return !!d && !r.over && r.players.includes(p) && (d.active ? !!d.active(r, p) : r.turn === p); };
+function hostLab(sid, d) {
+  const r = S.r, def = r && LAB[r.game];
+  if (!def || r.kind !== 'lab' || r.over || !d || typeof d !== 'object' || !labActive(r, sid)) return;
+  try { if (def.move(r, sid, d, labApi(r)) === false) return; } catch (e) { console.error(e); return; }
+  r.moved = true;
+  push();
+}
+function labPrivFor(sid) {
+  const r = S && S.r, def = r && LAB[r.game];
+  if (!def || !def.priv || !labHost || labHost.turnId !== r.turnId || !r.players.includes(sid)) return null;
+  try { return def.priv(r, sid, labHost.secret) || null; } catch (e) { return null; }
+}
 
 /* ---------- host: Maths sprint. The answer never leaves the host until the question is over. ---------- */
 const QUIZ_SECS = { g45: 20, g67: 25, g89: 30, high: 40, uni: 45 }, QUIZ_BOT = { g45: [3500, 7000], g67: [5000, 9500], g89: [7000, 12500], high: [9000, 16000], uni: [10000, 18000] };
@@ -414,10 +444,13 @@ function hostQuiz(sid, d) {
 
 /* ---------- host: the referee ---------- */
 function push() {
+  if (S.r && S.r.kind === 'lab' && !S.r.over && (!labHost || labHost.turnId !== S.r.turnId)) startRound(S.r.game, S.r.players, S.r.mode, S.r.goal);   // the host came back without the round's hidden part: deal it again
+  if (!S.r || S.r.kind !== 'lab') labClear();
+  labMine = labPrivFor(me);
   if (S.r && S.r.kind === 'quiz' && !S.r.over && (!quiz || quiz.turnId !== S.r.turnId)) { S.r.n = Math.max(0, S.r.n - (S.r.q ? 1 : 0)); quizNext(S.r); }   // the host came back without the answer: ask a new one
   priv = privFor(me);
   render();
-  for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid, mine: privFor(sid) });
+  for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid, mine: privFor(sid), lab: labPrivFor(sid) });
   maybeBot();
 }
 
@@ -652,7 +685,7 @@ function hostSets(sid, d) {
   setsSync(r);
   push();
 }
-const botDue = r => !isLive(r) && r.kind !== 'quiz' && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
+const botDue = r => r.kind === 'lab' ? !!LAB[r.game].bot && labActive(r, BOT_ID) : !isLive(r) && r.kind !== 'quiz' && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
 
 // Milo on a board of lines (noughts and crosses, five in a row): every free square near the play is valued by the lines it
 // would make for Milo and the lines it would spoil for the others; the best one is played. No reading ahead, but no stray marks.
@@ -826,9 +859,10 @@ function maybeBot() {
   if (!soloMode || !r || r.over || !botDue(r) || awayIn(r).length || !SOLO_GAMES.includes(r.game)) return;
   botTimer = setTimeout(() => {
     if (!S || S.r !== r || r.over || !botDue(r)) return;
+    if (r.kind === 'lab') { let m = null; try { m = LAB[r.game].bot(r, labApi(r)); } catch (e) { console.error(e); } if (m) hostLab(BOT_ID, m); return; }
     const move = botAction(r);
     if (move && ((move.i !== null && move.i !== undefined) || move.a || move.c)) hostPlay(BOT_ID, move);
-  }, r.kind === 'dice' ? 550 : CARD_KINDS.includes(r.kind) ? 1200 : 700);
+  }, r.kind === 'lab' ? LAB[r.game].botDelay || 900 : r.kind === 'dice' ? 550 : CARD_KINDS.includes(r.kind) ? 1200 : 700);
 }
 
 // Turn-based games: one move by seat `sid`.
@@ -1198,6 +1232,7 @@ function hostOnData(sid, d) {
     case 'secretReady': hostSecretReady(sid, d.len); break;
     case 'guess': hostGuess(sid, d.text); break;
     case 'quiz': hostQuiz(sid, d); break;
+    case 'lab': hostLab(sid, d.d); break;
     case 'marks': hostMarks(sid, d); break;
     case 'seaReady': hostSeaReady(sid); break;
     case 'shot': hostShot(sid, d.i); break;
@@ -1244,6 +1279,7 @@ function guestOnData(d) {
       const first = me === null;
       const m = d.mine;                          // my own cards, if a card game is on
       priv = m && typeof m === 'object' && typeof m.k === 'string' && Array.isArray(m.cards) && m.cards.length <= 52 && m.cards.every(c => Number.isInteger(c) && c >= 0 && c < 52) ? { k: m.k, cards: m.cards.slice() } : null;
+      labMine = d.lab && typeof d.lab === 'object' ? d.lab : null;
       S = s; me = d.you; hadSession = true; attempts = 0; setWaiting(false);
       if (first) { hideNotice(); showApp(); }
       render();
