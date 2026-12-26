@@ -1709,3 +1709,53 @@ body.livefull #stage { padding: 0; border: 0; border-radius: 0; background: none
 body.livefull #livePanel.over #liveWrap, body.livefull #livePanel.over #live, body.livefull #livePanel.over #gl { border-radius: 0; box-shadow: none; }
 body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (min-width: 940px) { body.liveplay #side { display: none; } body.liveplay #grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- OBSTACLE RACE: sprint button ---------- */
+@media (pointer: coarse) {
+  #liveBtns #rcRun { flex: 1 1 0; }
+  #liveBtns #rcThrow { flex: 0 1 20%; }
+  #livePanel.over #rcRun { left: calc(28px + var(--b)); }
+}
+/* ---------- MATHS SPRINT ---------- */
+#quizPanel { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2cqh, 18px); padding: 4px; }
+#quizPanel[hidden] { display: none; }
+#qzCard { position: relative; width: min(100%, 720px); flex: 1 1 0; min-height: 96px; max-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 16px 18px; border-radius: 22px; background: var(--solid); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(15, 20, 40, .08); overflow: hidden; }
+#qzNo { font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#qzText { margin: 0; text-align: center; font-weight: 800; line-height: 1.15; font-size: clamp(1.9rem, min(11cqw, 13cqh), 4.2rem); font-variant-numeric: tabular-nums; color: var(--ink); text-wrap: balance; }
+#qzText.mid { font-size: clamp(1.4rem, min(7cqw, 10cqh), 3rem); }
+#qzText.long { font-size: clamp(1.1rem, min(5cqw, 8cqh), 2.2rem); }
+#qzText b { color: var(--accent); white-space: nowrap; }
+#qzText b.mine { color: var(--hit, #0a8a5c); }
+#qzText span { animation: qzIn .28s cubic-bezier(.2, .8, .2, 1); display: inline-block; }
+@keyframes qzIn { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+#qzTime { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--soft); }
+#qzTime b { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transform-origin: left; transform: scaleX(0); }
+#qzTime.run b { animation: qzTime var(--secs, 30s) linear forwards; }
+@keyframes qzTime { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+#qzEntry { flex: none; width: min(100%, 420px); height: clamp(48px, 9cqh, 68px); display: flex; align-items: center; justify-content: center; border-radius: 16px; background: var(--soft); border: 2px solid var(--line); font-size: clamp(1.4rem, 5.5cqh, 2.2rem); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+#qzEntry[hidden], #qzPad[hidden] { display: none; }
+#qzEntry.locked { color: var(--warn); border-color: var(--warn); font-size: 1.05rem; animation: qzShake .3s; }
+#qzEntry.rest { opacity: .45; }
+@keyframes qzShake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+#qzPad { flex: none; width: min(100%, 420px); display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(5px, 1.2cqh, 9px); }
+#qzPad button { height: clamp(42px, 9.5cqh, 62px); padding: 0; border-radius: 14px; font-size: clamp(1.1rem, 4cqh, 1.5rem); font-weight: 800; touch-action: manipulation; }
+#qzPad button.ok { grid-column: 1 / -1; font-size: 1.1rem; }
+#qzPad button:disabled { opacity: .45; }
+@container (min-width: 760px) and (max-height: 520px) {
+  #quizPanel { flex-direction: row; flex-wrap: wrap; align-content: center; }
+  #qzCard { flex: 1 1 50%; height: 100%; max-height: none; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body.quizon #detail { display: none; }
+  body.quizon #banner { padding-top: 8px; padding-bottom: 8px; min-height: 0; }
+  #quizPanel { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(250px, 1fr); gap: 6px 12px; align-items: stretch; padding: 0; }
+  #qzCard { grid-area: 1 / 1; width: auto; max-height: none; min-height: 0; padding: 8px 12px 12px; }
+  #qzEntry { grid-area: 2 / 1; width: auto; height: 40px; font-size: 1.25rem; }
+  #qzPad { grid-area: 1 / 2 / 3 / 3; }
+  #qzPad { width: auto; grid-template-columns: repeat(5, 1fr); grid-auto-rows: minmax(0, 1fr); align-self: stretch; gap: 5px; min-height: 0; }
+  #qzPad button { height: auto; min-height: 0; font-size: 1.1rem; }
+  #qzPad button[data-k="1"] { order: 1; } #qzPad button[data-k="2"] { order: 2; } #qzPad button[data-k="3"] { order: 3; } #qzPad button[data-k="4"] { order: 4; } #qzPad button[data-k="5"] { order: 5; }
+  #qzPad button[data-k="6"] { order: 6; } #qzPad button[data-k="7"] { order: 7; } #qzPad button[data-k="8"] { order: 8; } #qzPad button[data-k="9"] { order: 9; } #qzPad button[data-k="0"] { order: 10; }
+  #qzPad button[data-k="-"] { order: 11; } #qzPad button[data-k="del"] { order: 12; }
+  #qzPad button.ok { order: 13; grid-column: span 3; }
+}

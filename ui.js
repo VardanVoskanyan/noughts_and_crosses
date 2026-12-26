@@ -119,7 +119,7 @@ function confetti() {
 
 /* ---------- what is expected of whom ---------- */
 function isActive(r, p) {
-  if (!r || r.over || !r.players.includes(p) || isLive(r)) return false;
+  if (!r || r.over || !r.players.includes(p) || isLive(r) || r.kind === 'quiz') return false;
   if (r.kind === 'guess') return r.phase === 'setting' ? !r.ready[p] : r.phase === 'guessing' && !r.boards[p].done && (r.game !== 'duel' || r.turn === p);
   if (r.kind === 'sea' && r.phase === 'placing') return !r.ready[p];
   if (r.kind === 'holdem') return r.phase === 'bet' && r.turn === p;
@@ -137,6 +137,7 @@ function roundInProgress() {
     case 'dots': return !!r.last;
     case 'pairs': return r.open.length > 0 || r.owner.some(o => o !== -1);
     case 'dice': return r.rolls > 0;
+    case 'quiz': return r.n > 1 || r.players.some(p => r.pts[p] > 0);
     case 'gridlock': return r.last >= 0;
     case 'liars': return r.handNo > 1 || r.log.length > 0 || r.phase !== 'bid';
     case 'sets': return r.log.some(e => e.q !== 'draw' && e.q !== 'set');
@@ -562,6 +563,7 @@ const ICONS = {
   liars: '<rect class="i-fg" x="5" y="13" width="17" height="24" rx="4" transform="rotate(-10 13 25)"/><rect class="i-fi" x="16" y="11" width="17" height="24" rx="4"/><rect class="i-fd" x="27" y="13" width="17" height="24" rx="4" transform="rotate(10 35 25)"/><text class="i-ft" x="24.500" y="28" text-anchor="middle">?</text>',
   sets: '<rect class="i-fa" x="4" y="14" width="13" height="20" rx="3"/><rect class="i-fb" x="13" y="14" width="13" height="20" rx="3"/><rect class="i-fc" x="22" y="14" width="13" height="20" rx="3"/><rect class="i-fd" x="31" y="14" width="13" height="20" rx="3"/>',
   word: '<rect class="i-fh" x="3" y="16" width="13" height="16" rx="4"/><rect class="i-fc" x="17.5" y="16" width="13" height="16" rx="4"/><rect class="i-fg" x="32" y="16" width="13" height="16" rx="4"/>',
+  maths: '<path class="i-sa" d="M9 17l10 10M19 17 9 27"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   eq: '<path class="i-sa" d="M7 24h13M13.500 17.500v13"/><path class="i-sb" d="M28 20h13M28 28h13"/>',
   duel: '<rect class="i-fh" x="4" y="13" width="12" height="22" rx="3"/><rect class="i-fc" x="18" y="13" width="12" height="22" rx="3"/><rect class="i-fh" x="32" y="13" width="12" height="22" rx="3"/><text class="i-ft" x="10" y="29" text-anchor="middle">4</text><text class="i-ft" x="24" y="29" text-anchor="middle">?</text><text class="i-ft" x="38" y="29" text-anchor="middle">4</text>',
   code: '<circle class="i-fh" cx="15" cy="24" r="10"/><circle class="i-fc" cx="33" cy="24" r="10"/><text class="i-ft" x="15" y="29" text-anchor="middle">2</text><text class="i-ft" x="33" y="29" text-anchor="middle">1</text>',
@@ -586,6 +588,7 @@ const GAME_META = {
   gridlock: { groups: ['board'], time: '4–12 min', vibe: 'Tactical' },
   word: { groups: ['guess'], time: '5–12 min', vibe: 'Words' },
   eq: { groups: ['guess'], time: '5–12 min', vibe: 'Numbers' },
+  maths: { groups: ['guess'], time: '2–6 min', vibe: 'Quick' },
   code: { groups: ['guess'], time: '4–10 min', vibe: 'Logic' },
   duel: { groups: ['guess'], time: '3–8 min', vibe: 'Deduction' },
   sea: { groups: ['board'], time: '15–30 min', vibe: 'Hidden' },
@@ -664,6 +667,7 @@ function seatSub(r, s) {
     case 'board': return join(r.gravity ? '' : MARKS[r.players.indexOf(s.id)], turn);
     case 'rev': case 'dots': case 'pairs': return turn || 'waiting';
     case 'dice': return turn || 'waiting';
+    case 'quiz': return r.over ? '' : r.last && !r.q && r.last.by === s.id ? 'got it!' : r.q && r.miss && r.miss.by === s.id ? 'wrong answer' : s.id === me ? 'you' : 'thinking';
     case 'gridlock': return join(r.out[s.id] ? 'trapped' : 'still moving', turn);
     case 'liars': return r.chips[s.id] > 0 || r.in.includes(s.id) ? (turn || 'in the round') : 'out of chips';
     case 'sets': return join(`${r.count[s.id]} ${r.count[s.id] === 1 ? 'card' : 'cards'}`, turn);
@@ -691,6 +695,7 @@ function seatScore(r, s) {
     case 'board': return r.pts ? { v: r.pts[id], unit: `of ${r.goal} lines`, short: `of ${r.goal}` } : won;
     case 'rev': case 'dots': case 'pairs': return { v: tally(r, id), unit: GAMES[r.game].unit };
     case 'dice': return { v: r.score[id], unit: `of ${r.target}` };
+    case 'quiz': return { v: r.pts[id], unit: `of ${r.goal} points`, short: `of ${r.goal}` };
     case 'liars': return { v: r.chips[id], unit: 'chips' };
     case 'holdem': return { v: r.stack[id], unit: 'chips' };
     case 'sets': return { v: r.pts[id], unit: `of ${r.goal} sets`, short: `of ${r.goal}` };
@@ -804,7 +809,7 @@ function render() {
   $('play').hidden = !r;
   if (!r) $('intro').hidden = true;
   dock(!!r);
-  if (r) renderRound(r); else { liveStop(); renderHome(on); }
+  if (r) renderRound(r); else { liveStop(); document.body.classList.remove('quizon'); renderHome(on); }
   effects(r);
 }
 
@@ -859,6 +864,13 @@ function statusOf(r) {
       if (r.hold) { const n = nextP(r, r.turn); return { status: 'No match', detail: `Remember them. ${n === me ? 'You go' : nameOf(n) + ' goes'} next.`, tone: '' }; }
       return turnSt(r, r.open.length ? 'Your turn: turn over a second card' : 'Your turn: turn over a card', 'Find a pair to keep it and go again.',
         r.open.length ? 'They turned over one card…' : 'Watch which cards they turn over.');
+    }
+    case 'quiz': {
+      const score = r.players.map(p => `${who(p)} ${r.pts[p]}`).join(' · '), playing = inRound(me);
+      if (r.over) return overSt(r, score + ' points', 'match', 'Play again');
+      if (!r.q) return r.last ? { status: r.last.by === null ? `Time is up: the answer was ${mathsNum(r.last.a)}` : `${who(r.last.by)} got it: ${mathsNum(r.last.a)}`, detail: `${score} · first to ${r.goal}`, tone: r.last.by === me ? 'good' : '' } : { status: 'Get ready…', detail: '', tone: '' };
+      const locked = playing && !!r.q && quizLock > Date.now();
+      return { status: locked ? 'Not that. Try again in a moment' : playing ? `Question ${r.n}: what is the answer?` : `Question ${r.n}`, detail: `The first right answer scores · ${score} · first to ${r.goal}`, tone: locked ? '' : playing ? 'mine' : '' };
     }
     case 'dice': {
       if (r.over) return overSt(r, r.players.map(p => `${who(p)} ${r.score[p]}`).join(' · ') + ' points', 'race', 'Play again');
@@ -1009,13 +1021,15 @@ function renderRound(r) {
   $('panBar').hidden = !isPan(r);
   if (r.pts) {                                 // a line was scored: say so
     const tot = r.players.reduce((n, p) => n + r.pts[p], 0), key = `${r.turnId}:${tot}`;
-    if (ptsSeen.startsWith(r.turnId + ':') && key !== ptsSeen && tot > Number(ptsSeen.split(':')[1]) && !r.over) { const by = prevP(r, r.turn); toast(`${by === me ? 'You' : nameOf(by)} scored a line: ${r.pts[by]} of ${r.goal}`); beep(by === me ? [659, 880, 1047] : [440, 392]); }
+    if (r.kind === 'board' && ptsSeen.startsWith(r.turnId + ':') && key !== ptsSeen && tot > Number(ptsSeen.split(':')[1]) && !r.over) { const by = prevP(r, r.turn); toast(`${by === me ? 'You' : nameOf(by)} scored a line: ${r.pts[by]} of ${r.goal}`); beep(by === me ? [659, 880, 1047] : [440, 392]); }
     ptsSeen = key;
   }
   $('board').hidden = r.kind !== 'board';
   $('nest').hidden = r.kind !== 'nest';
   $('tgrid').hidden = !['rev', 'dots', 'pairs', 'gridlock'].includes(r.kind);
   $('dicePanel').hidden = r.kind !== 'dice';
+  $('quizPanel').hidden = r.kind !== 'quiz';
+  document.body.classList.toggle('quizon', r.kind === 'quiz' && !r.over);
   $('pokerPanel').hidden = r.kind !== 'holdem';
   $('liarsPanel').hidden = r.kind !== 'liars';
   $('setsPanel').hidden = r.kind !== 'sets';
@@ -1032,6 +1046,7 @@ function renderRound(r) {
   if (r.kind === 'board') renderBoard(r, can);
   else if (r.kind === 'nest') renderNest(r, can);
   else if (r.kind === 'dice') renderDice(r, can);
+  else if (r.kind === 'quiz') renderQuiz(r);
   else if (r.kind === 'holdem') renderPoker(r, can);
   else if (r.kind === 'liars') renderLiars(r, can);
   else if (r.kind === 'sets') renderSets(r, can);
@@ -1318,6 +1333,55 @@ function renderTable(r, can) {
 
 const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 let diceWas = { id: '', score: '' }, diceSpin = 0;
+/* ---------- Maths sprint ---------- */
+let quizTyped = '', quizN = '', quizLock = 0, quizMissK = '', quizLockT = 0;
+const mathsNum = n => (n < 0 ? '−' + -n : String(n));
+function quizKey(k) {
+  const r = S && S.r;
+  if (!r || r.kind !== 'quiz' || r.over || !r.q || !inRound(me) || quizLock > Date.now()) return;
+  if (k === 'ok') { if (/\d/.test(quizTyped)) { act({ t: 'quiz', n: r.n, v: Number(quizTyped) }); } else return; }
+  else if (k === 'del') quizTyped = quizTyped.slice(0, -1);
+  else if (k === '-') quizTyped = quizTyped.startsWith('-') ? quizTyped.slice(1) : '-' + quizTyped;
+  else if (/^\d$/.test(k) && quizTyped.replace('-', '').length < 6) quizTyped += k;
+  else return;
+  beep([k === 'ok' ? 520 : 440], 0.03);
+  renderQuiz(r);
+}
+function renderQuiz(r) {
+  const playing = inRound(me) && !r.over, key = `${r.turnId}:${r.n}`;
+  if (quizN !== key) { quizN = key; quizTyped = ''; quizLock = 0; }
+  if (r.miss && r.miss.by === me && `${key}:${r.miss.k}` !== quizMissK) {       // my answer was wrong: the pad rests for a moment
+    quizMissK = `${key}:${r.miss.k}`; quizTyped = ''; quizLock = Date.now() + 2500; beep([200, 150], 0.1);
+    clearTimeout(quizLockT); quizLockT = setTimeout(() => { if (S && S.r && S.r.kind === 'quiz') render(); }, 2550);
+  }
+  const locked = !!r.q && quizLock > Date.now(), shown = r.q ? r.q.text : r.last ? r.last.text : '', asks = /= \?$/.test(shown);
+  $('qzNo').textContent = r.over ? 'Final question' : r.q ? `Question ${r.n}` : r.last ? (r.last.by === null ? 'Nobody got it' : `${who(r.last.by)} got it`) : '';
+  paint($('qzText'), `${key}:${r.q ? 'q' : 'a'}:${shown}`, box => {
+    box.className = shown.length > 30 ? 'long' : shown.length > 18 ? 'mid' : '';
+    box.append(el('span', '', !r.q && asks ? shown.replace(/\?$/, '') : shown));
+    if (!r.q && r.last) box.append(el('b', r.last.by === me ? 'mine' : '', (asks ? '' : ' = ') + mathsNum(r.last.a)));
+  });
+  const bar = $('qzTime');
+  if (bar.dataset.k !== (r.q ? key : '')) { bar.dataset.k = r.q ? key : ''; bar.className = ''; void bar.offsetWidth; if (r.q) { bar.style.setProperty('--secs', r.q.secs + 's'); bar.className = 'run'; } }
+  const entry = $('qzEntry');
+  entry.hidden = $('qzPad').hidden = !playing;
+  entry.className = locked ? 'locked' : r.q ? '' : 'rest';
+  entry.textContent = locked ? 'Wrong: wait…' : !r.q ? '' : quizTyped ? mathsNum(Number(quizTyped.replace('-', '') || 0) * (quizTyped.startsWith('-') ? -1 : 1)).replace(/^−0$/, '−') : '?';
+  if (quizTyped === '-') entry.textContent = '−';
+  paint($('qzPad'), 'pad', box => {
+    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '0', 'del']) { const b = el('button', k === '-' || k === 'del' ? 'alt' : 'alt num', k === '-' ? '+/−' : k === 'del' ? '⌫' : k); b.type = 'button'; b.dataset.k = k; if (k === 'del') b.setAttribute('aria-label', 'Delete'); if (k === '-') b.setAttribute('aria-label', 'Plus or minus'); box.append(b); }
+    const ok = el('button', 'ok', 'Answer'); ok.type = 'button'; ok.dataset.k = 'ok'; box.append(ok);
+  });
+  for (const b of $('qzPad').children) b.disabled = !r.q || locked || (b.dataset.k === 'ok' && !/\d/.test(quizTyped));
+}
+$('qzPad').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) quizKey(b.dataset.k); });
+addEventListener('keydown', e => {
+  const r = S && S.r;
+  if (!r || r.kind !== 'quiz' || e.metaKey || e.ctrlKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, dialog'))) return;
+  const k = e.key === 'Enter' ? 'ok' : e.key === 'Backspace' ? 'del' : e.key === '-' || e.key === '−' ? '-' : /^\d$/.test(e.key) ? e.key : '';
+  if (k) { e.preventDefault(); quizKey(k); }
+});
+
 function renderDice(r, can) {
   const die = $('die'), mine = can && r.turn === me;
   paint(die, `${r.turnId}:${r.rolls}:${r.die}`, () => {

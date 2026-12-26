@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#edf0fb">
 <title>Noughts &amp; more</title>
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <div class="glow" aria-hidden="true"></div>
@@ -164,6 +164,7 @@
             <div id="liveWrap"><canvas id="gl" hidden></canvas><canvas id="live" role="img"></canvas><button id="liveExit" type="button" aria-label="Back to the games" hidden>‹</button></div>
             <div id="liveBtns" class="pad" hidden>
               <button id="rcDuck" type="button" class="alt"><i>↓</i><span>Duck</span></button>
+              <button id="rcRun" type="button" class="alt"><i>»</i><span>Sprint</span></button>
               <button id="rcThrow" type="button" class="alt" disabled><span>Throw </span>⚡ <b>0</b></button>
               <button id="rcJump" type="button"><i>↑</i><span>Jump</span></button>
             </div>
@@ -184,6 +185,12 @@
                 <button type="button" data-in="gas"><span>Gas</span></button>
               </div>
             </div>
+          </div>
+
+          <div id="quizPanel" hidden>
+            <div id="qzCard"><span id="qzNo"></span><p id="qzText" aria-live="polite"></p><i id="qzTime"><b></b></i></div>
+            <div id="qzEntry" aria-label="Your answer"></div>
+            <div id="qzPad" role="group" aria-label="Number pad"></div>
           </div>
 
           <div id="seaPanel" hidden>
@@ -311,14 +318,15 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"
         integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"
         crossorigin="anonymous"></script>
-<script src="game.js?v=33"></script>
-<script src="logic.js?v=33"></script>
-<script src="wow.js?v=33"></script>
-<script src="ui.js?v=33"></script>
-<script src="arcade.js?v=33"></script>
-<script src="circuit.js?v=33"></script>
-<script src="skyway.js?v=33"></script>
-<script src="relay.js?v=33"></script>
-<script src="net.js?v=33"></script>
+<script src="maths.js?v=34"></script>
+<script src="game.js?v=34"></script>
+<script src="logic.js?v=34"></script>
+<script src="wow.js?v=34"></script>
+<script src="ui.js?v=34"></script>
+<script src="arcade.js?v=34"></script>
+<script src="circuit.js?v=34"></script>
+<script src="skyway.js?v=34"></script>
+<script src="relay.js?v=34"></script>
+<script src="net.js?v=34"></script>
 </body>
 </html>

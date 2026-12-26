@@ -4,12 +4,12 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 33;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 34;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
-const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit', 'skyway'];
+const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit', 'skyway', 'maths'];
 
 /* Hold'em: cards are 0 to 51, rank = card % 13 (2 up to ace), suit = card / 13. Chips only exist for the length of one game. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUITS = ['♠', '♥', '♦', '♣'];
@@ -140,8 +140,15 @@ const GAMES = {
   skyway: { label: 'Skyway', kind: 'obby', max: 4, hue: 'var(--p3)', blurb: 'A 3D obstacle course in the sky. Run, jump, stay on.',
            help: 'A 3D obstacle course raced by everyone at once: you see the other runners on the same course. Run and jump from platform to platform to the gold one at the end. Each stretch is a different problem: gaps, narrow beams, moving platforms and lifts, yellow tiles that drop away after you step on them, green pads that launch you, sweeping red bars to jump, and red blocks that send you back. Falling or touching red puts you back at the last checkpoint flag you reached, so the time you lose depends on how far you had got. Watch your shadow to judge a landing. Fastest time wins; once the first runner finishes the rest have 15 seconds. Keys: WASD or arrows to run, Space to jump (a tap is a short hop, holding it a full jump), drag the mouse or use Q and E to turn the camera. On a phone drag on the left side to run, drag on the right to look, and tap Jump.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'Eight stretches, a new course every time.' }, { id: 'sprint', label: 'Sprint', blurb: 'Five stretches.' }, { id: 'long', label: 'Marathon', blurb: 'Fourteen stretches.' }] },
+  maths: { label: 'Maths sprint', kind: 'quiz', max: 4, hue: 'var(--p1)', blurb: 'One question for everyone. The first right answer scores.',
+           help: 'Everybody gets the same question at the same moment. Work it out and enter the answer: it is always a whole number, sometimes a negative one. The first right answer takes the point. A wrong answer locks you out for a couple of seconds, so guessing does not pay. If nobody gets it in time the answer is shown and nobody scores. First to the target wins. Pick the level before you start, from primary-school arithmetic up to first-year university maths. On a computer you can type the digits and press Enter.',
+           modes: [{ id: 'g45', label: 'Grades 4–5', blurb: 'Adding, taking away, times tables and sharing.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } },
+                   { id: 'g67', label: 'Grades 6–7', blurb: 'Negative numbers, percentages, fractions and first equations.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } },
+                   { id: 'g89', label: 'Grades 8–9', blurb: 'Equations, powers, roots and straight lines.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } },
+                   { id: 'high', label: 'High school', blurb: 'Logarithms, derivatives, sequences and counting.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } },
+                   { id: 'uni', label: 'University', blurb: 'Determinants, integrals, limits and modular arithmetic.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } }] },
   race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
-           help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
+           help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Hold Sprint to run faster while your energy lasts: a full bar is about two seconds, and it takes a while to come back. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, → or D to sprint, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
            modes: [{ id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
 };
 const tries = game => GAMES[game].tries || MAX_TRIES;
@@ -325,6 +332,8 @@ function freshRound(game, players, mode, goal) {
       return { ...base, track: CT_TRACKS[mode] ? mode : 'harbour', laps: goal, phase: 'count', fin: {}, dl: false };
     case 'race':
       return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
+    case 'quiz':
+      return { ...base, turn: -1, level: mode, goal, pts: fill(players, () => 0), n: 0, q: null, last: null, miss: null };
     case 'guess':
       return { ...base, phase: 'setting', len: game === 'eq' ? EQ_LEN : game === 'code' ? 4 : game === 'duel' ? goal : wordLen, ready: fill(players, () => false), count: 0, said: null,
                boards: fill(players, () => (game === 'duel' ? { guesses: [], done: false, solved: false, secret: '', n: 0, found: Array(goal).fill(''), tried: Array(goal).fill('') } : { guesses: [], done: false, solved: false, secret: '' })), finished: [] };
@@ -349,6 +358,7 @@ function startRound(game, keep, mode, goal) {
   S.game = game; pending = {}; pendingShot = null;
   S.r = freshRound(game, players.slice(), mode, goal);
   if (isLive(S.r)) hostLiveStart(S.r);
+  if (S.r.kind === 'quiz') quizNext(S.r);
   return true;
 }
 
@@ -364,8 +374,47 @@ function finish(winners) {
 }
 const finishByTally = r => { const top = Math.max(...r.players.map(p => tally(r, p))); finish(r.players.filter(p => tally(r, p) === top)); };
 
+/* ---------- host: Maths sprint. The answer never leaves the host until the question is over. ---------- */
+const QUIZ_SECS = { g45: 20, g67: 25, g89: 30, high: 40, uni: 45 }, QUIZ_BOT = { g45: [3500, 7000], g67: [5000, 9500], g89: [7000, 12500], high: [9000, 16000], uni: [10000, 18000] };
+let quiz = null, quizT = 0, quizBotT = 0;
+function quizNext(r) {
+  clearTimeout(quizT); clearTimeout(quizBotT);
+  const q = mathsQ(r.level, Math.random);
+  r.n++; r.q = { text: q.q, n: r.n, secs: QUIZ_SECS[r.level] || 30 }; r.miss = null;
+  quiz = { turnId: r.turnId, n: r.n, a: q.a, lock: {} };
+  quizT = setTimeout(() => quizEnd(r, null), r.q.secs * 1000);
+  if (soloMode && r.players.includes(BOT_ID)) {
+    const [lo, hi] = QUIZ_BOT[r.level] || QUIZ_BOT.g67, n = r.n;
+    const go = wait => { quizBotT = setTimeout(() => {
+      if (!S || S.r !== r || r.over || !r.q || r.n !== n) return;
+      if (Math.random() < 0.82) quizEnd(r, BOT_ID);
+      else { r.miss = { by: BOT_ID, n, k: (r.miss ? r.miss.k : 0) + 1 }; push(); go(3000 + Math.random() * 3000); }
+    }, wait); };
+    go(lo + Math.random() * (hi - lo));
+  }
+}
+function quizEnd(r, sid) {                         // answered by `sid`, or nobody in time
+  if (!S || S.r !== r || r.over || !r.q || !quiz || quiz.n !== r.n) return;
+  clearTimeout(quizT); clearTimeout(quizBotT);
+  r.last = { by: sid, a: quiz.a, text: r.q.text, n: r.n };
+  r.q = null; r.miss = null;
+  if (sid !== null) { r.pts[sid]++; if (r.pts[sid] >= r.goal) { finish([sid]); push(); return; } }
+  push();
+  quizT = setTimeout(() => { if (S && S.r === r && !r.over) { quizNext(r); push(); } }, 2400);
+}
+function hostQuiz(sid, d) {
+  const r = S.r;
+  if (!r || r.kind !== 'quiz' || r.over || !r.players.includes(sid)) return;
+  if (!r.q || d.n !== r.n || !quiz || quiz.n !== r.n || (quiz.lock[sid] || 0) > Date.now()) return push();
+  if (Number(d.v) === quiz.a) return quizEnd(r, sid);
+  quiz.lock[sid] = Date.now() + 2500;
+  r.miss = { by: sid, n: r.n, k: (r.miss ? r.miss.k : 0) + 1 };
+  push();
+}
+
 /* ---------- host: the referee ---------- */
 function push() {
+  if (S.r && S.r.kind === 'quiz' && !S.r.over && (!quiz || quiz.turnId !== S.r.turnId)) { S.r.n = Math.max(0, S.r.n - (S.r.q ? 1 : 0)); quizNext(S.r); }   // the host came back without the answer: ask a new one
   priv = privFor(me);
   render();
   for (const [sid] of conns) sendTo(sid, { t: 'state', v: VERSION, s: S, you: sid, mine: privFor(sid) });
@@ -603,7 +652,7 @@ function hostSets(sid, d) {
   setsSync(r);
   push();
 }
-const botDue = r => !isLive(r) && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
+const botDue = r => !isLive(r) && r.kind !== 'quiz' && r.turn === BOT_ID && (r.kind === 'holdem' ? r.phase === 'bet' : r.kind === 'liars' ? r.phase === 'bid' : true);
 
 // Milo on a board of lines (noughts and crosses, five in a row): every free square near the play is valued by the lines it
 // would make for Milo and the lines it would spoil for the others; the best one is played. No reading ahead, but no stray marks.
@@ -1148,6 +1197,7 @@ function hostOnData(sid, d) {
     case 'setLen': hostSetLen(d.len); break;
     case 'secretReady': hostSecretReady(sid, d.len); break;
     case 'guess': hostGuess(sid, d.text); break;
+    case 'quiz': hostQuiz(sid, d); break;
     case 'marks': hostMarks(sid, d); break;
     case 'seaReady': hostSeaReady(sid); break;
     case 'shot': hostShot(sid, d.i); break;

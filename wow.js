@@ -39,6 +39,7 @@ const PV = (() => {
       + R(64, 8, 40, 17, 'var(--pv-card)', 0.2, 'a-pop', 8, ' stroke="var(--pv-line)" stroke-width=".6"') + T(84, 20.5, '3 × K', INK, 0.3, 9) + R(14, 12, 34, 17, Q, 1, 'a-pop', 8) + T(31, 24.5, 'Liar!', '#fff', 1.1, 9),
     sets: [['♠', INK, -24], ['♥', Q, -8], ['♦', Q, 8], ['♣', INK, 24]].map(([s, c, rot], i) => `<g transform="rotate(${rot} 60 96)">` + R(51, 18, 18, 27, 'var(--pv-card)', i * 0.2, 'a-deal', 3, ' stroke="var(--pv-line)" stroke-width=".6"') + T(60, 30, 'K', c, i * 0.2 + 0.1, 9) + T(60, 40.5, s, c, i * 0.2 + 0.1, 9) + '</g>').join(''),
     word: tiles(['C', 'R', 'A', 'N', 'E'], ['var(--hit)', 'var(--miss)', 'var(--near)', 'var(--hit)', 'var(--hit)'], 15, 16, 2.5),
+    maths: tiles(['7', '×', '8'], ['var(--hit)', 'var(--miss)', 'var(--hit)'], 22, 18, 3, 22, 22) + T(89, 38, '=', 'var(--pv-ink)', 0.5, 15) + R(40, 50, 40, 18, 'var(--near)', 0.75, 'a-pop', 6) + T(60, 63.5, '56', '#fff', 0.9, 12),
     eq: tiles(['2', '+', '3', '=', '5'], ['var(--near)', 'var(--hit)', 'var(--miss)', 'var(--hit)', 'var(--hit)'], 15, 16, 2.5),
     code: ['4', '0', '7', '1'].map((ch, i) => R(14 + i * 15, 30, 13, 20, 'var(--pv-card)', i * 0.12, 'a-pop', 4, ' stroke="var(--pv-line)" stroke-width=".8"') + T(20.5 + i * 15, 44.2, ch, INK, i * 0.12, 11)).join('')
       + D(86, 40, 7, 'var(--hit)', 0.8) + T(86, 44, '2', '#fff', 0.85, 10) + D(103, 40, 7, 'var(--near)', 1.05) + T(103, 44, '1', '#fff', 1.1, 10),

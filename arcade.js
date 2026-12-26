@@ -367,7 +367,7 @@ function rcCourse(seed, len) {
 function rcReset(r, fresh) {
   const now = performance.now(), c = rcCourse(r.seed, r.len);
   RC = { key: liveKey(r), t0: fresh ? now + COUNT_MS : now - 1e5, said: 4, me: r.players.indexOf(me), ctl: false, obs: c.obs, items: c.bolts,
-         x: 0, y: 0, vy: 0, v: 0, mul: 1, inv: 0, duck: false, down: false, jumpBuf: 0, bolts: 0, steps: 0, done: false, coast: 1, fin: 0,
+         x: 0, y: 0, vy: 0, v: 0, mul: 1, inv: 0, duck: false, down: false, jumpBuf: 0, bolts: 0, en: 1, rest: 0, tired: false, sprint: false, fast: false, steps: 0, done: false, coast: 1, fin: 0,
          last: 0, acc: 0, sent: 0, thrown: 0, shake: 0, warn: null, note: null, gh: {}, shown: -1 };
   RC.ctl = fresh && RC.me >= 0;
 }
@@ -408,7 +408,10 @@ function rcStep(r) {
   c.mul = Math.min(1, c.mul + 0.45 * dt);
   c.inv = Math.max(0, c.inv - dt); c.shake = Math.max(0, c.shake - dt);
   if (c.done) c.coast = Math.max(0, c.coast - 0.9 * dt);
-  c.v = (235 + 105 * Math.min(1, c.x / r.len)) * c.mul * (c.done ? c.coast : 1);
+  c.fast = c.sprint && !c.done && !c.tired && c.en > 0;                 // sprinting spends energy; it comes back slowly, and an empty bar must refill a quarter first
+  if (c.fast) { c.en = Math.max(0, c.en - dt / 2); c.rest = 0.6; if (c.en <= 0) c.tired = true; }
+  else { c.rest = Math.max(0, c.rest - dt); if (c.rest <= 0) c.en = Math.min(1, c.en + dt / 7); if (c.tired && c.en >= 0.25) c.tired = false; }
+  c.v = (235 + 105 * Math.min(1, c.x / r.len)) * c.mul * (c.fast ? 1.35 : 1) * (c.done ? c.coast : 1);
   c.x += c.v * dt;
   if (c.jumpBuf > 0) { c.jumpBuf -= dt; if (c.y <= 0 && !c.done) { c.vy = 640; c.y = 0.01; c.jumpBuf = 0; beep([520], 0.04); } }
   if (c.y > 0) { c.vy -= (c.down ? 5600 : 2200) * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; } }   // holding duck in the air drops you fast
@@ -528,6 +531,7 @@ function rcDraw(r, ctx, W, H, now) {
     const x = sx(gx(g)), n = r.players.length, lane = c.me >= 0 ? (pi - c.me + n) % n : pi + 1;   // each a little further back, so they never hide one another
     if (x > -40 && x < W + 40) rcRunner(ctx, x, gy - lane * 5 * s, s * (1 - lane * 0.05), g.y, pcol(pi), !!(g.f & 1), !!(g.f & 2), gx(g) / 9, c.me >= 0 ? 0.6 : 1, nameOf(p), (lane - 1) * 13);
   });
+  if (c.me >= 0 && c.fast) { ctx.strokeStyle = pcol(c.me); ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; for (let k = 0; k < 3; k++) { const y = gy - (12 + k * 13) * s - c.y * s, x = sx(c.x) - (20 + (k * 7 + now / 30) % 14) * s; ctx.globalAlpha = 0.5 - k * 0.1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 16 * s, y); ctx.stroke(); } ctx.globalAlpha = 1; }
   if (c.me >= 0) rcRunner(ctx, sx(c.x), gy, s, c.y, pcol(c.me), c.duck, c.inv > 0.4, c.x / 9, c.inv > 0 && Math.floor(now / 70) % 2 ? 0.55 : 1, '');
   ctx.restore();
 
@@ -543,6 +547,10 @@ function rcDraw(r, ctx, W, H, now) {
   if (c.me >= 0) {
     for (let k = 0; k < 3; k++) { ctx.globalAlpha = k < c.bolts ? 1 : 0.22; rcBolt(ctx, 26 + LV.inset + k * 26, 46, 0.95, k < c.bolts ? gold : LC.muted); }
     ctx.globalAlpha = 1;
+    { const ex = 26 + LV.inset + 78, ew = Math.min(96, W * 0.22);                 // sprint energy
+      ctx.fillStyle = LC.line; rr(ctx, ex, 41, ew, 10, 5); ctx.fill();
+      ctx.fillStyle = c.tired ? LC.muted : c.fast ? LC.warn : LC.near; rr(ctx, ex, 41, ew * c.en, 10, 5); ctx.fill();
+      if (c.tired) { ctx.strokeStyle = LC.ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ex + ew * 0.25, 39); ctx.lineTo(ex + ew * 0.25, 53); ctx.stroke(); ctx.globalAlpha = 1; } }
     const place = 1 + where.filter(a => a[0] !== c.me && a[1] > c.x).length, t = c.done ? c.fin : Math.max(0, c.steps * RC_DT * 1000);
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, W - 16, 46, 15, LC.ink, 1, 'right');
     if (c.shown !== c.bolts) { c.shown = c.bolts; $('rcThrow').querySelector('b').textContent = c.bolts; $('rcThrow').disabled = !c.bolts; }
@@ -680,7 +688,7 @@ function liveStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still running') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. ⚡ throws a trap at the runner ahead.' : '↑ or Space jumps, ↓ ducks, E throws a trap at the runner ahead once you hold a ⚡.';
+  const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. Hold Sprint while your energy lasts. ⚡ throws a trap at the runner ahead.' : '↑ or Space jumps, ↓ ducks, → sprints while your energy lasts, E throws a trap at the runner ahead once you hold a ⚡.';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
@@ -697,8 +705,8 @@ function liveSub(r, s) {
 {
   const keys = { ArrowRight: 0, d: 0, ArrowDown: 1, s: 1, ArrowLeft: 2, a: 2, ArrowUp: 3, w: 3 };
   const typing = e => !!(e.target.closest && e.target.closest('input, textarea, dialog'));
-  let keyDown = false, ptrDown = false, btnDown = false;
-  const setDown = () => { if (RC) RC.down = keyDown || ptrDown || btnDown; };
+  let keyDown = false, ptrDown = false, btnDown = false, keyRun = false, btnRun = false;
+  const setDown = () => { if (RC) { RC.down = keyDown || ptrDown || btnDown; RC.sprint = keyRun || btnRun; } };
   addEventListener('keydown', e => {
     const r = S && S.r;
     if (!isLive(r) || r.over || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
@@ -707,10 +715,11 @@ function liveSub(r, s) {
     if (r.kind === 'trail') { if (keys[k] !== undefined) { e.preventDefault(); trTurn(keys[k]); } return; }
     if (k === 'ArrowUp' || k === 'w' || k === ' ') { e.preventDefault(); if (!e.repeat) rcJump(); }
     else if (k === 'ArrowDown' || k === 's') { e.preventDefault(); keyDown = true; setDown(); }
+    else if (k === 'ArrowRight' || k === 'd') { e.preventDefault(); keyRun = true; setDown(); }
     else if (k === 'e' || k === 'f' || k === 'Shift') { e.preventDefault(); if (!e.repeat) rcThrow(); }
   });
-  addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === 'ArrowDown' || k === 's') { keyDown = false; setDown(); } });
-  addEventListener('blur', () => { keyDown = ptrDown = btnDown = false; setDown(); });
+  addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === 'ArrowDown' || k === 's') { keyDown = false; setDown(); } else if (k === 'ArrowRight' || k === 'd') { keyRun = false; setDown(); } });
+  addEventListener('blur', () => { keyDown = ptrDown = btnDown = keyRun = btnRun = false; setDown(); });
 
   const cv = $('livePanel');
   let P = null;
@@ -748,6 +757,7 @@ function liveSub(r, s) {
   };
   hold('rcJump', rcJump);
   hold('rcDuck', () => { btnDown = true; setDown(); }, () => { btnDown = false; setDown(); });
+  hold('rcRun', () => { btnRun = true; setDown(); }, () => { btnRun = false; setDown(); });
   hold('rcThrow', rcThrow);
   $('liveExit').addEventListener('click', () => $('homeBtn').click());
 }

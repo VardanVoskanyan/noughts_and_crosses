@@ -50,6 +50,18 @@ for (const [vn, w, h] of VIEWS) {
       await down(2, J.x, J.y); await sleep(80); await up(2); await sleep(60); const d2 = await page.evaluate(() => RC.down);
       await allUp(); await sleep(80); const d3 = await page.evaluate(() => RC.down);
       say(d1 && d2 && !d3, `${vn}, race: Duck holds while the other thumb taps Jump, and lets go when released`, `held ${d1}, still held after the jump ${d2}, after letting go ${d3}`);
+      const Rn = await mid('#rcRun');
+      say(!!Rn && Rn.x < w * 0.6 && Rn.w >= 54, `${vn}, race: Sprint is on the screen by the left thumb`);
+      if (Rn) {
+        await page.evaluate(() => { RC.mul = 1; RC.en = 1; RC.tired = false; });
+        const v0 = await page.evaluate(() => RC.v); await down(1, Rn.x, Rn.y); await sleep(500);
+        const s1 = await page.evaluate(() => ({ v: RC.v, en: RC.en, fast: RC.fast })); await sleep(1900);
+        const s2 = await page.evaluate(() => ({ v: RC.v, en: RC.en, fast: RC.fast, tired: RC.tired, mul: RC.mul })); await allUp(); await sleep(1200);
+        const s3 = await page.evaluate(() => ({ en: RC.en, tired: RC.tired }));
+        say(s1.fast && s1.v > v0 * 1.2 && s1.en < 0.85, `${vn}, race: holding Sprint runs faster and spends energy`, `speed ${Math.round(v0)} → ${Math.round(s1.v)}, energy ${s1.en.toFixed(2)}`);
+        say(!s2.fast && s2.en < 0.05 && s2.tired, `${vn}, race: the energy runs out after about two seconds and the sprint stops`, JSON.stringify(s2));
+        say(s3.en > s2.en && s3.en < 0.3, `${vn}, race: energy comes back slowly once Sprint is let go`, `energy ${s3.en.toFixed(2)} after 1.2 seconds`);
+      }
       // play it: jump what must be jumped, duck what must be ducked, with touches only
       await page.evaluate(() => { for (const o of RC.obs) o.hit = false; RC.mul = 1; RC.inv = 0; });
       const x0 = await page.evaluate(() => RC.x); let ducking = false;
