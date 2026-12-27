@@ -7,6 +7,8 @@ import { serve, ROOT } from './lib.mjs';
 const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), want = args.filter(a => !a.startsWith('--'));
 const suites = want.length ? want : ['load', 'rules', 'play', 'net'];
 const only = (flags.find(f => f.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const list = k => (flags.find(f => f.startsWith(`--${k}=`)) || '').slice(k.length + 3).split(',').filter(Boolean), views = list('views'), files = list('files');
+const pickFile = f => !files.length || files.some(x => f.includes(x));
 const srv = await serve(), results = [];
 const script = (name, file, extra = []) => new Promise(done => {
   const p = spawn(process.execPath, [path.join(ROOT, 'tests', file), srv.url, ...extra]); let out = '';
@@ -20,7 +22,7 @@ const script = (name, file, extra = []) => new Promise(done => {
 
 for (const s of suites) {
   const t = Date.now(); let res;
-  if (s === 'play') res = await (await import('./play.mjs')).run(srv.url, { only: only.length ? only : null, shots: flags.includes('--shots') });
+  if (s === 'play') res = await (await import('./play.mjs')).run(srv.url, { only: only.length ? only : null, shots: flags.includes('--shots'), views: views.length ? views : null });
   else if (s === 'load') {            // how much a visitor has to download before they can play
     const files = ['index.html', ...[...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/(?:src|href)="([a-z.]+\.(?:js|css))\?v=(\d+)"/g)].map(m => m[1])];
     const vs = new Set([...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/\?v=(\d+)"/g)].map(m => m[1])), ver = (fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8').match(/const VERSION = (\d+)/) || [])[1];
@@ -29,8 +31,8 @@ for (const s of suites) {
     if (vs.size !== 1 || !vs.has(ver)) fails.push(`load: version numbers disagree: index.html has ${[...vs].join(', ')} and game.js has ${ver}`);
     res = { fails, notes: [`${Math.round(kb)} KB in ${files.length} files, version ${ver}`] };
   }
-  else if (s === 'rules') { res = { fails: [], notes: [] }; for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^rules-.*\.mjs$/.test(f))) { const r = await script(f.replace(/\.mjs$/, ''), f); res.fails.push(...r.fails); res.notes.push(f + ' ' + r.notes[0]); } }
-  else if (s === 'net') { res = { fails: [], notes: [] }; for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^net-.*\.mjs$/.test(f))) { const r = await script(f.replace(/\.mjs$/, ''), f); res.fails.push(...r.fails); res.notes.push(f + ' ' + r.notes[0]); } }
+  else if (s === 'rules') { res = { fails: [], notes: [] }; for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^rules-.*\.mjs$/.test(f) && pickFile(f))) { const r = await script(f.replace(/\.mjs$/, ''), f); res.fails.push(...r.fails); res.notes.push(f + ' ' + r.notes[0]); } }
+  else if (s === 'net') { res = { fails: [], notes: [] }; for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^net-.*\.mjs$/.test(f) && pickFile(f))) { const r = await script(f.replace(/\.mjs$/, ''), f); res.fails.push(...r.fails); res.notes.push(f + ' ' + r.notes[0]); } }
   else { console.log('unknown suite ' + s); continue; }
   results.push({ s, ...res, secs: ((Date.now() - t) / 1000).toFixed(0) });
 }

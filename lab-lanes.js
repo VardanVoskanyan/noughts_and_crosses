@@ -32,6 +32,14 @@ labGame((() => {
           steps: back ? Math.round((mine.t || 0) / 1000 / DT) : 0, acc: 0, last: 0, hitT: 0, boostT: 0, gone: {}, done: false, sent: 0, flash: 0 };
     seen = {};
   }
+  let lay = null, drag = null;                                 // where my own road is on the screen; the thumb that is down
+  function laneTo(k) { if (!L || !R || R.over || !UI.playing || L.done || performance.now() < L.t0) return; k = Math.max(0, Math.min(2, k)); if (k !== L.lane) { UI.beep([k < L.lane ? 440 : 494], 0.03); L.lane = k; } }
+  function press(x) {
+    if (!lay || !L) return;
+    const rx = lay.x + lay.w * 0.13, rw = lay.w * 0.74;
+    const carX = rx + rw * (L.lane + 0.5) / 3, dead = rw / 6;      // left of my car: one lane left; right of it: one lane right
+    if (x < carX - dead) steer(-1); else if (x > carX + dead) steer(1);
+  }
   function steer(dir) {
     if (!L || !R || R.over || !UI.playing || L.done || performance.now() < L.t0) return;
     const to = Math.max(0, Math.min(2, L.lane + dir));
@@ -94,7 +102,7 @@ labGame((() => {
     }
   }
   function strip(g, x0, w, H, p, mine, now) {
-    const r = R, view = mine && UI.playing ? { d: L.d, x: L.x, v: L.v } : other(p, now), d = view.d, ppm = H / VIEW, carY = H * 0.78, col = colOf(p);
+    const r = R, view = mine && UI.playing ? { d: L.d + (L.done ? 0 : L.v * L.acc), x: L.x, v: L.v } : other(p, now), d = view.d, ppm = H / VIEW, carY = H * 0.78, col = colOf(p);
     const rx = x0 + w * 0.13, rw = w * 0.74, lw = rw / 3, u = Math.min(lw * 0.36, H * 0.045), Y = z => carY - (z - d) * ppm, t = L ? L.steps * DT : 0;
     g.save(); g.beginPath(); g.rect(x0, 0, w, H); g.clip();
     g.fillStyle = '#9bcb7c'; g.fillRect(x0, 0, w, H);
@@ -150,15 +158,17 @@ labGame((() => {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d'), r = R;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const order = r.players.slice().sort((a, b) => (b === UI.me) - (a === UI.me)), n = order.length, gap = 6, w = Math.min((W - gap * (n - 1)) / n, H * 0.62), left = (W - (w * n + gap * (n - 1))) / 2;
+    const order = r.players.slice().sort((a, b) => (b === UI.me) - (a === UI.me)), n = order.length, gap = 6, big = W < 560 && n > 1 && UI.playing;
+    const w = big ? (W - gap * (n - 1)) * (n === 2 ? 0.66 : 0.52) : Math.min((W - gap * (n - 1)) / n, H * 0.62), wo = big ? (W - gap * (n - 1) - w) / (n - 1) : w, left = big ? 0 : (W - (w * n + gap * (n - 1))) / 2;
+    lay = { x: left, w }; { const tag = Math.round(left + w * 0.13) + ',' + Math.round(w * 0.74); if (cv.dataset.road !== tag) cv.dataset.road = tag; }   // where my road is, for the tests too
     g.clearRect(0, 0, W, H);
-    order.forEach((p, k) => { const x = left + k * (w + gap); g.save(); rrect(g, x, 0, w, H, 14); g.clip(); strip(g, x, w, H, p, p === UI.me, now); g.restore(); });
+    order.forEach((p, k) => { const x = k ? left + w + gap + (k - 1) * (wo + gap) : left, ww = k ? wo : w; g.save(); rrect(g, x, 0, ww, H, 14); g.clip(); strip(g, x, ww, H, p, p === UI.me, now); g.restore(); });
     if (UI.playing && !r.over && now < L.t0) {
       const k = Math.ceil((L.t0 - now) / 1000), txt = k > 3 ? 'Get ready' : String(k), fs = k > 3 ? Math.max(20, w * 0.13) : Math.max(54, w * 0.4);
       g.font = `800 ${fs}px ${getComputedStyle(cv).fontFamily}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(txt, left + w / 2, H * 0.42); g.fillStyle = '#16182c'; g.fillText(txt, left + w / 2, H * 0.42);
     }
-    if (UI.playing && !r.over && !L.done && UI.coarse && L.d < 90) {                                        // where the thumbs go
-      g.globalAlpha = 0.55 * Math.min(1, (90 - L.d) / 30); g.fillStyle = '#fff';
+    if (UI.playing && !r.over && !L.done && UI.coarse) {                                                    // where the thumbs go: there for the whole race
+      g.globalAlpha = L.d < 90 ? 0.6 : 0.34; g.fillStyle = '#fff';
       for (const s of [-1, 1]) { const x = left + w / 2 + s * w * 0.3, y = H * 0.93, q = Math.max(13, w * 0.07); g.beginPath(); g.moveTo(x + s * q, y); g.lineTo(x - s * q * 0.6, y - q); g.lineTo(x - s * q * 0.6, y + q); g.fill(); }
       g.globalAlpha = 1;
     }
@@ -190,7 +200,7 @@ labGame((() => {
   return {
     id: 'lanes', label: 'Lane dash', cat: 'Action', max: 4, hue: 'var(--p2)', time: '1 min', botDelay: 260, canvas: true,
     blurb: 'Your own road, next to everyone else\'s. Dodge, hit the speed pads, get there first.',
-    help: 'Every player drives the same road, each on their own copy, shown side by side so you can see who is ahead. The road has three lanes. Tap the left or right half of the screen (or press ← and →) to change lane. Cones, barriers and tyres knock your speed right down, so steer round them. Green arrow pads give a burst of speed. The car drives itself: all you do is pick the lane. First to the chequered line wins; once the first car is home the rest have 20 seconds.',
+    help: 'Every player drives the same road, each on their own copy, shown side by side so you can see who is ahead. The road has three lanes. Tap left or right of your car, or swipe left and right anywhere (or press ← and →). Cones, barriers and tyres knock your speed right down, so steer round them. Green arrow pads give a burst of speed. The car drives itself: all you do is pick the lane. First to the chequered line wins; once the first car is home the rest have 20 seconds.',
     icon: '<rect class="i-sg" x="10" y="6" width="28" height="36" rx="4"/><path class="i-sa" d="M19.500 8v6M19.500 20v6M19.500 32v6M28.500 8v6M28.500 20v6M28.500 32v6"/><rect class="i-fd" x="21" y="26" width="6" height="11" rx="2"/><path class="i-fb" d="M14 12l2.500 5h-5z"/>',
     scene: [0, 1].map(k => `<g transform="translate(${28 + k * 36} 6)"><rect width="28" height="68" rx="4" fill="var(--pv-ink)" opacity=".16"/><path d="M9.500 4v60M18.500 4v60" stroke="var(--pv-ink)" stroke-opacity=".3" stroke-width="1.200" stroke-dasharray="5 5"/><path d="M${k ? 21 : 3} 22l3 6h-6z" fill="var(--hit)"/><rect class="a-bob" style="--d:${k * 0.4}s" x="${k ? 11 : 20}" y="${k ? 44 : 34}" width="6" height="11" rx="2" fill="var(--p${k ? 1 : 0})"/></g>`).join(''),
     fresh: ({ players }) => ({ turn: -1, seed: 0, pos: Object.fromEntries(players.map(p => [p, { d: 0, l: 1, v: 0, t: 0 }])), fin: {}, dl: false, pct: Object.fromEntries(players.map(p => [p, 0])) }),
@@ -226,14 +236,17 @@ labGame((() => {
       if (r.over) return ui.over(times, 'race', 'Race again');
       if (ui.playing && r.fin[ui.me] !== undefined) return { status: `You are home in ${(r.fin[ui.me] / 1000).toFixed(1)} s`, detail: times, tone: 'good' };
       if (r.dl) return { status: `${ui.listNames(order.filter(p => r.fin[p] !== undefined))} got home. Keep going!`, detail: times, tone: ui.playing ? 'mine' : '' };
-      return { status: ui.playing ? 'Pick your lane' : 'Race in progress', detail: ui.playing ? (ui.coarse ? 'Tap the left or right side of the road to change lane.' : '← and → change lane. Green pads are speed.') : times, tone: ui.playing ? 'mine' : '' };
+      return { status: ui.playing ? 'Pick your lane' : 'Race in progress', detail: ui.playing ? (ui.coarse ? 'Tap left or right of your car, or swipe.' : '← and → change lane. Green pads are speed.') : times, tone: ui.playing ? 'mine' : '' };
     },
     render(r, box, ui) {
       R = r; UI = ui;
       ui.paint(box, 'shell', b => {
         const cv = ui.el('canvas', 'ld-cv');
         cv.setAttribute('aria-label', 'Lane dash: the roads');
-        cv.addEventListener('pointerdown', e => { e.preventDefault(); const q = cv.getBoundingClientRect(); steer(e.clientX < q.left + q.width / 2 ? -1 : 1); });
+        cv.addEventListener('pointerdown', e => { e.preventDefault(); const q = cv.getBoundingClientRect(); drag = { id: e.pointerId, x: e.clientX, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} if (e.pointerType === 'mouse') { press(e.clientX - q.left); drag.moved = true; } });
+        cv.addEventListener('pointermove', e => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x; if (Math.abs(dx) >= 26) { steer(dx < 0 ? -1 : 1); drag.x = e.clientX; drag.moved = true; } });
+        cv.addEventListener('pointerup', e => { if (!drag || drag.id !== e.pointerId) return; const q = cv.getBoundingClientRect(); if (!drag.moved) press(e.clientX - q.left); drag = null; });
+        cv.addEventListener('pointercancel', () => { drag = null; });
         cv.addEventListener('contextmenu', e => e.preventDefault());
         b.append(cv);
       });

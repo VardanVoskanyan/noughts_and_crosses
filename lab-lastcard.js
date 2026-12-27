@@ -88,14 +88,14 @@ labGame((() => {
       });
     },
     css: `
-      #labPanel.g-lastcard { display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; gap: 10px; padding-top: 6px; }
+      #labPanel.g-lastcard { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); justify-items: stretch; gap: 10px; padding-top: 6px; }
       .lc-card { --w: clamp(42px, 13cqw, 72px); width: var(--w); height: calc(var(--w) * 1.4); padding: 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; border-radius: 12px; background: #fff; color: #1c2233; border: 1px solid rgba(20, 30, 60, .16); box-shadow: 0 4px 12px rgba(15, 20, 40, .14); font-size: calc(var(--w) * .36); line-height: 1.05; flex: none; transition: transform .14s ease, opacity .2s ease; }
       .lc-card.red { color: #d2402f; }
       .lc-card i { font-style: normal; font-size: 1.15em; }
       button.lc-card:not(:disabled) { box-shadow: 0 0 0 3px var(--accent), 0 8px 18px rgba(15, 20, 40, .2); transform: translateY(-6px); }
       button.lc-card:not(:disabled):active { transform: translateY(-2px) scale(.97); }
       button.lc-card:disabled { opacity: .55; }
-      .lc-mid { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4cqw, 28px); flex: none; }
+      .lc-mid { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4cqw, 28px); flex: none; min-width: 0; }
       .lc-mid .top { --w: clamp(64px, 20cqw, 96px); }
       .lc-stack { width: clamp(64px, 20cqw, 96px); height: calc(clamp(64px, 20cqw, 96px) * 1.4); border-radius: 12px; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #fff; background: repeating-linear-gradient(45deg, var(--accent), var(--accent) 8px, var(--accent2, var(--accent)) 8px, var(--accent2, var(--accent)) 16px); box-shadow: 0 6px 0 rgba(15, 20, 40, .2), 0 10px 22px rgba(15, 20, 40, .18); }
       .lc-stack b { font-size: 1.5rem; } .lc-stack small { font-weight: 700; font-size: .78rem; }

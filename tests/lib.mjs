@@ -175,6 +175,41 @@ export function pageAudit(touch) {
     const b = e.getBoundingClientRect(), cell = !!e.closest('#board, #nest, #tgrid, .sea, #keys, #seaTray'), min = e.closest('#board:not(.drop)') && !e.classList.contains('own') ? 34 : cell ? 24 : 38;   // a square you aim at needs more room than one in a column you drop into
     if (Math.min(b.width, b.height) < min - 0.5) say(`${name(e)} is too small to tap reliably: ${Math.round(b.width)}×${Math.round(b.height)}px (needs ${min})`);
   }
+  // nothing a player reads or taps may sit on top of anything else they read or tap
+  {
+    const root = $('app'), skip = '[hidden], dialog, #toast, #confetti, #intro, #endCard, #notice, #panBar, svg, canvas, .sr, [aria-hidden="true"]';   // #panBar: the zoom buttons float over a big board on purpose
+    const solid = cs => { const m = cs.backgroundColor.match(/[\d.]+/g) || []; return (m.length < 4 || Number(m[3]) > 0.05) && cs.backgroundColor !== 'transparent' || parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' || cs.backgroundImage !== 'none'; };
+    const items = [];
+    for (const e of root.querySelectorAll('*')) {
+      if (e.closest(skip) || !vis(e)) continue;
+      const cs = getComputedStyle(e); if (cs.pointerEvents === 'none' && !e.textContent.trim()) continue;
+      const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+      const tap = e.matches('button, input, select, a[href]');
+      if (!tap && !own.length) continue;
+      let q; const box = tap || solid(cs);
+      if (box) q = e.getBoundingClientRect();
+      else { const g = document.createRange(); g.setStart(own[0], 0); g.setEnd(own[own.length - 1], own[own.length - 1].textContent.length); q = g.getBoundingClientRect(); }
+      if (q.width < 3 || q.height < 3 || q.bottom < 0 || q.top > vh || q.right < 0 || q.left > vw) continue;
+      // what is clipped away by a scrolling or hiding ancestor is not on screen
+      let L = q.left, T = q.top, Rr = q.right, Bb = q.bottom;
+      for (let p = box ? e.parentElement : e; p && p !== document.body; p = p.parentElement) { const pc = getComputedStyle(p); if (pc.overflow !== 'visible' || pc.overflowX !== 'visible') { const b = p.getBoundingClientRect(); L = Math.max(L, b.left); T = Math.max(T, b.top); Rr = Math.min(Rr, b.right); Bb = Math.min(Bb, b.bottom); } }
+      if (Rr - L < 3 || Bb - T < 3) continue;
+      items.push({ e, L, T, R: Rr, B: Bb, box, bare: tap && !e.textContent.trim() });
+    }
+    let n = 0;
+    for (let i = 0; i < items.length && n < 4; i++) for (let j = i + 1; j < items.length && n < 4; j++) {
+      const a = items[i], b = items[j];
+      if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const w = Math.min(a.R, b.R) - Math.max(a.L, b.L), h = Math.min(a.B, b.B) - Math.max(a.T, b.T);
+      if (w < 4 || h < 4) continue;
+      if (!a.box && !b.box && h < 0.45 * Math.min(a.B - a.T, b.B - b.T)) continue;                 // two lines of plain text whose line boxes touch: the ink does not
+      if (a.bare && b.bare && a.e.parentElement === b.e.parentElement) continue;                   // cells and lines of one board: their touch areas meet on purpose
+      if (a.e.parentElement === b.e.parentElement && a.e.className === b.e.className && a.e.matches('.pcard, .lc-card, .card, [class*="card"]')) continue;   // a hand of cards is fanned on purpose
+      const badge = x => { const c = getComputedStyle(x.e); return c.position === 'absolute' && (x.R - x.L) * (x.B - x.T) < 1600; };                          // a small count or tick pinned to a corner
+      if (badge(a) || badge(b)) continue;
+      n++; say(`${name(a.e)} ("${a.e.textContent.trim().slice(0, 14)}") and ${name(b.e)} ("${b.e.textContent.trim().slice(0, 14)}") overlap by ${Math.round(w)}×${Math.round(h)}px`);
+    }
+  }
   return P;
 }
 

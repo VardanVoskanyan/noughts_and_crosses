@@ -77,7 +77,7 @@ labGame((() => {
       for (const [cls, s] of [['me', meS], ['op', opS]]) { const e = g.querySelector('.sw-store.' + cls); e.firstChild.textContent = r.pits[store(s)]; e.lastChild.textContent = ui.who(r.players[s]); e.classList.toggle('hot', !!r.last && r.last.at === store(s)); }
     },
     css: `
-      .sw-board { --u: min(calc((100cqw - 24px) / 9), calc((100cqh - 24px) / 2.4), 96px); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(2, var(--u)); gap: calc(var(--u) * .08); padding: calc(var(--u) * .12); border-radius: calc(var(--u) * .7); background: color-mix(in srgb, var(--ink) 9%, var(--solid, #fff)); box-shadow: var(--shadow); flex: none; }
+      .sw-board { --u: min(calc((100cqw - 6px) / 8.82), calc((100cqh - 24px) / 2.4), 96px); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(2, var(--u)); gap: calc(var(--u) * .08); padding: calc(var(--u) * .12); border-radius: calc(var(--u) * .7); background: color-mix(in srgb, var(--ink) 9%, var(--solid, #fff)); box-shadow: var(--shadow); flex: none; }
       .sw-pit { padding: 0; border-radius: 50%; border: 3px solid transparent; background: var(--solid, #fff); box-shadow: inset 0 4px 10px rgba(15, 20, 40, .14); color: var(--ink); font-size: calc(var(--u) * .4); font-weight: 800; transition: transform .12s ease, border-color .2s ease; }
       .sw-pit.me { grid-row: 2; grid-column: calc(var(--k) + 2); border-color: color-mix(in srgb, var(--mc) 45%, transparent); }
       .sw-pit.op { grid-row: 1; grid-column: calc(7 - var(--k)); border-color: color-mix(in srgb, var(--oc) 45%, transparent); }

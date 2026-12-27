@@ -95,7 +95,8 @@ function ctStep(c, inp, T, others) {
     const nx = (c.x - p.x) / near.d, ny = (c.y - p.y) / near.d, out = c.vx * nx + c.vy * ny;
     c.x = p.x + nx * edge; c.y = p.y + ny * edge;
     if (out > 0) { c.vx -= nx * out * 1.3; c.vy -= ny * out * 1.3; }
-    c.vx *= 0.72; c.vy *= 0.72; c.hit = 0.25;
+    if (out > 45) { c.vx *= 0.72; c.vy *= 0.72; c.hit = 0.25; }                // a real knock costs speed; scraping along the wall hardly does
+    else { c.vx *= 0.997; c.vy *= 0.997; }
   }
   c.hit = Math.max(0, (c.hit || 0) - dt);
   const was = c.i / T.n, f = near.i / T.n;
@@ -164,8 +165,12 @@ function ctTick(r, now) {
         const v = Math.hypot(k.vx, k.vy), lim = ctWant(k, c.T) * 0.94, ahead = c.T.pts[(k.i + 9 + Math.round(v / 40)) % c.T.n];
         let aim = Math.atan2(ahead.y - k.y, ahead.x - k.x) - k.a; while (aim > Math.PI) aim -= 2 * Math.PI; while (aim < -Math.PI) aim += 2 * Math.PI;
         const help = Math.max(-1, Math.min(1, aim * 2.4)) * (Math.abs(tgt) > 0.1 ? 0.4 : k.on ? 0.8 : 1);   // the car leans towards the road by itself; thumbs do the rest
-        inp = { ...inp, steer: Math.max(-1, Math.min(1, c.st + help)), gas: !ctIn.brake && v < lim, brake: ctIn.brake || v > lim + 26 };
+        const go = ctIn.gas && !ctIn.brake;                                     // the pedal is yours; while it is down the car eases off for the bends and leans towards the road
+        inp = { ...inp, steer: Math.max(-1, Math.min(1, c.st + (go ? help : 0))), gas: go && v < lim, brake: ctIn.brake || (go && v > lim + 26) };
       }
+      { const k = c.car, slow = Math.hypot(k.vx, k.vy) < 22, trying = inp.gas || inp.brake;      // stuck off the road while trying to drive: back on it, facing the right way
+        c.stuck = !k.on && slow && trying ? (c.stuck || 0) + CT_DT : 0;
+        if (c.stuck > 1.4) { const p = c.T.pts[k.i], q = c.T.pts[(k.i + 3) % c.T.n]; k.x = p.x; k.y = p.y; k.a = Math.atan2(q.y - p.y, q.x - p.x); k.vx = k.vy = 0; k.on = true; c.camA = undefined; c.stuck = 0; c.rescued = now; beep([523, 659], 0.05); } }
       if (ctStep(c.car, inp, c.T, others)) {
         const t = Math.round(c.steps * CT_DT * 1000);
         c.laps.push(t - c.lapAt); c.lapAt = t; beep([784, 1047], 0.06);
@@ -184,11 +189,24 @@ function ctTick(r, now) {
 }
 
 /* drawing */
+const CT_TILE = 760, CT_LAP = 2;
 function ctPaintTrack(T) {
-  const cv = document.createElement('canvas'), W = CT_W + 2 * CT_PAD, H = CT_H + 2 * CT_PAD;
-  cv.width = W * CT_Q; cv.height = H * CT_Q;
-  const g = cv.getContext('2d');
-  g.scale(CT_Q, CT_Q); g.translate(CT_PAD, CT_PAD);
+  const W = CT_W + 2 * CT_PAD, H = CT_H + 2 * CT_PAD, tiles = [];
+  for (let ty = 0; ty * CT_TILE < H; ty++) for (let tx = 0; tx * CT_TILE < W; tx++) {
+    const x = -CT_PAD + tx * CT_TILE - CT_LAP, y = -CT_PAD + ty * CT_TILE - CT_LAP, w = Math.min(CT_TILE, W - tx * CT_TILE) + 2 * CT_LAP, h = Math.min(CT_TILE, H - ty * CT_TILE) + 2 * CT_LAP;
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(w * CT_Q); cv.height = Math.ceil(h * CT_Q);
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.scale(CT_Q, CT_Q); g.translate(-x - CT_PAD, -y - CT_PAD);
+    ctPaintPart(T, g);
+    tiles.push({ cv, g, x, y, w: cv.width / CT_Q, h: cv.height / CT_Q });
+  }
+  T.img = tiles; T.cols = LC.soft + LC.ink; T.seen = performance.now();
+}
+// true while every piece still holds its picture (the middle of each is always painted)
+function ctTrackOk(T) { try { return T.img.every(t => t.g.getImageData(t.cv.width >> 1, t.cv.height >> 1, 1, 1).data[3] > 0); } catch (e) { return false; } }
+function ctPaintPart(T, g) {
+  const W = CT_W + 2 * CT_PAD, H = CT_H + 2 * CT_PAD;
+  g.translate(CT_PAD, CT_PAD);
   let sd = 7 + T.n;
   const rnd = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, edge0 = CT_ROAD + CT_GRASS;
   g.fillStyle = CT_TURF; g.fillRect(-CT_PAD, -CT_PAD, W, H);
@@ -225,7 +243,6 @@ function ctPaintTrack(T) {
   g.save(); g.translate(s.x, s.y); g.rotate(a);
   for (let k = 0; k < 12; k++) for (let j = 0; j < 2; j++) { g.fillStyle = (k + j) % 2 ? '#fff' : '#16182c'; g.fillRect(j * 6 - 6, -CT_ROAD + k * 6, 6, 6); }
   g.restore();
-  T.img = cv; T.cols = LC.soft + LC.ink;
 }
 function ctDrawCar(ctx, x, y, a, col, alpha, K) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = alpha;
@@ -239,6 +256,7 @@ function ctDrawCar(ctx, x, y, a, col, alpha, K) {
 function ctDraw(r, ctx, W, H, now) {
   const c = CT, T = c.T;
   if (!T.img || T.cols !== LC.soft + LC.ink) ctPaintTrack(T);
+  else if (now - T.seen > 1500) { T.seen = now; if (!ctTrackOk(T)) ctPaintTrack(T); }
   const ghosts = r.players.map((p, pi) => (pi === c.me || !c.gh[pi] ? null : { pi, p, g: c.gh[pi], at: ctGhostNow(c.gh[pi], now) })).filter(Boolean);
   const lead = ghosts.slice().sort((a, b) => b.g.lap * T.n + b.g.i - (a.g.lap * T.n + a.g.i))[0];
   const f = c.car ? { x: c.car.x + c.car.vx * 0.3, y: c.car.y + c.car.vy * 0.3 } : lead ? lead.at : T.pts[0];
@@ -252,7 +270,7 @@ function ctDraw(r, ctx, W, H, now) {
   ctx.save();
   if (c.car && c.car.hit > 0) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
   ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s); ctx.translate(-fo.x, -fo.y);
-  ctx.drawImage(T.img, -CT_PAD, -CT_PAD, CT_W + 2 * CT_PAD, CT_H + 2 * CT_PAD);
+  for (const t of T.img) ctx.drawImage(t.cv, t.x, t.y, t.w, t.h);
   for (const o of ghosts) ctDrawCar(ctx, o.at.x, o.at.y, o.at.a, pcol(o.pi), c.me >= 0 ? 0.8 : 1, o.g.type);
   if (c.car) {
     const k = c.car;
@@ -307,7 +325,7 @@ function ctStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still racing') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'Put a thumb on the picture and slide it left and right: that is your steering wheel. The car drives itself and slows for the bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
+  const hint = coarse() ? 'Put a thumb on the picture and slide it left and right: that is your steering wheel. Hold Gas to drive; the car eases off for the bends by itself.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };

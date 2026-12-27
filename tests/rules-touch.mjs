@@ -134,24 +134,38 @@ for (const [vn, w, h] of VIEWS) {
   /* ---- Circuit ---- */
   if (want('circuit')) {
     await start('circuit');
-    const cvB = await mid('#live'), L = cvB && { x: cvB.l + cvB.w * 0.3, y: cvB.t + cvB.h * 0.62 }, Rt = L, arrows = await mid('#ctBtns [data-in="left"]'), B = await mid('#ctBtns [data-in="brake"]'), Bo = await mid('#ctBtns [data-in="boost"]');
-    say(!!L && !arrows && !!B && !!Bo, `${vn}, circuit: the picture is the wheel (no arrow buttons), Brake and Boost are on the screen`);
-    if (L && Rt && B && Bo) {
-      say(B.x > w / 2 && Bo.x > w / 2, `${vn}, circuit: Brake and Boost are under the right thumb`);
+    const cvB = await mid('#live'), L = cvB && { x: cvB.l + cvB.w * 0.3, y: cvB.t + cvB.h * 0.62 }, Rt = L, arrows = await mid('#ctBtns [data-in="left"]'), B = await mid('#ctBtns [data-in="brake"]'), Bo = await mid('#ctBtns [data-in="boost"]'), G = await mid('#ctBtns [data-in="gas"]');
+    say(!!L && !arrows && !!B && !!Bo && !!G, `${vn}, circuit: the picture is the wheel (no arrow buttons); Gas, Brake and Boost are on the screen`);
+    if (L && Rt && B && Bo && G) {
+      say(B.x > w / 2 && Bo.x > w / 2 && G.x > w / 2 && G.w >= 54 && G.h >= 54, `${vn}, circuit: Gas, Brake and Boost are under the right thumb`);
+      { const far = (a, b) => Math.abs(a.x - b.x) >= (a.w + b.w) / 2 - 1 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2 - 1; say(far(G, B) && far(G, Bo) && far(B, Bo), `${vn}, circuit: the three pedals do not overlap`); }
+      // the track picture: small pieces, all painted, and painted again if the phone drops one
+      const tr = await page.evaluate(() => ({ n: CT.T.img.length, big: Math.max(...CT.T.img.map(t => Math.max(t.cv.width, t.cv.height))), ok: ctTrackOk(CT.T) }));
+      say(tr.ok && tr.big <= 1024, `${vn}, circuit: the track is drawn from ${tr.n} pieces no bigger than 1024px, all painted`, `largest ${tr.big}`);
+      await page.evaluate(() => { const t = CT.T.img[0]; t.g.save(); t.g.setTransform(1, 0, 0, 1, 0, 0); t.g.clearRect(0, 0, t.cv.width, t.cv.height); t.g.restore(); });
+      await sleep(2200);
+      say(await page.evaluate(() => ctTrackOk(CT.T)), `${vn}, circuit: a piece of the track that goes blank is painted again within two seconds`);
       await page.evaluate(() => Object.assign(CT.car, ctNewCar(CT.T, 0, ctCar)));
-      await sleep(700);
+      await sleep(900);
+      const v0 = await page.evaluate(() => Math.hypot(CT.car.vx, CT.car.vy));
+      say(v0 < 5, `${vn}, circuit: the car stays put until Gas is pressed`, `speed ${Math.round(v0)}`);
+      await down(5, G.x, G.y); await sleep(900);
       const v1 = await page.evaluate(() => Math.hypot(CT.car.vx, CT.car.vy));
-      say(v1 > 40, `${vn}, circuit: the car pulls away by itself`, `speed ${Math.round(v1)}`);
+      say(v1 > 40, `${vn}, circuit: holding Gas pulls away`, `speed ${Math.round(v1)}`);
       const a0 = await page.evaluate(() => CT.car.a); await down(1, L.x, L.y); await move(1, L.x - 80, L.y); await sleep(300); const a1 = await page.evaluate(() => CT.car.a);
-      await move(1, L.x + 80, L.y); await sleep(500); const a2 = await page.evaluate(() => CT.car.a); const wv = await page.evaluate(() => ctWheel.v); await allUp();
+      await move(1, L.x + 80, L.y); await sleep(500); const a2 = await page.evaluate(() => CT.car.a); const wv = await page.evaluate(() => ctWheel.v); await up(1);
       say(a1 < a0 && a2 > a1 && wv > 0.9, `${vn}, circuit: sliding a thumb on the picture steers left and right`, `angles ${a0.toFixed(2)} ${a1.toFixed(2)} ${a2.toFixed(2)}, wheel ${wv}`);
       say(await page.evaluate(() => ctWheel.id === null && ctWheel.v === 0), `${vn}, circuit: the wheel centres when the thumb lifts`);
-      await down(1, B.x, B.y); await sleep(900); const v2 = await page.evaluate(() => { const c = CT.car; return c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a); }); await allUp();
-      say(v2 < v1 * 0.5, `${vn}, circuit: Brake slows the car`, `from ${Math.round(v1)} to ${Math.round(v2)}`);
+      await allUp(); const vb = await page.evaluate(() => Math.hypot(CT.car.vx, CT.car.vy)); await down(1, B.x, B.y); await sleep(900); const v2 = await page.evaluate(() => { const c = CT.car; return c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a); }); await allUp();
+      say(v2 < vb * 0.5, `${vn}, circuit: Brake slows the car`, `from ${Math.round(vb)} to ${Math.round(v2)}`);
+      // pinned against the barrier off the road, Gas held: the car is put back on the road
+      await page.evaluate(() => { const T = CT.T, k = CT.car, p = T.pts[40], q = T.pts[41], nx = -(q.y - p.y), ny = q.x - p.x, l = Math.hypot(nx, ny); k.x = p.x + nx / l * 69; k.y = p.y + ny / l * 69; k.a = Math.atan2(ny, nx); k.vx = k.vy = 0; k.i = 40; k.on = false; });
+      await down(5, G.x, G.y); await sleep(2600); const back = await page.evaluate(() => ({ on: CT.car.on, v: Math.hypot(CT.car.vx, CT.car.vy) })); await allUp();
+      say(back.on && back.v > 20, `${vn}, circuit: a car stuck against the barrier is back on the road and moving within 2.6 seconds`, JSON.stringify(back));
       // play it: drive the way Milo decides, but through the on-screen buttons only
       await page.evaluate(() => Object.assign(CT.car, ctNewCar(CT.T, 0, ctCar), { hit: 0 }));
       const held = {}, at = { brake: B, boost: Bo }, ids = { brake: 3, boost: 4 };
-      let turn = 0; await down(1, L.x, L.y);                 // one thumb stays on the picture as the wheel
+      let turn = 0; await down(1, L.x, L.y); await down(5, G.x, G.y);   // one thumb stays on the picture as the wheel, the other holds Gas
       let off = 0, n = 0, laps0 = await page.evaluate(() => CT.car.lap), prog = 0, last = await page.evaluate(() => CT.car.i);
       for (const t0 = Date.now(); Date.now() - t0 < 22000;) {
         const s = await page.evaluate(() => ({ want: ctBotInput(CT.car, CT.T), on: CT.car.on, i: CT.car.i, n: CT.T.n }));
@@ -182,6 +196,30 @@ for (const [vn, w, h] of VIEWS) {
       const E = await mid('#liveExit');
       say(!!E && E.w >= 44, `${vn}: the full-screen view has a way back`);
       if (E) { await page.touchscreen.tap(E.x, E.y); await sleep(500); const home = await page.evaluate(() => !S.r && !document.body.classList.contains('livefull') && !document.getElementById('home').hidden); say(home, `${vn}: the way back returns to the game list with everything in place`); }
+    }
+  }
+  /* ---- Lane dash ---- */
+  if (want('lanes')) {
+    await page.goto(process.argv[2]); await page.fill('#nameInput', 'Ann'); await page.click('#practiceBtn');
+    await page.waitForFunction(() => typeof S !== 'undefined' && S);
+    await page.evaluate(() => { const g = 'lanes'; if (!S.scores[g]) { S.scores[g] = { d: 0, w: {} }; S.rounds[g] = 0; } act({ t: 'pick', game: g }); });
+    await sleep(900); await page.evaluate(() => { const i = document.getElementById('intro'); if (i) i.hidden = true; });
+    await sleep(3600);
+    const C = await mid('.ld-cv'), road = C && await page.evaluate(() => (document.querySelector('.ld-cv').dataset.road || '').split(',').map(Number));
+    say(!!C && road && road.length === 2 && road[1] > 0, `${vn}, lane dash: the road is on the screen`);
+    if (C && road && road[1] > 0) {
+      const lane = () => page.evaluate(() => S.r.pos[me].l), laneX = k => C.l + road[0] + road[1] * (k + 0.5) / 3, y = C.t + C.h * 0.5;
+      if (w < 560) say(road[1] / C.w >= 0.42, `${vn}, lane dash: your own road takes most of a narrow screen`, `${Math.round(road[1] / C.w * 100)}% of the width`);
+      say(road[1] / 3 >= 44, `${vn}, lane dash: each lane is wide enough for a thumb`, `${Math.round(road[1] / 3)}px`);
+      const got = [];
+      const ay = C.t + C.h * 0.93;                                   // where the arrows are drawn
+      for (const k of [2, 0, 0, 0, 2, 2]) { await down(1, laneX(k), ay); await sleep(40); await up(1); await sleep(520); got.push(await lane()); }
+      say(got.join('') === '210012', `${vn}, lane dash: the arrows on your road work all race: right of the car moves one lane right, left one lane left`, `tapped right, left, left, left, right, right from the middle lane: got ${got.join(' ')} (want 2 1 0 0 1 2)`);
+      await down(1, C.l + C.w * 0.8, C.t + C.h * 0.3); await move(1, C.l + C.w * 0.8 - 40, C.t + C.h * 0.3); await sleep(520); const s1 = await lane();
+      await move(1, C.l + C.w * 0.8 - 80, C.t + C.h * 0.3); await sleep(520); const s2 = await lane(); await move(1, C.l + C.w * 0.8 - 40, C.t + C.h * 0.3); await sleep(520); const s3 = await lane(); await allUp(); await sleep(300);
+      say(s1 === 1 && s2 === 0 && s3 === 1 && await lane() === 1, `${vn}, lane dash: swiping anywhere moves one lane at a time, and lifting the thumb does nothing more`, `2 → ${s1} → ${s2} → ${s3}`);
+      const fails = [...new Set(await page.evaluate(pageAudit, true))];
+      say(!fails.length, `${vn}, lane dash: the screen is in order while racing`, fails.join(' | '));
     }
   }
   await ctx.close();

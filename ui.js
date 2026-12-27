@@ -162,7 +162,9 @@ function openInvite() { closeDlg($('setup')); openDlg($('share')); }
 $('inviteBtn').addEventListener('click', openInvite);
 $('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); else if (e.target.closest('.seat.me .av')) openChars(); });
 /* ---------- characters ---------- */
-function paintMyChar() { $('charBtn').style.backgroundImage = `url("${chPic(myChar)}")`; }
+const USES_CHAR = ['race', 'obby'];
+let charTold = false;
+function paintMyChar() { const u = `url("${chPic(myChar)}")`; $('charBtn').style.backgroundImage = u; $('charSet').querySelector('i').style.backgroundImage = u; $('charSet').querySelector('b').textContent = charBy(myChar).name; }
 function openChars() {
   let d = $('charDlg');
   if (!d) {
@@ -183,6 +185,7 @@ function openChars() {
 }
 paintMyChar();
 $('charBtn').addEventListener('click', openChars);
+$('charSet').addEventListener('click', openChars);
 
 /* while a game is on, the room's buttons live in the game's own bar and the site header steps aside: one bar, then the players, then the board */
 function dock(playing) {
@@ -225,6 +228,7 @@ function renderSetup() {
   });
   const GL = (modeOf(g, cur) || {}).goal, goal = goalFor(g, cur);
   $('backPick').hidden = !canBack(g, cur);
+  $('charPick').hidden = !USES_CHAR.includes(G.kind); paintMyChar();
   for (const b of $('backBtns').children) { const on = (b.dataset.back === 'off') === backOff; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
   $('goalPick').hidden = !GL;
   if (GL) {
@@ -1123,6 +1127,7 @@ function renderRound(r) {
   $('nextBtn').hidden = !st.next;
   $('nextBtn').textContent = st.next || '';
   endCard(r, st);
+  if (!charTold && USES_CHAR.includes(r.kind) && !r.over && playing) { charTold = true; toast('Tap your picture at the top to change your character'); }
   $('restartBtn').hidden = r.over;
 }
 
@@ -1794,6 +1799,7 @@ function renderGuess(r) {
   }
   $('entryLabel').textContent = label;
   $('entryLabel').hidden = !label;
+  $('boards').classList.toggle('stack', isDuel);
 
   // everyone else's progress: colours or counts only
   const opps = $('opps'), showOpp = r.phase === 'guessing' || r.phase === 'over';

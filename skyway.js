@@ -283,7 +283,7 @@ const GLS = { gl: null, w: 0, h: 0 };
 // One buffer holds four shapes, each one unit across: a box, a ball, a drum and a cone. Everything in the world is these, stretched.
 function obGL() {
   if (GLS.gl !== null) return GLS.gl;
-  const cv = $('gl'), gl = cv.getContext('webgl', { antialias: true, alpha: false });
+  const cv = $('gl'), gl = cv.getContext('webgl', { antialias: !coarse(), alpha: false, powerPreference: 'high-performance' });
   if (!gl) { GLS.gl = false; return false; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
   const pr = gl.createProgram();
@@ -430,6 +430,15 @@ function obProject(m, x, y, z, W, H) {
   if (w < 0.3) return null;
   return [(1 + (m[0] * x + m[4] * y + m[8] * z + m[12]) / w) * W / 2, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * H / 2, w];
 }
+const OBQ = { q: 1, ema: 16, last: 0, n: 0, warm: 0 };
+function obQual(now) {                           // the share of full sharpness this device keeps up with
+  const Q = OBQ, dt = now - Q.last; Q.last = now;
+  if (!(dt > 0 && dt < 250)) return Q.q;
+  if (Q.warm < 60) { Q.warm++; return Q.q; }     // the first second is loading, not a fair measure
+  Q.ema += (dt - Q.ema) * 0.08;
+  if (++Q.n >= 30) { Q.n = 0; if (Q.ema > 21 && Q.q > 0.45) { Q.q = Math.max(0.45, Q.q * 0.8); Q.ema = 17; Q.warm = 30; } }
+  return Q.q;
+}
 function obDraw(r, ctx, W, H, now) {
   const c = OB, C = c.C, gl = obGL(), cv = $('gl');
   const t = Math.max(0, c.steps * OB_DT);
@@ -442,7 +451,7 @@ function obDraw(r, ctx, W, H, now) {
   const vp = obVP(eye, [c.cam.x, c.cam.y, c.cam.z], W / H);
 
   if (gl) {
-    const pw = Math.round(W * LV.dpr), ph = Math.round(H * LV.dpr);
+    const q = obQual(now), pw = Math.round(W * LV.dpr * q), ph = Math.round(H * LV.dpr * q);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     const TH = OB_THEMES[C.theme || 0], u = GLS.u, T = now / 1000, v3 = (loc, a) => gl.uniform3f(loc, a[0], a[1], a[2]);
     gl.viewport(0, 0, pw, ph); gl.clearColor(TH.low[0], TH.low[1], TH.low[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

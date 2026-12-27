@@ -1833,5 +1833,31 @@ body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-s
 #charDlg .chars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 #charDlg .chars button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 8px; border-radius: 16px; border: 2px solid transparent; background: color-mix(in srgb, var(--accent) 7%, var(--soft)); box-shadow: none; color: var(--ink); font-weight: 700; font-size: .8rem; transition: transform .15s, border-color .15s; }
 #charDlg .chars button img { width: min(64px, 100%); aspect-ratio: 1; display: block; }
-#charDlg .chars button:hover { transform: translateY(-2px); }
+@media (hover: hover) { #charDlg .chars button:hover { transform: translateY(-2px); } }
 #charDlg .chars button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--solid)); }
+
+/* DIGIT BY DIGIT: one column. The number being guessed on top, the other numbers under it, each on a line of its own. */
+#boards.stack { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 12px; }
+#boards.stack #myWrap { --ts: max(1.3rem, min(3.4rem, calc((100cqw - 20px) / var(--len) - 5px), calc((100cqh - 300px) / 3.4))); width: auto; max-width: 100%; }
+#boards.stack #opps { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px 18px; max-width: 100%; }
+#boards.stack .opp { width: auto; max-width: 100%; }
+#boards.stack .opp .lbl { max-width: none; white-space: nowrap; text-align: center; }
+#boards.stack .drow, #boards.stack .mrow { flex-wrap: nowrap; }
+#boards.stack { margin-bottom: 10px; }
+#boards.stack .dt { width: min(1.7rem, calc((100cqw - 24px) / var(--len, 8) - 4px)); }
+
+/* CIRCUIT ON A PHONE: Gas under the right thumb, Brake beside it, Boost above */
+@media (pointer: coarse) {
+  #ctBtns button[data-in="gas"] { display: flex !important; }
+  #livePanel.over .pad [data-in="gas"] { right: 16px; background: var(--accent); color: var(--on-accent, #fff); border-color: transparent; }
+  #livePanel.over .pad [data-in="brake"] { --s: max(56px, calc(var(--b) * .78)); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
+  #livePanel.over .pad [data-in="boost"] { --s: max(56px, calc(var(--b) * .78)); width: var(--s); height: var(--s); right: 16px; bottom: calc(30px + var(--b) + env(safe-area-inset-bottom)); }
+}
+
+/* CHOOSING A CHARACTER where a running game is started, and a pencil on your own seat card */
+#charPick { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-weight: 700; color: var(--muted); font-size: .9rem; }
+#charPick[hidden] { display: none; }
+#charSet { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 14px 4px 6px; border-radius: 14px; }
+#charSet i { width: 38px; height: 38px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 16%, var(--solid)) center 40% / 112% no-repeat; }
+#charSet b { color: var(--ink); } #charSet em { font-style: normal; color: var(--accent); font-weight: 800; }
+.seat.me .av::after { content: ""; position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 19l1-4L16 5l3 3L9 18z' fill='%23fff'/%3E%3C/svg%3E") center / 10px no-repeat; border: 2px solid var(--solid); }

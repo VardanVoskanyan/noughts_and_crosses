@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch, VIEWS, pageSetup, pageAudit, pageDialogAudit, pageFeelArm, pageFeelRead, ROOT } from './lib.mjs';
 
-export async function run(base, { only, shots } = {}) {
+export async function run(base, { only, shots, views } = {}) {
   const fails = [], notes = [], add = (where, list) => { for (const x of list) fails.push(`${where}: ${x}`); };
   const shotDir = path.join(ROOT, 'tests', 'shots'); if (shots) fs.mkdirSync(shotDir, { recursive: true });
   const b = await launch(), engine = b.engine;
   let checked = 0;
   for (const v of VIEWS) {
+    if (views && !views.includes(v.name)) continue;
     const ctx = await b.newContext({ viewport: { width: v.width, height: v.height }, hasTouch: v.touch, deviceScaleFactor: 1 }), page = await ctx.newPage(), errs = [];
     page.on('pageerror', e => errs.push(String(e)));
     const t0 = Date.now();

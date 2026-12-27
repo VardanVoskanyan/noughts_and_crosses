@@ -88,7 +88,7 @@ labGame((() => {
       .gs-row span { display: inline-flex; flex-direction: column; min-width: 76px; padding: 6px 12px; border-radius: 14px; border: 2px solid color-mix(in srgb, var(--pc) 35%, transparent); }
       .gs-row span.win { background: color-mix(in srgb, var(--pc) 16%, transparent); border-color: var(--pc); }
       .gs-row i { font-style: normal; font-size: .78rem; font-weight: 700; color: var(--muted); } .gs-row b { font-size: 1.1rem; color: var(--ink); }
-      .gs-entry { min-width: 200px; min-height: 52px; padding: 8px 20px; border-radius: 16px; border: 2px solid var(--accent); background: var(--solid, #fff); color: var(--ink); font-size: 1.6rem; font-weight: 800; text-align: center; flex: none; }
+      .gs-entry { min-width: 200px; height: 54px; line-height: 34px; box-sizing: border-box; white-space: nowrap; padding: 8px 20px; border-radius: 16px; border: 2px solid var(--accent); background: var(--solid, #fff); color: var(--ink); font-size: 1.6rem; font-weight: 800; text-align: center; flex: none; }
       .gs-entry.dim { color: var(--muted); font-size: 1.1rem; line-height: 34px; border-color: var(--line); }
       #labPanel.g-guesstimate.show .gs-entry { display: none; }
       .gs-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 340px); flex: none; }

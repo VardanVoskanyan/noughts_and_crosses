@@ -55,13 +55,13 @@ labGame((() => {
     },
     css: `
       #labPanel.g-hilo { gap: clamp(8px, 2.4cqh, 18px); }
-      .hl-seen { display: flex; gap: 6px; min-height: 30px; flex: none; }
+      .hl-seen { display: flex; justify-content: center; gap: 6px; width: 100%; height: 30px; overflow: hidden; flex: none; }
       .hl-seen span { padding: 4px 8px; border-radius: 8px; background: var(--solid, #fff); border: 1px solid var(--line); font-weight: 800; font-size: .85rem; color: #1c2233; opacity: .7; } .hl-seen span.red { color: #d2402f; }
       .hl-card { --w: clamp(84px, min(34cqw, 30cqh), 170px); width: var(--w); height: calc(var(--w) * 1.4); border-radius: calc(var(--w) * .12); background: #fff; color: #1c2233; border: 1px solid rgba(20, 30, 60, .16); box-shadow: 0 12px 30px rgba(15, 20, 40, .2); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(var(--w) * .42); line-height: 1.05; flex: none; animation: hlIn .32s ease; }
       .hl-card.red { color: #d2402f; } .hl-card i { font-style: normal; }
       .hl-card.ok { box-shadow: 0 0 0 4px var(--good, #1f9d6b), 0 12px 30px rgba(15, 20, 40, .2); } .hl-card.no { box-shadow: 0 0 0 4px var(--bad, #d2402f), 0 12px 30px rgba(15, 20, 40, .2); }
       @keyframes hlIn { from { transform: translateY(-14px) rotate(-4deg); opacity: 0; } }
-      .hl-run { font-weight: 800; color: var(--muted); min-height: 1.4em; } .hl-run.hot { color: var(--accent); font-size: 1.15rem; }
+      .hl-run { font-weight: 800; color: var(--muted); width: 100%; text-align: center; height: 1.8rem; line-height: 1.8rem; flex: none; white-space: nowrap; } .hl-run.hot { color: var(--accent); font-size: 1.15rem; }
       .hl-keys { display: grid; grid-template-columns: 1fr .8fr 1fr; gap: 8px; width: min(100%, 520px); flex: none; }
       .hl-keys button { height: clamp(54px, 12cqh, 72px); padding: 0 4px; border-radius: 16px; font-weight: 800; font-size: 1.05rem; }
       .hl-keys .hl-hi, .hl-keys .hl-lo { background: var(--accent); color: var(--on-accent, #fff); border-color: transparent; }
