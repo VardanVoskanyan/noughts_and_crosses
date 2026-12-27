@@ -16,6 +16,7 @@ const CT_TRACKS = {
   speedway: [[260, 260], [700, 150], [1100, 150], [1440, 240], [1470, 540], [1210, 620], [1230, 880], [820, 970], [420, 910], [170, 710], [130, 440]],
 };
 let CT = null, ctCar = 'even';
+const CT_TURF = '#9bcb7c';
 const ctTracks = {};
 const ctIn = { left: false, right: false, gas: false, brake: false, boost: false };
 
@@ -61,7 +62,7 @@ function ctNewCar(T, slot, type) {
 function ctStep(c, inp, T, others) {
   const K = CT_CARS[c.type] || CT_CARS.even, dt = CT_DT;
   let fx = Math.cos(c.a), fy = Math.sin(c.a), vf = c.vx * fx + c.vy * fy;
-  const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  const steer = inp.steer !== undefined ? inp.steer : (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
   c.a += steer * K.turn * Math.max(inp.gas || inp.brake ? 0.3 : 0, Math.min(1, Math.abs(vf) / 90)) / (1 + Math.abs(vf) / 420) * Math.sign(vf || 1) * dt;
   fx = Math.cos(c.a); fy = Math.sin(c.a);
   vf = c.vx * fx + c.vy * fy;
@@ -104,16 +105,20 @@ function ctStep(c, inp, T, others) {
 }
 
 // Milo drives the same car and physics: aim at a point further up the road, and slow down for what is coming.
-function ctBotInput(c, T) {
-  const K = CT_CARS[c.type], vf = Math.hypot(c.vx, c.vy), ahead = T.pts[(c.i + 9 + Math.round(vf / 40)) % T.n];
-  let d = Math.atan2(ahead.y - c.y, ahead.x - c.x) - c.a;
-  while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+function ctWant(c, T) {
+  const K = CT_CARS[c.type] || CT_CARS.even;
   let want = K.vmax;
   for (let k = 0; k < 45; k++) {                 // every bend within braking distance sets a speed limit for now
     const b = T.bend[(c.i + k) % T.n], vCorner = b > 0.0008 ? Math.sqrt(K.grip * 0.8 / b) : K.vmax, dist = k * T.step;
     want = Math.min(want, Math.sqrt(vCorner * vCorner + 2 * 430 * dist));
   }
-  want *= 0.93;
+  return want;
+}
+function ctBotInput(c, T, pace) {
+  const K = CT_CARS[c.type] || CT_CARS.even, vf = Math.hypot(c.vx, c.vy), ahead = T.pts[(c.i + 9 + Math.round(vf / 40)) % T.n];
+  let d = Math.atan2(ahead.y - c.y, ahead.x - c.x) - c.a;
+  while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  const want = ctWant(c, T) * (pace || 0.93);
   return { left: d < -0.04, right: d > 0.04, gas: vf < want, brake: vf > want + 14, boost: c.boost > 0.5 && want >= K.vmax * 0.9 };
 }
 
@@ -144,11 +149,20 @@ function ctTick(r, now) {
   c.last = now;
   const others = Object.entries(c.gh).filter(([pi]) => Number(pi) !== c.me).map(([, g]) => g);
   let inp = coarse() ? { ...ctIn, gas: ctIn.gas || !ctIn.brake } : ctIn;        // on a touch screen the car pulls away by itself: one thumb steers, the other brakes
-  if (coarse() && c.car && !c.car.on && !ctIn.left && !ctIn.right) { const b = ctBotInput(c.car, c.T); inp = { ...inp, left: b.left, right: b.right }; }   // off the road with both thumbs up: it turns itself back towards the track
+  const touch = coarse();
   while (acc >= CT_DT) {
     acc -= CT_DT;
     if (c.ctl && c.car && !c.done) {
       c.steps++;
+      if (touch) {
+        const k = c.car, tgt = (ctIn.right ? 1 : 0) - (ctIn.left ? 1 : 0), cur = c.st || 0;
+        if (tgt && Math.sign(cur) !== tgt) c.st = tgt * 0.4;                    // a tap is a nudge, a hold is full lock
+        else { const rate = (tgt ? 4.5 : 10) * CT_DT; c.st = cur + Math.max(-rate, Math.min(rate, tgt - cur)); }
+        const v = Math.hypot(k.vx, k.vy), lim = ctWant(k, c.T) * 0.94, ahead = c.T.pts[(k.i + 9 + Math.round(v / 40)) % c.T.n];
+        let aim = Math.atan2(ahead.y - k.y, ahead.x - k.x) - k.a; while (aim > Math.PI) aim -= 2 * Math.PI; while (aim < -Math.PI) aim += 2 * Math.PI;
+        const help = Math.max(-1, Math.min(1, aim * 2.4)) * (tgt ? 0.45 : k.on ? 0.8 : 1);   // the car leans towards the road by itself; thumbs do the rest
+        inp = { ...inp, steer: Math.max(-1, Math.min(1, c.st + help)), gas: !ctIn.brake && v < lim, brake: ctIn.brake || v > lim + 26 };
+      }
       if (ctStep(c.car, inp, c.T, others)) {
         const t = Math.round(c.steps * CT_DT * 1000);
         c.laps.push(t - c.lapAt); c.lapAt = t; beep([784, 1047], 0.06);
@@ -157,10 +171,11 @@ function ctTick(r, now) {
     } else if (c.car && c.done) { ctStep(c.car, { brake: true }, c.T, []); }
     if (c.bot && r.fin[BOT_ID] === undefined) {
       c.botSteps++;
-      if (ctStep(c.bot, ctBotInput(c.bot, c.T), c.T, c.car ? [c.car] : []) && c.bot.lap >= r.laps) { r.fin[BOT_ID] = Math.round(c.botSteps * CT_DT * 1000); push(); raceCheckEnd(r); }
+      if (ctStep(c.bot, ctBotInput(c.bot, c.T, 0.85), c.T, c.car ? [c.car] : []) && c.bot.lap >= r.laps) { r.fin[BOT_ID] = Math.round(c.botSteps * CT_DT * 1000); push(); raceCheckEnd(r); }
     }
   }
   c.acc = acc;
+  { const sig = (c.car ? c.car.lap : 0) + ':' + Object.values(c.gh).map(g => g.lap).join(','); if (sig !== c.lapSig) { c.lapSig = sig; renderSeats(); } }
   if (c.bot) { const b = c.bot, pi = r.players.indexOf(BOT_ID); c.gh[pi] = { x: b.x, y: b.y, a: b.a, lap: b.lap, i: b.i, type: b.type, t: now, px: b.x, py: b.y, pa: b.a, pt: now - 16 }; }
   if (c.ctl && c.car && now - c.sent > CT_SEND) { c.sent = now; ctEmit({ t: 'lv', a: 'pos', x: Math.round(c.car.x * 10) / 10, y: Math.round(c.car.y * 10) / 10, f: Math.round(c.car.a * 100), l: c.car.lap, i: c.car.i, c: c.car.type }); }
 }
@@ -171,14 +186,37 @@ function ctPaintTrack(T) {
   cv.width = W * CT_Q; cv.height = H * CT_Q;
   const g = cv.getContext('2d');
   g.scale(CT_Q, CT_Q); g.translate(CT_PAD, CT_PAD);
-  g.fillStyle = LC.soft; g.fillRect(-CT_PAD, -CT_PAD, W, H);
+  let sd = 7 + T.n;
+  const rnd = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, edge0 = CT_ROAD + CT_GRASS;
+  g.fillStyle = CT_TURF; g.fillRect(-CT_PAD, -CT_PAD, W, H);
+  for (let k = 0; k < 260; k++) { g.fillStyle = k % 2 ? 'rgba(255,255,255,.07)' : 'rgba(30,80,30,.07)'; g.beginPath(); g.ellipse(-CT_PAD + rnd() * W, -CT_PAD + rnd() * H, 30 + rnd() * 70, 18 + rnd() * 40, rnd() * 3, 0, 7); g.fill(); }
+  const free = (x, y, m) => ctNear(T, x, y).d > edge0 + m;
+  for (let k = 0; k < 16; k++) {                                                                           // ponds, sheds and stands well away from the road
+    const x = -CT_PAD + 40 + rnd() * (W - 80), y = -CT_PAD + 40 + rnd() * (H - 80), a = rnd() * 3.14;
+    if (!free(x, y, 70)) continue;
+    g.save(); g.translate(x, y); g.rotate(a);
+    if (k % 3 === 0) { g.fillStyle = '#7fc3e6'; g.beginPath(); g.ellipse(0, 0, 44, 28, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; g.stroke(); }
+    else { g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(-27, -15, 60, 38); g.fillStyle = ['#e8b6a2', '#c9d3e6', '#f0dca6'][k % 3]; g.fillRect(-30, -19, 60, 38); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(-30, -1, 60, 2); }
+    g.restore();
+  }
+  for (let k = 0; k < 420; k++) {                                                                          // trees
+    const x = -CT_PAD + rnd() * W, y = -CT_PAD + rnd() * H, q = 9 + rnd() * 9;
+    if (!free(x, y, 22)) continue;
+    g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.arc(x + 5, y + 6, q, 0, 7); g.fill();
+    g.fillStyle = k % 4 ? '#3f8f4c' : '#5a9f4a'; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.arc(x - q * 0.25, y - q * 0.25, q * 0.55, 0, 7); g.fill();
+  }
   const path = () => { g.beginPath(); T.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); };
   g.lineJoin = g.lineCap = 'round';
-  path(); g.strokeStyle = LC.ink; g.lineWidth = 2 * (CT_ROAD + CT_GRASS) + 10; g.stroke();                 // barrier
-  path(); g.strokeStyle = LC.soft2; g.lineWidth = 2 * (CT_ROAD + CT_GRASS); g.stroke();                    // run-off
+  path(); g.strokeStyle = '#2b2f3a'; g.lineWidth = 2 * (CT_ROAD + CT_GRASS) + 12; g.stroke();              // barrier: a wall of tyres
+  path(); g.strokeStyle = '#f4f4f6'; g.lineWidth = 2 * (CT_ROAD + CT_GRASS) + 12; g.setLineDash([10, 22]); g.lineCap = 'butt'; g.stroke(); g.setLineDash([]); g.lineCap = 'round';
+  path(); g.strokeStyle = '#e3d5a4'; g.lineWidth = 2 * (CT_ROAD + CT_GRASS); g.stroke();                   // run-off: gravel
+  path(); g.strokeStyle = 'rgba(120,96,40,.16)'; g.lineWidth = 2 * (CT_ROAD + CT_GRASS) - 14; g.setLineDash([3, 9]); g.stroke(); g.setLineDash([]);
+  path(); g.strokeStyle = '#e3d5a4'; g.lineWidth = 2 * CT_ROAD + 30; g.stroke();
   path(); g.strokeStyle = '#fff'; g.lineWidth = 2 * CT_ROAD + 8; g.stroke();                               // kerb
-  path(); g.strokeStyle = LC.warn; g.lineWidth = 2 * CT_ROAD + 8; g.setLineDash([14, 14]); g.stroke(); g.setLineDash([]);
-  path(); g.strokeStyle = '#4c5058'; g.lineWidth = 2 * CT_ROAD; g.stroke();                                // road
+  g.lineCap = 'butt'; path(); g.strokeStyle = '#d9473c'; g.lineWidth = 2 * CT_ROAD + 8; g.setLineDash([14, 14]); g.stroke(); g.setLineDash([]); g.lineCap = 'round';
+  path(); g.strokeStyle = '#484c55'; g.lineWidth = 2 * CT_ROAD; g.stroke();                                // road
+  path(); g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = CT_ROAD * 0.9; g.stroke();                // the racing line, worn lighter
   path(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([12, 18]); g.stroke(); g.setLineDash([]);
   const s = T.pts[0], a = T.dirAt(0);                                                                      // the start and finish line
   g.save(); g.translate(s.x, s.y); g.rotate(a);
@@ -202,11 +240,12 @@ function ctDraw(r, ctx, W, H, now) {
   const lead = ghosts.slice().sort((a, b) => b.g.lap * T.n + b.g.i - (a.g.lap * T.n + a.g.i))[0];
   const f = c.car ? { x: c.car.x + c.car.vx * 0.3, y: c.car.y + c.car.vy * 0.3 } : lead ? lead.at : T.pts[0];
   const chase = coarse() && !!c.car;              // on a touch screen the camera sits behind the car, so left is always left
-  const s = chase ? (W < H ? W / 400 : Math.min(W / 760, H / 330)) : Math.min(W / (W < 560 ? 560 : 1050), H / 430);
+  if (chase) { const z = 1 + 0.3 * Math.min(1, Math.hypot(c.car.vx, c.car.vy) / 330); c.zoom = c.zoom ? c.zoom + (z - c.zoom) * 0.04 : 1; }
+  const s = chase ? (W < H ? W / 400 : Math.min(W / 760, H / 330)) / c.zoom : Math.min(W / (W < 560 ? 560 : 1050), H / 430);
   if (chase) { let d = c.car.a - (c.camA === undefined ? c.car.a : c.camA); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; c.camA = (c.camA === undefined ? c.car.a : c.camA) + d * 0.1; }
-  const cx = W / 2, cy = chase ? H * (W < H ? 0.62 : 0.66) : H / 2, rot = chase ? -c.camA - Math.PI / 2 : 0, cr = Math.cos(rot), sr = Math.sin(rot);
+  const cx = W / 2, cy = chase ? H * (W < H ? 0.7 : 0.7) : H / 2, rot = chase ? -c.camA - Math.PI / 2 : 0, cr = Math.cos(rot), sr = Math.sin(rot);
   const fo = chase ? c.car : f, toScreen = (x, y) => { const dx = (x - fo.x) * s, dy = (y - fo.y) * s; return [cx + dx * cr - dy * sr, cy + dx * sr + dy * cr]; };
-  ctx.fillStyle = LC.soft; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = CT_TURF; ctx.fillRect(0, 0, W, H);
   ctx.save();
   if (c.car && c.car.hit > 0) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
   ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s); ctx.translate(-fo.x, -fo.y);
@@ -237,9 +276,10 @@ function ctDraw(r, ctx, W, H, now) {
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, 14 + LV.inset, 46, 14, LC.ink, 1, 'left');
     if (c.laps.length) liveText(ctx, `Best lap ${(Math.min(...c.laps) / 1000).toFixed(2)}`, 14 + LV.inset, 68, 12, LC.muted, 1, 'left');
     const gx0 = LV.over ? W / 2 - 92 : 14, tall = LV.over && W < H, lift = tall ? Math.min(96, Math.max(64, W * 0.19)) + 34 : 0, note = H - (LV.over || W < 480 ? 50 : 22) - lift;          // the speed and the boost bar sit between the thumbs
-    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, gx0, H - 20 - lift, 24, k.on ? LC.ink : LC.warn, 1, 'left');
-    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, gx0 + 56, H - 28 - lift, 110, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, gx0 + 58, H - 26 - lift, 106 * k.boost, 10, 5); ctx.fill();
+    const sx = LV.over ? 14 + LV.inset : gx0, sy = LV.over ? (c.laps.length ? 96 : 74) : H - 20 - lift, big = LV.over ? 17 : 24, bx = sx + (LV.over ? 46 : 56), bwid = LV.over ? 84 : 110;
+    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, sx, sy, big, k.on ? LC.ink : LC.warn, 1, 'left');
+    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, bx, sy - 8, bwid, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, bx + 2, sy - 6, (bwid - 4) * k.boost, 10, 5); ctx.fill();
     if (k.slip) liveText(ctx, 'Slipstream', W / 2, note, 13, LC.near);
     else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, chase ? cy + 34 * s + 8 : note, 13, LC.warn);
   }
@@ -252,7 +292,7 @@ function ctStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still racing') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'The car drives itself. Steer with your left thumb and brake before the bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
+  const hint = coarse() ? 'The car drives itself and slows for the bends. Steer with your left thumb; Boost on the straights.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };

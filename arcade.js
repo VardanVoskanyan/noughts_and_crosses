@@ -136,7 +136,7 @@ function raceCheckEnd(r) {
     r.phase = 'over'; finish(r.players.filter(p => r.fin[p] === best)); push();
   };
   if (r.players.every(p => r.fin[p] !== undefined || !isOn(p))) return end();
-  if (!r.dl) { r.dl = true; setTimeout(end, RC_DNF); push(); }
+  if (!r.dl) { r.dl = true; setTimeout(end, dnfMs(r)); push(); }
 }
 function liveSeatLeft() { if (isLive(S.r)) raceCheckEnd(S.r); }
 
@@ -645,11 +645,11 @@ function liveRender(r) {
 function liveStop() { $('livePanel').hidden = true; document.body.classList.remove('liveplay', 'livefull'); LV.over = false; LV.inset = 0; TR = null; RC = null; CT = null; OB = null; }
 
 // On a touch screen the status line is put away while a race is on, so the picture gets the room. What it would have said is drawn here.
-const DL = { key: '', t: 0 };
+const DL = { key: '', t: 0 }, dnfMs = r => (r.kind === 'race' ? RC_DNF : 30000);
 function dlLeft(r) {                              // seconds left once somebody has finished, counted from when this screen first heard of it
   const k = liveKey(r);
   if (DL.key !== k) { DL.key = k; DL.t = performance.now(); }
-  return Math.max(0, Math.ceil((RC_DNF - (performance.now() - DL.t)) / 1000));
+  return Math.max(0, Math.ceil((dnfMs(r) - (performance.now() - DL.t)) / 1000));
 }
 function liveNotice(ctx, r, W, H, now) {
   if (!document.body.classList.contains('liveplay')) return;
