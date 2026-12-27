@@ -135,6 +135,7 @@ export function pageAudit(touch) {
   for (const e of document.querySelectorAll('#gameTitle span')) if (e.scrollWidth > e.clientWidth + 1) say(`the game name is cut off ("${e.textContent}")`);
   const bn = $('banner'); if (bn.scrollHeight > bn.clientHeight + 1 || [...bn.children].some(e => vis(e) && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().bottom > bn.getBoundingClientRect().bottom + 0.5))) say('the status text does not fit its strip: part of it is cut off');
   if (!$('status').textContent.trim()) say('no status line');
+  if (document.body.classList.contains('in-room') && parseFloat(getComputedStyle(document.body).minHeight) > 0) say('the page may be taller than the visible screen: on a phone with its address bar showing, the bottom of the game is cut off');
   if (typeof seatScore !== 'function') say('seat cards have no live score for the game being played');
   for (const id of r.players) {
     if (lf) break;

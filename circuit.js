@@ -143,7 +143,8 @@ function ctTick(r, now) {
   let acc = c.acc + Math.min(0.1, (now - c.last) / 1000);
   c.last = now;
   const others = Object.entries(c.gh).filter(([pi]) => Number(pi) !== c.me).map(([, g]) => g);
-  const inp = coarse() ? { ...ctIn, gas: ctIn.gas || !ctIn.brake } : ctIn;      // on a touch screen the car pulls away by itself: one thumb steers, the other brakes
+  let inp = coarse() ? { ...ctIn, gas: ctIn.gas || !ctIn.brake } : ctIn;        // on a touch screen the car pulls away by itself: one thumb steers, the other brakes
+  if (coarse() && c.car && !c.car.on && !ctIn.left && !ctIn.right) { const b = ctBotInput(c.car, c.T); inp = { ...inp, left: b.left, right: b.right }; }   // off the road with both thumbs up: it turns itself back towards the track
   while (acc >= CT_DT) {
     acc -= CT_DT;
     if (c.ctl && c.car && !c.done) {
@@ -200,11 +201,15 @@ function ctDraw(r, ctx, W, H, now) {
   const ghosts = r.players.map((p, pi) => (pi === c.me || !c.gh[pi] ? null : { pi, p, g: c.gh[pi], at: ctGhostNow(c.gh[pi], now) })).filter(Boolean);
   const lead = ghosts.slice().sort((a, b) => b.g.lap * T.n + b.g.i - (a.g.lap * T.n + a.g.i))[0];
   const f = c.car ? { x: c.car.x + c.car.vx * 0.3, y: c.car.y + c.car.vy * 0.3 } : lead ? lead.at : T.pts[0];
-  const s = Math.min(W / (W < 560 ? 560 : 1050), H / 430);
+  const chase = coarse() && !!c.car;              // on a touch screen the camera sits behind the car, so left is always left
+  const s = chase ? (W < H ? W / 400 : Math.min(W / 760, H / 330)) : Math.min(W / (W < 560 ? 560 : 1050), H / 430);
+  if (chase) { let d = c.car.a - (c.camA === undefined ? c.car.a : c.camA); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; c.camA = (c.camA === undefined ? c.car.a : c.camA) + d * 0.1; }
+  const cx = W / 2, cy = chase ? H * (W < H ? 0.62 : 0.66) : H / 2, rot = chase ? -c.camA - Math.PI / 2 : 0, cr = Math.cos(rot), sr = Math.sin(rot);
+  const fo = chase ? c.car : f, toScreen = (x, y) => { const dx = (x - fo.x) * s, dy = (y - fo.y) * s; return [cx + dx * cr - dy * sr, cy + dx * sr + dy * cr]; };
   ctx.fillStyle = LC.soft; ctx.fillRect(0, 0, W, H);
   ctx.save();
   if (c.car && c.car.hit > 0) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
-  ctx.translate(W / 2 - f.x * s, H / 2 - f.y * s); ctx.scale(s, s);
+  ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s); ctx.translate(-fo.x, -fo.y);
   ctx.drawImage(T.img, -CT_PAD, -CT_PAD, CT_W + 2 * CT_PAD, CT_H + 2 * CT_PAD);
   for (const o of ghosts) ctDrawCar(ctx, o.at.x, o.at.y, o.at.a, pcol(o.pi), c.me >= 0 ? 0.8 : 1, o.g.type);
   if (c.car) {
@@ -214,7 +219,7 @@ function ctDraw(r, ctx, W, H, now) {
     ctDrawCar(ctx, k.x, k.y, k.a, pcol(c.me), 1, k.type);
   }
   ctx.restore();
-  for (const o of ghosts) liveText(ctx, nameOf(o.p), W / 2 + (o.at.x - f.x) * s, H / 2 + (o.at.y - f.y) * s - 20 * s - 6, 12, pcol(o.pi), 0.95);
+  for (const o of ghosts) { const q = toScreen(o.at.x, o.at.y); liveText(ctx, nameOf(o.p), q[0], q[1] - 20 * s - 6, 12, pcol(o.pi), 0.95); }
 
   const mw = Math.min(150, W * 0.3), ms = mw / CT_W, mx = W - mw - 10, my = 10;                           // the whole track, small
   ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = LC.solid; rr(ctx, mx - 6, my - 6, mw + 12, CT_H * ms + 12, 9); ctx.fill(); ctx.globalAlpha = 1;
@@ -231,12 +236,12 @@ function ctDraw(r, ctx, W, H, now) {
     liveText(ctx, `Lap ${Math.min(r.laps, k.lap + 1)}/${r.laps}`, 14 + LV.inset, 22, 17, LC.ink, 1, 'left');
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, 14 + LV.inset, 46, 14, LC.ink, 1, 'left');
     if (c.laps.length) liveText(ctx, `Best lap ${(Math.min(...c.laps) / 1000).toFixed(2)}`, 14 + LV.inset, 68, 12, LC.muted, 1, 'left');
-    const gx0 = LV.over ? W / 2 - 92 : 14, note = H - (LV.over || W < 480 ? 50 : 22);          // the speed and the boost bar sit between the thumbs
-    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, gx0, H - 20, 24, k.on ? LC.ink : LC.warn, 1, 'left');
-    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, gx0 + 56, H - 28, 110, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, gx0 + 58, H - 26, 106 * k.boost, 10, 5); ctx.fill();
+    const gx0 = LV.over ? W / 2 - 92 : 14, tall = LV.over && W < H, lift = tall ? Math.min(96, Math.max(64, W * 0.19)) + 34 : 0, note = H - (LV.over || W < 480 ? 50 : 22) - lift;          // the speed and the boost bar sit between the thumbs
+    liveText(ctx, `${Math.round(Math.hypot(k.vx, k.vy) * 0.62)}`, gx0, H - 20 - lift, 24, k.on ? LC.ink : LC.warn, 1, 'left');
+    ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.85; rr(ctx, gx0 + 56, H - 28 - lift, 110, 14, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = k.burn ? LC.warn : LC.near; rr(ctx, gx0 + 58, H - 26 - lift, 106 * k.boost, 10, 5); ctx.fill();
     if (k.slip) liveText(ctx, 'Slipstream', W / 2, note, 13, LC.near);
-    else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, note, 13, LC.warn);
+    else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, chase ? cy + 34 * s + 8 : note, 13, LC.warn);
   }
   if (c.done && !r.over) liveText(ctx, `Finished · ${secs(c.fin)}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink);
   liveCount(ctx, c, W, H, now);

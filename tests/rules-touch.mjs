@@ -55,7 +55,7 @@ for (const [vn, w, h] of VIEWS) {
       if (Rn) {
         await page.evaluate(() => { RC.mul = 1; RC.en = 1; RC.tired = false; });
         const v0 = await page.evaluate(() => RC.v); await down(1, Rn.x, Rn.y); await sleep(500);
-        const s1 = await page.evaluate(() => ({ v: RC.v / (RC.mul || 1), en: RC.en, fast: RC.fast }));   // a hurdle hit on the way halves the speed: judge the sprint itself await sleep(1900);
+        const s1 = await page.evaluate(() => ({ v: RC.v / (RC.mul || 1), en: RC.en, fast: RC.fast })); await sleep(1900);
         const s2 = await page.evaluate(() => ({ v: RC.v, en: RC.en, fast: RC.fast, tired: RC.tired, mul: RC.mul })); await allUp(); await sleep(1200);
         const s3 = await page.evaluate(() => ({ en: RC.en, tired: RC.tired }));
         say(s1.fast && s1.v > v0 * 1.2 && s1.en < 0.85, `${vn}, race: holding Sprint runs faster and spends energy`, `speed ${Math.round(v0)} → ${Math.round(s1.v)}, energy ${s1.en.toFixed(2)}`);

@@ -664,7 +664,7 @@ function liveNotice(ctx, r, W, H, now) {
 function liveMode(r) {
   const p = $('livePanel'), w = p.clientWidth, h = p.clientHeight;
   if (!coarse() || r.kind === 'trail') return 'deck';
-  return r.kind === 'obby' || w > h * (r.kind === 'race' ? 1.3 : 1) ? 'over' : 'deck';   // the side-on race keeps its shape: on a tall screen its buttons go below
+  return r.kind === 'obby' || r.kind === 'circuit' || w > h * 1.3 ? 'over' : 'deck';   // the side-on race keeps its shape: on a tall screen its buttons go below
 }
 function liveChrome() {
   const r = S && S.r, p = $('livePanel'), play = isLive(r) && !p.hidden && !r.over && inRound(me) && coarse(), full = play && innerHeight <= 540;
