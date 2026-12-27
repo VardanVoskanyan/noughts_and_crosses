@@ -19,8 +19,8 @@ function obCourse(seed, sections) {
   const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const R = (lo, hi) => lo + rnd() * (hi - lo), pick = arr => arr[Math.floor(rnd() * arr.length)];
   const boxes = [], spins = [], path = [];
-  let cx = 0, cy = 0, cz = 0, sec = 0;           // the middle of the far edge of the last platform, at its top
-  const box = (x, y, z, w, h, d, type, mv) => { const b = { x, y: y - h / 2, z, w, h, d, type: type || 'solid', mv: mv || null, sec, gone: -1 }; boxes.push(b); return b; };
+  let cx = 0, cy = 0, cz = 0, sec = 0, kindNow = '';   // the middle of the far edge of the last platform, at its top
+  const box = (x, y, z, w, h, d, type, mv) => { const b = { x, y: y - h / 2, z, w, h, d, type: type || 'solid', mv: mv || null, sec, kind: kindNow, gone: -1 }; boxes.push(b); return b; };
   // a platform whose near edge starts `gap` after the last one, `dx` to the side and `dy` up
   const plat = (gap, dx, dy, w, d, type, mv) => { cx += dx; cy += dy; const b = box(cx, cy, cz + gap + d / 2, w, 1, d, type, mv); cz += gap + d; if (d > 5) path.push([cx, cy, cz - d + 0.8]); path.push([cx, cy, cz - d / 2]); if (d > 5) path.push([cx, cy, cz - 0.8]); return b; };
   const side = () => Math.max(-9, Math.min(9, cx + R(-2.6, 2.6))) - cx;
@@ -29,8 +29,8 @@ function obCourse(seed, sections) {
     hops() { const n = 5 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) plat(R(2, 3.1), side(), R(-0.6, 0.8), R(2.8, 3.6), R(2.8, 3.6)); },
     beams() {
       for (let i = 0; i < 2; i++) {
-        const len = R(9, 12), b = plat(i ? 2.4 : 1.6, i ? pick([-2.5, 2.5]) : 0, 0, 0.9, len);
-        box(b.x, b.y + b.h / 2 + 0.5, b.z - len / 2 + len * R(0.4, 0.62), 0.9, 0.5, 0.7, 'lava');
+        const len = R(9, 12), b = plat(i ? 1.9 : 1.6, i ? pick([-1.3, 1.3]) : 0, 0, 1.7, len);
+        box(b.x, b.y + b.h / 2 + 0.5, b.z - len / 2 + len * R(0.4, 0.62), 1.7, 0.5, 0.7, 'lava');
       }
     },
     movers() { for (let i = 0; i < 4; i++) { const d = 2.8; plat(R(2.2, 3), 0, 0, 3, d, 'solid', { ax: i % 2 ? 'x' : pick(['x', 'x', 'z']), amp: R(2.2, 3.4), per: R(2.8, 4), ph: rnd() * 6.28 }); if (boxes[boxes.length - 1].mv.ax === 'z') { boxes[boxes.length - 1].mv.amp = 1.2; } } },
@@ -74,14 +74,21 @@ function obCourse(seed, sections) {
   checks.push(box(0, 0, 0, 8, 1, 8, 'check')); cz = 4;
   for (sec = 1; sec <= sections; sec++) {
     let k; do k = sec === 1 ? 'hops' : pick(names); while (k === lastKind);
-    lastKind = k; kinds[k]();
+    lastKind = k; kindNow = k; kinds[k](); kindNow = '';
     if (cy > 14) cy -= 0;                         // the course is free to climb; the camera and the fog follow
     cx += Math.max(-6, Math.min(6, -cx * 0.5));   // drift back towards the middle
     checks.push(plat(2.6, 0, 0, 6, 5, sec === sections ? 'finish' : 'check'));
   }
   boxes.forEach((b, i) => { b.i = i; b.bx = b.x; b.by = b.y; b.bz = b.z; });
   let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
-  return obCourses[key] = { boxes, spins, path, len, checks: checks.map(b => b.i), zEnd: cz, minY: Math.min(...boxes.map(b => b.y)) - 14 };
+  // scenery: islands with trees off to the sides and clouds, from a random stream of its own so the course itself is the same as ever
+  let d = (seed ^ 0x9e3779b9) >>> 0;
+  const dr = () => { d = (d + 0x6D2B79F5) >>> 0; let t = d; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, D = (lo, hi) => lo + dr() * (hi - lo);
+  const yAt = z => { let best = boxes[0]; for (const b of boxes) if (Math.abs(b.z - z) < Math.abs(best.z - z)) best = b; return best.y; };
+  const isles = [], clouds = [];
+  for (let z = -24; z < cz + 60; z += D(8, 13)) { const s = dr() < 0.5 ? -1 : 1, w = D(4, 9); isles.push({ x: s * D(14, 30), y: yAt(z) + D(-10, 2.5), z, w, d: D(4, 9), trees: Array.from({ length: Math.floor(D(0, 3)) }, () => [D(-0.3, 0.3) * w, D(-0.3, 0.3) * w, D(0.8, 1.25)]) }); }
+  for (let z = -40; z < cz + 110; z += D(5, 9)) clouds.push({ x: D(-46, 46), y: yAt(z) + (dr() < 0.55 ? D(7, 20) : D(-16, -7)), z, w: D(5, 12), sp: D(0.15, 0.5) });
+  return obCourses[key] = { boxes, spins, path, len, checks: checks.map(b => b.i), zEnd: cz, minY: Math.min(...boxes.map(b => b.y)) - 14, isles, clouds, theme: (seed >>> 0) % 3 };
 }
 // Where everything that moves is at time t (seconds since the start).
 function obPlace(C, t) {
@@ -106,7 +113,7 @@ function obHit(p, b, grow, ys) {
 // One physics step. Returns 'fin' on reaching the end.
 function obStep(p, inp, C, t) {
   const dt = OB_DT;
-  if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) { const s = obSpawn(C, p.cp); p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.ground = -1; } return ''; }
+  if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) { if (p.same >= 4 && p.cp < C.checks.length - 2) { p.cp++; p.same = 0; p.lifted = true; } const s = obSpawn(C, p.cp); p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.ground = -1; } return ''; }
   obPlace(C, t);
   const g = p.ground >= 0 ? C.boxes[p.ground] : null;
   if (g && g.mv) { p.x += g.x - g.px; p.y += g.y - g.py; p.z += g.z - g.pz; }   // carried by what it stands on
@@ -167,7 +174,7 @@ function obStep(p, inp, C, t) {
   }
   let died = p.y < C.minY;
   for (const b of C.boxes) if (b.type === 'lava' && Math.abs(b.z - p.z) < b.d / 2 + 2 && obHit(p, b, -0.08)) died = true;
-  if (died) { p.dead = 0.7; p.falls++; p.fell = true; }
+  if (died) { p.dead = 0.7; p.falls++; p.fell = true; if (p.from === p.cp) p.same = (p.same || 0) + 1; else { p.from = p.cp; p.same = 1; } }
   return out;
 }
 
@@ -207,6 +214,7 @@ function obInput() {
   const sx = kx || obStick.x, sz = kz || obStick.z, c = Math.cos(obCam.yaw), s = Math.sin(obCam.yaw);
   obIn.x = sz * s - sx * c; obIn.z = sz * c + sx * s;           // the stick is read from where the camera is looking
   obCam.yaw += ((obKeys.camL ? 1 : 0) - (obKeys.camR ? 1 : 0)) * 0.02;
+  if (coarse() && performance.now() - (obCam.at || 0) > 500) { obCam.yaw *= 0.985; obCam.pitch += (0.42 - obCam.pitch) * 0.015; }
 }
 function obTick(r, now) {
   const c = OB;
@@ -223,7 +231,8 @@ function obTick(r, now) {
       if (obStep(p, obIn, c.C, t) === 'fin') { c.done = true; c.fin = Math.round(t * 1000); obEmit({ t: 'lv', a: 'fin', ms: c.fin }); beep([659, 784, 1047], 0.09); }
       if (p.jumped) beep([520], 0.04); if (p.bounced) beep([392, 784], 0.06); if (p.knocked) beep([180], 0.08); if (p.fell) beep([220, 150], 0.1);
       if (p.checked && !c.done) { beep([784, 988], 0.07); c.note = { text: `Checkpoint ${p.cp} of ${r.n}`, t: now }; }
-      p.jumped = p.bounced = p.knocked = p.fell = p.checked = p.landed = false;
+      if (p.lifted) { beep([523, 659], 0.07); c.note = { text: 'Carried on to the next checkpoint', t: now }; }
+      p.jumped = p.bounced = p.knocked = p.fell = p.checked = p.landed = p.lifted = false;
     } else obPlace(c.C, t);
     if (c.bot && r.fin[BOT_ID] === undefined) { c.bot.d += c.bot.pace * OB_DT; if (c.bot.d >= c.C.len) { r.fin[BOT_ID] = Math.round(t * 1000); push(); raceCheckEnd(r); } }
   }
@@ -245,7 +254,7 @@ function obGL() {
       vN = vec3(aN.x * c + aN.z * s, aN.y, aN.z * c - aN.x * s); vL = aP; gl_Position = uVP * vec4(w, 1.0); vD = gl_Position.w; }`));
   gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vN; varying float vD; varying vec3 vL; uniform vec3 uCol, uFog; uniform float uA, uEdge;
     void main() { float l = 0.58 + 0.42 * max(dot(normalize(vN), normalize(vec3(0.35, 0.85, -0.4))), 0.0);
-      vec3 a = abs(vL); float e = max(max(min(a.x, a.y), min(a.y, a.z)), min(a.x, a.z)); l *= 1.0 - uEdge * smoothstep(0.44, 0.5, e) * 0.28;
+      vec3 a = abs(vL); float e = max(max(min(a.x, a.y), min(a.y, a.z)), min(a.x, a.z)); l *= 1.0 - uEdge * smoothstep(0.44, 0.5, e) * 0.22; l *= 1.0 - uEdge * 0.2 * (0.5 - vL.y) * (1.0 - abs(normalize(vN).y));
       float f = clamp((vD - 30.0) / 85.0, 0.0, 1.0); gl_FragColor = vec4(mix(uCol * l, uFog, f), uA); }`));
   gl.linkProgram(pr); gl.useProgram(pr);
   const V = [], N = [], face = (n, u, v) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { V.push(...[0, 1, 2].map(i => (n[i] + u[i] * a + v[i] * b) / 2)); N.push(...n); } };
@@ -270,8 +279,20 @@ function obFigure(a, col, alpha) {
   part(-0.17, 0.3, sw, 0.26, 0.6, 0.28, dark); part(0.17, 0.3, -sw, 0.26, 0.6, 0.28, dark);
   part(0, 0.9, 0, 0.66, 0.62, 0.36, col);
   part(-0.45, 0.92, -sw, 0.2, 0.56, 0.24, col); part(0.45, 0.92, sw, 0.2, 0.56, 0.24, col);
-  part(0, 1.42, 0, 0.44, 0.4, 0.42, skin); part(0, 1.66, 0, 0.5, 0.12, 0.48, dark);
+  part(0, 1.42, 0, 0.44, 0.4, 0.42, skin); part(0, 1.66, 0, 0.5, 0.12, 0.48, dark); part(0, 1.6, -0.2, 0.5, 0.2, 0.1, dark);
+  const ink = [0.12, 0.13, 0.2], sole = [0.96, 0.96, 0.98];
+  part(-0.1, 1.46, 0.215, 0.07, 0.09, 0.02, ink); part(0.1, 1.46, 0.215, 0.07, 0.09, 0.02, ink);                 // eyes
+  part(-0.45, 0.58, -sw, 0.2, 0.14, 0.24, skin); part(0.45, 0.58, sw, 0.2, 0.14, 0.24, skin);                    // hands
+  part(-0.17, 0.05, sw + 0.04, 0.28, 0.12, 0.36, sole); part(0.17, 0.05, -sw + 0.04, 0.28, 0.12, 0.36, sole);    // shoes
+  part(0, 0.95, -0.26, 0.44, 0.46, 0.18, dark);                                                                 // pack
 }
+const OB_THEMES = [
+  { low: [0.82, 0.92, 0.99], high: [0.32, 0.6, 0.93], sea: [0.28, 0.56, 0.78], tint: [1, 1, 1], sun: [1, 0.98, 0.82], cloud: [1, 1, 1] },
+  { low: [1, 0.8, 0.58], high: [0.4, 0.36, 0.68], sea: [0.5, 0.4, 0.56], tint: [1, 0.9, 0.8], sun: [1, 0.84, 0.5], cloud: [1, 0.88, 0.8] },
+  { low: [0.22, 0.27, 0.48], high: [0.04, 0.05, 0.15], sea: [0.07, 0.1, 0.22], tint: [0.66, 0.72, 0.95], sun: [0.92, 0.94, 1], cloud: [0.5, 0.56, 0.78] }];
+const OB_MAT = { hops: [[0.45, 0.74, 0.36], [0.56, 0.43, 0.31]], climb: [[0.45, 0.74, 0.36], [0.56, 0.43, 0.31]], lift: [[0.5, 0.76, 0.5], [0.5, 0.45, 0.4]], beams: [[0.8, 0.62, 0.4], [0.6, 0.44, 0.28]],
+                 movers: [[0.66, 0.72, 0.8], [0.44, 0.49, 0.58]], spinner: [[0.76, 0.76, 0.74], [0.52, 0.52, 0.55]], lava: [[0.76, 0.76, 0.74], [0.52, 0.52, 0.55]], '': [[0.96, 0.93, 0.82], [0.62, 0.6, 0.56]] };
+const OB_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function obVP(eye, at, aspect) {
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const f = norm(sub(at, eye)), sd = norm(cross(f, [0, 1, 0])), up = cross(sd, f), t = 1 / Math.tan(0.52), n = 0.3, fr = 220;
@@ -299,17 +320,32 @@ function obDraw(r, ctx, W, H, now) {
   if (gl) {
     const pw = Math.round(W * LV.dpr), ph = Math.round(H * LV.dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
-    const sky = obRGB(LC.soft), u = GLS.u;
+    const TH = OB_THEMES[C.theme || 0], sky = TH.low, u = GLS.u, tint = col => [col[0] * TH.tint[0], col[1] * TH.tint[1], col[2] * TH.tint[2]];
     gl.viewport(0, 0, pw, ph); gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform3f(u.uFog, sky[0], sky[1], sky[2]);
-    gl.disable(gl.BLEND);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    gl.uniformMatrix4fv(u.uVP, false, OB_ID); gl.uniform3f(u.uFog, sky[0], sky[1], sky[2]);                    // the sky: bands from the horizon up, then the sun or moon
+    for (let k = 0; k < 20; k++) { const f = Math.pow(k / 19, 0.8); obCube(0, -0.25 + (k + 0.5) * 1.25 / 20, 0, 2, 1.25 / 20 + 0.002, 0, TH.low.map((v, i) => (v + (TH.high[i] - v) * f) / 0.75)); }
+    { const sy = 0.5 - obCam.pitch * 0.25, sx = 0.5 - obCam.yaw * 0.5, sw = 0.2 * H / W; obCube(sx, sy, 0, sw, 0.2, 0, TH.sun.map(v => v / 0.75)); }
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniformMatrix4fv(u.uVP, false, vp);
+    obCube(c.cam.x, C.minY - 8, c.cam.z + 60, 700, 1, 700, TH.sea);
+    for (const s of C.isles) {
+      if (s.z > c.cam.z + 125 || s.z < eye[2] - 30) continue;
+      obCube(s.x, s.y, s.z, s.w, 0.5, s.d, tint([0.42, 0.7, 0.36]), 0, 1, true); obCube(s.x, s.y - 1.2, s.z, s.w * 0.82, 1.9, s.d * 0.82, tint([0.55, 0.42, 0.31]), 0, 1, true); obCube(s.x, s.y - 2.9, s.z, s.w * 0.45, 1.6, s.d * 0.45, tint([0.46, 0.35, 0.27]), 0, 1, true);
+      for (const [tx, tz, k] of s.trees) { obCube(s.x + tx, s.y + 0.25 + 0.7 * k, s.z + tz, 0.34 * k, 1.4 * k, 0.34 * k, tint([0.45, 0.32, 0.22])); obCube(s.x + tx, s.y + 0.25 + 1.9 * k, s.z + tz, 1.7 * k, 1.5 * k, 1.7 * k, tint([0.25, 0.56, 0.3]), 0, 1, true); obCube(s.x + tx, s.y + 0.25 + 2.9 * k, s.z + tz, 1 * k, 0.9 * k, 1 * k, tint([0.3, 0.62, 0.34]), 0, 1, true); }
+    }
     const fade = [];
     for (const b of C.boxes) {
       if (b.z - b.d / 2 > c.cam.z + 120 || b.z + b.d / 2 < eye[2] - 30) continue;
       const col = b.type === 'lava' ? [0.92, 0.3, 0.2] : b.type === 'bounce' ? [0.3, 0.85, 0.45] : b.type === 'check' ? [0.96, 0.93, 0.82] : b.type === 'finish' ? [0.98, 0.78, 0.2] : b.type === 'vanish' ? [0.97, 0.85, 0.42] : OB_COLS[b.sec % OB_COLS.length];
       if (b.type === 'vanish' && b.gone >= 0) { if (t < b.gone + 0.45) fade.push([b, col, 0.4 + 0.6 * (1 - (t - b.gone) / 0.45)]); else if (t > b.gone + 2.8) fade.push([b, col, (t - b.gone - 2.8) / 0.4]); continue; }
       const glow = b.type === 'lava' ? 0.85 + 0.15 * Math.sin(now / 160) : 1;
-      obCube(b.x, b.y, b.z, b.w, b.h, b.d, col.map(v => v * glow), 0, 1, true);
+      if (b.type === 'solid' || b.type === 'check' || b.type === 'finish') {                                     // a top to stand on, a body, and a root hanging below
+        const m = OB_MAT[b.kind] || OB_MAT[''], top = b.type === 'solid' ? tint(m[0]) : tint(col), body = tint(m[1]), big = b.w > 1.4 && b.d > 1.4;
+        obCube(b.x, b.y + b.h / 2 - 0.12, b.z, b.w, 0.24, b.d, top, 0, 1, true);
+        obCube(b.x, b.y - 0.12, b.z, b.w * (big ? 0.93 : 1), b.h - 0.24, b.d * (big ? 0.93 : 1), body, 0, 1, true);
+        if (big && !b.mv) obCube(b.x, b.y - b.h / 2 - 0.4, b.z, b.w * 0.6, 0.8, b.d * 0.6, body.map(v => v * 0.86), 0, 1, true);
+      } else obCube(b.x, b.y, b.z, b.w, b.h, b.d, b.type === 'lava' ? col.map(v => v * glow) : tint(col), 0, 1, true);
       if (b.type === 'check' || b.type === 'finish') { obCube(b.x - b.w / 2 + 0.3, b.y + b.h / 2 + 1.5, b.z, 0.14, 3, 0.14, [0.3, 0.3, 0.35]); obCube(b.x - b.w / 2 + 0.85, b.y + b.h / 2 + 2.6, b.z, 1, 0.7, 0.06, b.type === 'finish' ? [0.15, 0.15, 0.2] : c.p && C.checks.indexOf(b.i) <= c.p.cp ? [0.3, 0.8, 0.45] : [0.85, 0.3, 0.3]); }
     }
     for (const s of C.spins) {
@@ -320,6 +356,11 @@ function obDraw(r, ctx, W, H, now) {
     for (const o of ghosts) obFigure(o.at, obRGB(pcol(o.pi)));
     if (c.p && c.p.dead <= 0) obFigure(c.p, obRGB(pcol(c.me)));
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const k of C.clouds) {
+      if (k.z > c.cam.z + 125 || k.z < eye[2] - 30) continue;
+      const x = k.x + Math.sin(t * 0.06 * k.sp + k.z) * 7;
+      obCube(x, k.y, k.z, k.w, 1.1, k.w * 0.55, TH.cloud, 0, 0.9); obCube(x + k.w * 0.18, k.y + 0.7, k.z, k.w * 0.55, 1, k.w * 0.4, TH.cloud, 0, 0.9);
+    }
     for (const [b, col, al] of fade) obCube(b.x, b.y, b.z, b.w, b.h, b.d, col, 0, Math.max(0, Math.min(1, al)), true);
     for (const a of [c.p && c.p.dead <= 0 ? c.p : null, ...ghosts.map(o => o.at)]) {     // a shadow straight below: the only way to judge a landing
       if (!a) continue;
@@ -362,7 +403,7 @@ function obStatus(r) {
   const hint = coarse() ? 'Left thumb runs, right thumb jumps. Hold Jump to go higher and further.' : 'WASD or arrows to run, Space to jump (hold to jump further), drag to look around.';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
-  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
+  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };
   return { status: playing ? 'Reach the gold platform first' : 'Race in progress', detail: playing ? hint : times, tone: playing ? 'mine' : '', quiet: playing };
 }
 function obSub(r, s) {
@@ -399,7 +440,7 @@ const obStick = { id: null, ox: 0, oy: 0, x: 0, z: 0, r: 44 };
     if (!live()) return;
     const box = cv.getBoundingClientRect();
     if (e.pointerId === obStick.id) { let dx = (e.clientX - box.left - obStick.ox) / obStick.r, dz = -(e.clientY - box.top - obStick.oy) / obStick.r; const l = Math.hypot(dx, dz); if (l > 1) { dx /= l; dz /= l; } obStick.x = l < 0.15 ? 0 : dx; obStick.z = l < 0.15 ? 0 : dz; }
-    else if (look[e.pointerId]) { const L = look[e.pointerId]; obCam.yaw -= (e.clientX - L.x) * 0.006; obCam.pitch = Math.max(0.12, Math.min(1.1, obCam.pitch + (e.clientY - L.y) * 0.004)); L.x = e.clientX; L.y = e.clientY; }
+    else if (look[e.pointerId]) { const L = look[e.pointerId]; obCam.yaw -= (e.clientX - L.x) * 0.006; obCam.pitch = Math.max(0.12, Math.min(1.1, obCam.pitch + (e.clientY - L.y) * 0.004)); L.x = e.clientX; L.y = e.clientY; obCam.at = performance.now(); }
   });
   const up = e => { if (e.pointerId === obStick.id) { obStick.id = null; obStick.x = obStick.z = 0; } delete look[e.pointerId]; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);

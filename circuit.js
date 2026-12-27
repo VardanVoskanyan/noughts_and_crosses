@@ -255,7 +255,7 @@ function ctStatus(r) {
   const hint = coarse() ? 'The car drives itself. Steer with your left thumb and brake before the bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
-  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
+  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };
   return { status: playing ? `${r.laps} laps: stay on the road` : 'Race in progress', detail: playing ? 'Drifting and slipstreaming fill the boost bar.' : times, tone: playing ? 'mine' : '', quiet: playing };
 }
 function ctSub(r, s) {

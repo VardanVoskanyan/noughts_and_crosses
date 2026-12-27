@@ -645,6 +645,12 @@ function liveRender(r) {
 function liveStop() { $('livePanel').hidden = true; document.body.classList.remove('liveplay', 'livefull'); LV.over = false; LV.inset = 0; TR = null; RC = null; CT = null; OB = null; }
 
 // On a touch screen the status line is put away while a race is on, so the picture gets the room. What it would have said is drawn here.
+const DL = { key: '', t: 0 };
+function dlLeft(r) {                              // seconds left once somebody has finished, counted from when this screen first heard of it
+  const k = liveKey(r);
+  if (DL.key !== k) { DL.key = k; DL.t = performance.now(); }
+  return Math.max(0, Math.ceil((RC_DNF - (performance.now() - DL.t)) / 1000));
+}
 function liveNotice(ctx, r, W, H, now) {
   if (!document.body.classList.contains('liveplay')) return;
   if (!LV.st || now - LV.stAt > 250) { LV.st = liveStatus(r); LV.stAt = now; }
@@ -691,7 +697,7 @@ function liveStatus(r) {
   const hint = coarse() ? 'Jump the hurdles and spikes, duck under the barriers. Hold Sprint while your energy lasts. ⚡ throws a trap at the runner ahead.' : '↑ jump · ↓ duck · → sprint · E throws a trap once you hold a ⚡';
   if (r.phase === 'count') return { status: 'Get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
-  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: 15 seconds left`, detail: times, tone: playing ? 'mine' : '' };
+  if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };
   return { status: playing ? 'Race to the finish' : 'Race in progress', detail: playing ? hint : '', tone: playing ? 'mine' : '', quiet: playing };
 }
 function liveSub(r, s) {
