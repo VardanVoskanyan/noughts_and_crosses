@@ -3,7 +3,7 @@
    and reports how far it has got; the host keeps the finishing times. */
 'use strict';
 labGame((() => {
-  const LEN = 1400, VMAX = 30, ACC = 15, DT = 1 / 120, VIEW = 62, WAIT = 3200, DNF = 20000;
+  const LEN = 1800, VMAX = 66, ACC = 36, DT = 1 / 120, VIEW = 80, topAt = d => 46 + 20 * Math.max(0, Math.min(1, d / LEN)), WAIT = 3200, DNF = 20000;
   const tracks = {};
   // The road: a row of three cells every so often. 1 is something to dodge, 2 is a speed pad. Never all three blocked.
   function track(seed) {
@@ -18,7 +18,7 @@ labGame((() => {
       else { const b = Math.floor(rnd() * 3); cells[b] = 1; if (b === free) free = b === 1 ? (rnd() < 0.5 ? 0 : 2) : 1; }
       if (rnd() < 0.3) { const open = [0, 1, 2].filter(k => !cells[k]); cells[open[Math.floor(rnd() * open.length)]] = 2; }
       rows.push({ z, cells, kind: Math.floor(rnd() * 3) });
-      z += 35 - 13 * f + rnd() * 8;
+      z += 52 - 12 * f + rnd() * 10;
     }
     return tracks[seed] = rows;
   }
@@ -40,11 +40,11 @@ labGame((() => {
   function step() {
     const t = L.steps * DT;
     L.steps++;
-    const top = VMAX * (L.boostT > t ? 1.45 : 1);
+    const top = topAt(L.d) * (L.boostT > t ? 1.4 : 1);
     if (L.v < top) L.v = Math.min(top, L.v + ACC * (L.boostT > t ? 2.2 : 1) * DT); else L.v -= (L.v - top) * 2 * DT;
     const from = L.d;
     L.d += L.v * DT;
-    L.x += Math.max(-9 * DT, Math.min(9 * DT, L.lane - L.x));
+    L.x += Math.max(-16 * DT, Math.min(16 * DT, L.lane - L.x));
     for (let i = rowAfter(L.rows, from); i < L.rows.length && L.rows[i].z <= L.d; i++) {
       const c = L.rows[i].cells[L.lane];
       if (c === 1 && L.hitT <= t) { L.v *= 0.3; L.hitT = t + 0.7; L.gone[i + ':' + L.lane] = performance.now(); L.flash = performance.now(); UI.beep([180, 130], 0.09); }
@@ -118,7 +118,7 @@ labGame((() => {
         else if (c === 1) { if (gone) { const a = (now - gone) / 500; if (a < 1) { g.save(); g.globalAlpha = 1 - a; g.translate(x + (k - 1 || 1) * a * lw, y - a * u * 2); g.rotate(a * 5); thing(g, 0, 0, u, row.kind); g.restore(); } } else thing(g, x, y, u, row.kind); }
       }
     }
-    const boost = mine && UI.playing ? L.boostT > t : view.v > VMAX * 1.1, hit = mine && UI.playing ? L.hitT > t : false;
+    const boost = mine && UI.playing ? L.boostT > t : view.v > topAt(view.d) * 1.1, hit = mine && UI.playing ? L.hitT > t : false;
     if (boost) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; for (let k = 0; k < 7; k++) { const lx = rx + ((k * 0.37 + 0.11) % 1) * rw, ly = ((now * 0.9 + k * 131) % H); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly + H * 0.08); g.stroke(); } }
     car(g, rx + lw * (view.x + 0.5), carY, u, col, hit, boost, now);
     // the label: who, where in the race, how far
@@ -201,9 +201,9 @@ labGame((() => {
     },
     active: (r, p) => r.fin[p] === undefined,
     move(r, sid, d, api) {
-      if (Number.isFinite(d.fin)) { if (d.fin < LEN / (VMAX * 1.45) * 1000) return false; return home(r, sid, Math.round(d.fin), api); }
+      if (Number.isFinite(d.fin)) { if (d.fin < LEN / (VMAX * 1.4) * 1000) return false; return home(r, sid, Math.round(d.fin), api); }
       if (!Number.isFinite(d.d) || ![0, 1, 2].includes(d.l)) return false;
-      r.pos[sid] = { d: Math.max(0, Math.min(LEN, Math.round(d.d))), l: d.l, v: Math.max(0, Math.min(60, Math.round(d.v) || 0)), t: Math.max(0, Math.round(d.t) || 0) };
+      r.pos[sid] = { d: Math.max(0, Math.min(LEN, Math.round(d.d))), l: d.l, v: Math.max(0, Math.min(100, Math.round(d.v) || 0)), t: Math.max(0, Math.round(d.t) || 0) };
       return false;                                                               // no need to tell everyone at once: the beat does
     },
     bot(r, api) {                                                                 // Milo drives on the host and reports like any other car; it clips something now and then
@@ -211,9 +211,9 @@ labGame((() => {
       if (now <= B.at) return null;
       const dt = Math.min(1, (now - B.at) / 1000), rows = track(r.seed), from = B.d;
       B.at = now; B.slow = Math.max(0, B.slow - dt);
-      B.v = Math.min(VMAX * 0.97 * (B.slow > 0 ? 0.45 : 1), B.v + ACC * dt); B.d += B.v * dt;
+      B.v = Math.min(topAt(B.d) * 0.98 * (B.slow > 0 ? 0.45 : 1), B.v + ACC * dt); B.d += B.v * dt;
       for (let i = rowAfter(rows, from); i < rows.length && rows[i].z <= B.d; i++) if (api.rnd(100) < 9) { B.slow = 0.9; B.v *= 0.4; }
-      if (B.d >= LEN) return { fin: Math.max(Math.ceil(LEN / (VMAX * 1.45) * 1000), now - t0) };
+      if (B.d >= LEN) return { fin: Math.max(Math.ceil(LEN / (VMAX * 1.4) * 1000), now - t0) };
       const nx = rows[rowAfter(rows, B.d)], cur = (r.pos[sid] || { l: 1 }).l, lane = !nx ? cur : nx.cells[cur] !== 1 ? cur : [1, 0, 2].find(k => nx.cells[k] !== 1);
       return { d: B.d, l: lane, v: B.v, t: now - t0 };
     },

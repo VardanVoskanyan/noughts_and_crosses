@@ -127,7 +127,7 @@ function tryGuest() {
     if (p !== peer || opened) return;
     setConn(hadSession ? 'Reconnecting…' : 'Finding another route…', hadSession ? 'warn' : '');
     if (relayCancel) relayCancel();
-    relayCancel = relayJoin(code, { t: 'hello', name: myName }, (c, d) => { if (c === link) { lastSeen = Date.now(); guestOnData(d); } }, c => {
+    relayCancel = relayJoin(code, { t: 'hello', name: myName, ch: myChar }, (c, d) => { if (c === link) { lastSeen = Date.now(); guestOnData(d); } }, c => {
       if (p !== peer || opened) { if (c) c.close(); return; }
       if (!c) return otherwise();
       opened = true; linkFails = 0;
@@ -154,7 +154,7 @@ function tryGuest() {
       if (opened) { try { c.close(); } catch (e) {} return; }   // already through on a relay
       opened = true; clearTimeout(timer); linkFails = 0;
       link = c; lastSeen = Date.now();
-      send({ t: 'hello', name: myName });
+      send({ t: 'hello', name: myName, ch: myChar });
     });
     c.on('data', d => { if (c === link) { lastSeen = Date.now(); guestOnData(d); } });
     c.on('close', () => linkDropped(c));
@@ -263,7 +263,7 @@ $('practiceBtn').addEventListener('click', () => {
   soloMode = true; isHost = true; code = null;
   myName = cleanName($('nameInput').value, 'Player');
   initState();
-  S.seats.push({ id: BOT_ID, name: 'Milo', on: true, c: 1, bot: true });
+  S.seats.push({ id: BOT_ID, name: 'Milo', ch: 'robot', on: true, c: 1, bot: true });
   hideNotice(); showApp(); render();
 });
 

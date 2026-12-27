@@ -4,12 +4,12 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 44;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 45;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
 const PAIR_FACES = ['🍎', '🚀', '🌙', '⭐', '🎈', '🐟', '🌵', '🎲', '🔑', '🍄', '🎧', '⚓', '🍋', '🦋', '🎁'];
-const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit', 'skyway', 'maths'];
+const BOT_ID = 9000, SOLO_GAMES = ['ttt', 'five', 'four', 'rev', 'dots', 'pairs', 'dice', 'gridlock', 'holdem', 'liars', 'sets', 'circuit', 'skyway', 'maths', 'race'];
 
 /* Hold'em: cards are 0 to 51, rank = card % 13 (2 up to ace), suit = card / 13. Chips only exist for the length of one game. */
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUITS = ['♠', '♥', '♦', '♣'];
@@ -148,8 +148,8 @@ const GAMES = {
                    { id: 'high', label: 'High school', blurb: 'Logarithms, derivatives, sequences and counting.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } },
                    { id: 'uni', label: 'University', blurb: 'Determinants, integrals, limits and modular arithmetic.', goal: { label: 'Play to', unit: 'points', values: [5, 10, 15], def: 5, min: 1, max: 50 } }] },
   race:  { label: 'Obstacle race', kind: 'race', max: 4, hue: 'var(--p2)', blurb: 'Jump, duck and throw traps on the way to the line.',
-           help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Hold Sprint to run faster while your energy lasts: a full bar is about two seconds, and it takes a while to come back. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, → or D to sprint, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
-           modes: [{ id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
+           help: 'Everyone runs the same course at the same time, and you see the others as faded runners on your own screen. Jump over hurdles and spikes, and duck under hanging barriers: hitting one slows you right down for a moment. Holding duck in the air brings you down faster. Hold Sprint to run faster while your energy lasts: a full bar is about two seconds, and it takes a while to come back. Collect ⚡ on the way (you can hold three) and throw one to drop a surprise obstacle in front of the runner just ahead of you, or the one right behind if you lead. In Wild run there is more on the course: a red spring throws you up onto a high road that runs over the obstacles and carries gems (each takes 0.3 seconds off your time), a golden ring in the air gives a burst of speed if you jump through it, and a blue bubble shields you from the next thing you hit. Fastest time wins; once the first runner finishes, the rest have 15 seconds. Keys: ↑, W or Space to jump, ↓ or S to duck, → or D to sprint, E to throw. On a phone use the buttons, or tap the right side of the course to jump and hold the left side to duck.',
+           modes: [{ id: 'wild', label: 'Wild run', blurb: 'Springs up to a high road, speed rings, shields and gems.' }, { id: 'classic', label: 'Classic', blurb: 'About 40 seconds.' }, { id: 'sprint', label: 'Sprint', blurb: 'About 20 seconds.' }, { id: 'long', label: 'Marathon', blurb: 'About a minute, and it keeps getting faster.' }] },
 };
 const tries = game => GAMES[game].tries || MAX_TRIES;
 const modeOf = (game, id) => (GAMES[game].modes || []).find(m => m.id === id) || (GAMES[game].modes || [])[0] || null;
@@ -262,7 +262,7 @@ function initState() {
   const scores = {}, rounds = {};
   for (const g in GAMES) { scores[g] = { w: {}, d: 0 }; rounds[g] = 0; }
   nextSeat = 0;
-  S = { seats: [{ id: nextSeat++, name: myName, on: true, c: 0 }], game: null, r: null, scores, rounds, history: [] };
+  S = { seats: [{ id: nextSeat++, name: myName, ch: myChar, on: true, c: 0 }], game: null, r: null, scores, rounds, history: [] };
   me = 0;
 }
 
@@ -331,7 +331,7 @@ function freshRound(game, players, mode, goal) {
     case 'circuit':
       return { ...base, track: CT_TRACKS[mode] ? mode : 'harbour', laps: goal, phase: 'count', fin: {}, dl: false };
     case 'race':
-      return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : 11000, phase: 'count', fin: {}, dl: false };
+      return { ...base, seed: rnd(2 ** 31), len: mode === 'sprint' ? 6000 : mode === 'long' ? 18000 : mode === 'wild' ? 12500 : 11000, wild: mode === 'wild', phase: 'count', fin: {}, dl: false };
     case 'lab': {
       labClear(); labHost = { turnId: base.turnId, secret: {}, timers: [] };
       return { ...base, moved: false, ...LAB[game].fresh({ players, mode, goal, n, rnd, shuffled, fill, secret: labHost.secret, solo: soloMode, bot: BOT_ID }) };
@@ -1173,6 +1173,7 @@ function hostHello(c, d) {
     s = { id: nextSeat++, name, on: false, c: [0, 1, 2, 3].find(k => !used.has(k)) };
     S.seats.push(s);
   }
+  s.ch = cleanChar(d.ch);
   const old = conns.get(s.id);
   conns.set(s.id, { c, seen: now });
   if (old && old.c !== c) { try { old.c.close(); } catch (e) {} }
@@ -1238,6 +1239,7 @@ function hostOnData(sid, d) {
     case 'shot': hostShot(sid, d.i); break;
     case 'shotResult': hostShotResult(sid, d); break;
     case 'fleet': hostFleet(sid, d); break;
+    case 'char': seatOf(sid).ch = cleanChar(d.ch); push(); break;
     case 'chat': hostChat(sid, d.text); break;
     case 'lv': hostLive(sid, d); break;
   }
@@ -1249,7 +1251,7 @@ function saneState(s, you) {
   if (!s || typeof s !== 'object' || !Array.isArray(s.seats) || !s.seats.length || s.seats.length > MAX_SEATS) return null;
   for (const x of s.seats) {
     if (!x || !Number.isInteger(x.id) || ![0, 1, 2, 3].includes(x.c)) return null;
-    x.name = cleanName(x.name, 'Player'); x.on = x.on === true;
+    x.name = cleanName(x.name, 'Player'); x.on = x.on === true; x.ch = cleanChar(x.ch);
   }
   if (!s.seats.some(x => x.id === you)) return null;
   if (s.game !== null && !Object.hasOwn(GAMES, s.game)) return null;

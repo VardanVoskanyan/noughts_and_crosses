@@ -86,9 +86,9 @@ function hostLive(sid, d) {
     const to = r.players[d.to];
     if (!Number.isInteger(d.to) || to === undefined || to === sid || r.fin[to] !== undefined) return;
     const msg = { t: 'lv', a: 'trap', from: pi, kind: rnd(2) ? 'h' : 'b' };
-    if (to === me) rcTrap(msg); else sendTo(to, msg);
+    if (to === BOT_ID) { if (RC && RC.bot) RC.bot.mul = 0.35; } else if (to === me) rcTrap(msg); else sendTo(to, msg);
   } else if (d.a === 'fin') {
-    if (r.fin[sid] !== undefined || !Number.isFinite(d.ms) || d.ms < r.len * 2.5) return;   // faster than the top speed
+    if (r.fin[sid] !== undefined || !Number.isFinite(d.ms) || d.ms < r.len * (r.wild ? 1.8 : 2.5)) return;   // faster than the top speed
     r.fin[sid] = Math.round(d.ms);
     push(); raceCheckEnd(r);
   }
@@ -348,7 +348,7 @@ function rcRng(seed) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 // The same seed lays the same course in every browser. Types: h hurdle (jump), b barrier (duck), w wide spikes (jump).
-function rcCourse(seed, len) {
+function rcCourse(seed, len, wild) {
   const R = rcRng(seed), obs = [], bolts = [];
   let x = 640;
   while (x < len - 460) {
@@ -362,14 +362,41 @@ function rcCourse(seed, len) {
     else if (pick < 0.66 && gap > 330) bolts.push({ x: end + gap * 0.45, y: 78 });        // needs a jump of its own
     x = end + gap;
   }
-  return { obs, bolts };
+  const ledges = [], extras = [];
+  if (wild) {
+    const Q = rcRng(seed ^ 0x2545f491);
+    let i = 1, shields = 0;
+    while (i < obs.length - 1) {
+      const gapBefore = obs[i].x - (obs[i - 1].x + obs[i - 1].w);
+      if (gapBefore >= 290 && Q() < 0.6) {         // a spring, and a road in the air over the next few things
+        let j = i;
+        const x0 = obs[i].x - 70;
+        while (j < obs.length - 1 && obs[j].type !== 'b' && (obs[j].x + obs[j].w + 50 - x0 < 460 || obs[j + 1].x - (obs[j].x + obs[j].w + 50) < 240)) j++;
+        const x1 = obs[j].x + obs[j].w + 50;
+        if (obs[j].type !== 'b' && j < obs.length - 1 && !obs.slice(i, j + 1).some(o => o.type === 'b') && x1 - x0 < 1500) {
+          ledges.push({ x: x0, w: x1 - x0, y: 120 });
+          extras.push({ t: 'spring', x: x0 - 104, y: 0 });
+          for (let gx = x0 + 150; gx < x1 - 40; gx += 105) extras.push({ t: 'gem', x: gx, y: 148 });
+          i = j + 2; continue;
+        }
+      }
+      const a = obs[i - 1].x + obs[i - 1].w, mid = (a + obs[i].x) / 2, roll = Q();
+      if (gapBefore > 230 && roll < 0.2) extras.push({ t: 'ring', x: mid, y: 74 });
+      else if (gapBefore > 230 && roll < 0.27 && shields < 3) { extras.push({ t: 'shield', x: mid, y: 20 }); shields++; }
+      i++;
+    }
+    extras.sort((p, q) => p.x - q.x);
+  }
+  return { obs, bolts, ledges, extras };
 }
 function rcReset(r, fresh) {
-  const now = performance.now(), c = rcCourse(r.seed, r.len);
-  RC = { key: liveKey(r), t0: fresh ? now + COUNT_MS : now - 1e5, said: 4, me: r.players.indexOf(me), ctl: false, obs: c.obs, items: c.bolts,
+  const now = performance.now(), c = rcCourse(r.seed, r.len, r.wild);
+  RC = { key: liveKey(r), t0: fresh ? now + COUNT_MS : now - 1e5, said: 4, me: r.players.indexOf(me), ctl: false, obs: c.obs, items: c.bolts, ledges: c.ledges, ex: c.extras, floor: 0, gems: 0, shield: false, burst: 0, theme: (r.seed >>> 0) % 3,
          x: 0, y: 0, vy: 0, v: 0, mul: 1, inv: 0, duck: false, down: false, jumpBuf: 0, bolts: 0, en: 1, rest: 0, tired: false, sprint: false, fast: false, steps: 0, done: false, coast: 1, fin: 0,
          last: 0, acc: 0, sent: 0, thrown: 0, shake: 0, warn: null, note: null, gh: {}, shown: -1 };
   RC.ctl = fresh && RC.me >= 0;
+  const bi = r.players.indexOf(BOT_ID);
+  if (fresh && isHost && soloMode && bi >= 0) RC.bot = { pi: bi, x: 0, mul: 1, next: 0, steps: 0, v: 0, pace: 1 + (r.seed % 5) * 0.012 };
 }
 function rcEmit(msg) { if (isHost) hostLive(me, msg); else send(msg); }
 function rcJump() { if (RC && RC.ctl && !RC.done) RC.jumpBuf = 0.14; }
@@ -411,11 +438,16 @@ function rcStep(r) {
   c.fast = c.sprint && !c.done && !c.tired && c.en > 0;                 // sprinting spends energy; it comes back slowly, and an empty bar must refill a quarter first
   if (c.fast) { c.en = Math.max(0, c.en - dt / 2); c.rest = 0.6; if (c.en <= 0) c.tired = true; }
   else { c.rest = Math.max(0, c.rest - dt); if (c.rest <= 0) c.en = Math.min(1, c.en + dt / 7); if (c.tired && c.en >= 0.25) c.tired = false; }
-  c.v = (235 + 105 * Math.min(1, c.x / r.len)) * c.mul * (c.fast ? 1.35 : 1) * (c.done ? c.coast : 1);
+  c.burst = Math.max(0, c.burst - dt);
+  c.v = (235 + 105 * Math.min(1, c.x / r.len)) * c.mul * (c.fast ? 1.35 : 1) * (c.burst > 0 ? 1.3 : 1) * (c.done ? c.coast : 1);
   c.x += c.v * dt;
-  if (c.jumpBuf > 0) { c.jumpBuf -= dt; if (c.y <= 0 && !c.done) { c.vy = 640; c.y = 0.01; c.jumpBuf = 0; beep([520], 0.04); } }
-  if (c.y > 0) { c.vy -= (c.down ? 5600 : 2200) * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; } }   // holding duck in the air drops you fast
-  c.duck = c.down && c.y <= 0;
+  const led = c.ledges.find(l => c.x >= l.x && c.x <= l.x + l.w), floor = led && c.y >= led.y - 8 ? led.y : 0;   // the high road is a floor only from above
+  c.floor = floor;
+  if (c.y < floor) c.y = floor;
+  if (c.jumpBuf > 0) { c.jumpBuf -= dt; if (c.y <= floor && !c.done) { c.vy = 640; c.y = floor + 0.01; c.jumpBuf = 0; beep([520], 0.04); } }
+  if (c.y > floor) { c.vy -= (c.down ? 5600 : 2200) * dt; c.y += c.vy * dt; if (c.y <= floor) { c.y = floor; c.vy = 0; } }   // holding duck in the air drops you fast
+  if (led && floor === 0 && c.vy > 0 && c.y + 46 > led.y - 12) c.vy = 0;                                         // head against the underside
+  c.duck = c.down && c.y <= floor;
   if (c.done) return;
   const H = c.duck ? 24 : 46;
   for (const o of c.obs) {
@@ -424,6 +456,7 @@ function rcStep(r) {
     if (!(o.type === 'b' ? c.y + H > 30 : c.y < (o.type === 'w' ? 14 : 34))) continue;
     o.hit = true;
     if (c.inv > 0) continue;
+    if (c.shield) { c.shield = false; c.inv = 0.6; o.broke = true; beep([523, 392], 0.06); continue; }
     c.mul = 0.35; c.inv = 1; c.shake = 0.3;
     beep([160, 120], 0.09);
   }
@@ -434,7 +467,17 @@ function rcStep(r) {
     if (c.bolts < 3) c.bolts++;
     beep([784, 1047], 0.05);
   }
-  if (c.x >= r.len) { c.done = true; c.fin = Math.round(c.steps * dt * 1000); beep([659, 784, 1047], 0.09); rcEmit({ t: 'lv', a: 'fin', ms: c.fin }); }
+  for (const e of c.ex) {
+    if (e.x > c.x + 24) break;
+    if (e.got || e.x < c.x - 24) continue;
+    if (e.t === 'spring') { if (c.y <= 0.5 && Math.abs(e.x - c.x) < 16) { e.got = performance.now(); c.vy = 880; c.y = 0.02; beep([330, 660, 990], 0.05); } continue; }
+    if (e.y + 16 < c.y || e.y - 16 > c.y + H) continue;
+    e.got = performance.now();
+    if (e.t === 'gem') { c.gems++; beep([1319, 1760], 0.04); }
+    else if (e.t === 'ring') { c.burst = 1.5; beep([784, 988, 1319], 0.05); c.note = { text: 'Speed ring!', t: performance.now(), col: LC.near }; }
+    else if (e.t === 'shield') { c.shield = true; beep([523, 784], 0.07); c.note = { text: 'Shield: the next knock is free', t: performance.now(), col: LC.accent }; }
+  }
+  if (c.x >= r.len) { c.done = true; c.fin = Math.max(1000, Math.round(c.steps * dt * 1000) - c.gems * 300); beep([659, 784, 1047], 0.09); rcEmit({ t: 'lv', a: 'fin', ms: c.fin }); }
 }
 function rcTick(r, now) {
   const c = RC;
@@ -442,25 +485,57 @@ function rcTick(r, now) {
   if (!c.last || c.last < c.t0) c.last = c.t0;
   let acc = c.acc + Math.min(30, (now - c.last) / 1000);
   c.last = now;
-  while (acc >= RC_DT) { rcStep(r); acc -= RC_DT; }
+  while (acc >= RC_DT) {
+    rcStep(r); acc -= RC_DT;
+    const b = c.bot;                              // Milo: the same pace rules, and he clips something now and then
+    if (b && r.fin[BOT_ID] === undefined) {
+      b.steps++; b.mul = Math.min(1, b.mul + 0.45 * RC_DT);
+      b.v = (235 + 105 * Math.min(1, b.x / r.len)) * b.mul * b.pace; b.x += b.v * RC_DT;
+      while (b.next < c.obs.length && c.obs[b.next].x < b.x) { if (Math.random() < 0.15) b.mul = 0.35; b.next++; }
+      if (b.x >= r.len) { r.fin[BOT_ID] = Math.round(b.steps * RC_DT * 1000); push(); raceCheckEnd(r); }
+    }
+  }
   c.acc = acc;
-  if (now - c.sent > RC_SEND) { c.sent = now; rcEmit({ t: 'lv', a: 'pos', x: Math.round(c.x), y: Math.round(c.y), f: (c.duck ? 1 : 0) | (c.inv > 0.4 ? 2 : 0) }); }
+  if (c.bot) {
+    const b = c.bot, o = c.obs.find(o => o.x + o.w > b.x - 50), d = o ? Math.abs(o.x + o.w / 2 - b.x) : 999;
+    c.gh[b.pi] = { x: r.fin[BOT_ID] !== undefined ? r.len + 40 : b.x, y: o && o.type !== 'b' && d < 62 ? 66 * (1 - (d / 62) ** 2) : 0, f: (o && o.type === 'b' && d < 44 ? 1 : 0) | (b.mul < 0.6 ? 2 : 0), t: now, v: 0 };
+  }
+  if (now - c.sent > RC_SEND) { c.sent = now; rcEmit({ t: 'lv', a: 'pos', x: Math.round(c.x), y: Math.round(c.y), f: (c.duck ? 1 : 0) | (c.inv > 0.4 ? 2 : 0) | (c.y > 0 && c.y <= c.floor ? 4 : 0) }); }
 }
 
-function rcRunner(ctx, x, gy, s, yU, col, duck, hurt, phase, alpha, tag, tagUp) {
-  const w = (duck ? 34 : 24) * s, h = (duck ? 24 : 46) * s, lg = (duck ? 6 : 12) * s, air = yU > 0;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, gy - yU * s);
+// A runner with a head, a body, arms and legs that bend at the knee and the elbow. x, gy: where the feet are on the ground line.
+function rcRunner(ctx, x, gy, s, yU, col, duck, hurt, phase, alpha, tag, tagUp, air, shield, fast, ch) {
+  if (air === undefined) air = yU > 0;
+  const C = ch || CHARS[0], skin = C.skin, leg = C.animal ? C.skin : '#2b3050', shoe = C.animal ? (C.top === 'robot' ? '#7d8798' : C.muzzle) : '#ffffff';
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, gy - yU * s); ctx.scale(s, s);
   if (hurt) ctx.rotate(-0.3);
-  ctx.strokeStyle = col; ctx.lineWidth = 5 * s; ctx.lineCap = 'round';
-  const sw = air ? 0.7 : Math.sin(phase);
-  ctx.beginPath(); ctx.moveTo(-5 * s, -lg); ctx.lineTo(-5 * s + sw * 8 * s, -1.5 * s); ctx.moveTo(5 * s, -lg); ctx.lineTo(5 * s - sw * 8 * s, -1.5 * s); ctx.stroke();
-  ctx.fillStyle = col; rr(ctx, -w / 2, -h, w, h - lg * 0.6, Math.min(w, h) * 0.42); ctx.fill();
-  const ey = -h + (h - lg) * 0.36;
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(w * 0.2, ey, 4.4 * s, 0, 7); ctx.fill();
-  ctx.fillStyle = '#16182c'; ctx.beginPath(); ctx.arc(w * 0.2 + 1.5 * s, ey + (hurt ? 1 : 0) * s, 2.1 * s, 0, 7); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const hip = duck ? [-4, -9] : [0, -23], sh = duck ? [9, -15] : [air ? 4 : 3 + (fast ? 3 : 0), -40], head = duck ? [17, -19] : [sh[0] + 2, sh[1] - 9];
+  const limb = (from, a1, l1, a2, l2, w, c1, c2, endC) => {             // two bones from a joint: angles from straight down, forward is positive
+    const k = [from[0] + Math.sin(a1) * l1, from[1] + Math.cos(a1) * l1], e = [k[0] + Math.sin(a2) * l2, k[1] + Math.cos(a2) * l2];
+    ctx.strokeStyle = c1; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(k[0], k[1]); ctx.stroke();
+    ctx.strokeStyle = c2; ctx.lineWidth = w * 0.86; ctx.beginPath(); ctx.moveTo(k[0], k[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+    if (endC) { ctx.fillStyle = endC; ctx.beginPath(); ctx.ellipse(e[0] + 1.6, e[1], w * 0.62, w * 0.44, 0, 0, 7); ctx.fill(); }
+  };
+  const legAt = k => { const a = Math.sin(phase + k * Math.PI); if (duck) return [1.35 + k * 0.12, 1.5 + k * 0.1]; if (air) return k ? [-0.55, -1.5] : [0.95, -0.25]; return [a * 0.85, a * 0.85 - (0.25 + Math.max(0, -a) * 1.25)]; };
+  const armAt = k => { const a = -Math.sin(phase + k * Math.PI); if (duck) return [-1.9, -1.5]; if (air) return k ? [2.4, 2.9] : [-2.2, -2.7]; return [a * 0.95, a * 0.95 + 1.15]; };
+  const shade = c => c, back = 0.72;
+  { const [a1, a2] = armAt(1); ctx.globalAlpha = alpha * back; limb(sh, a1, 8, a2, 8, 4.4, col, skin); ctx.globalAlpha = alpha; }
+  { const [a1, a2] = legAt(1); ctx.globalAlpha = alpha * back; limb(hip, a1, duck ? 9 : 11.5, a2, duck ? 9 : 11.5, 5.6, leg, leg, shoe); ctx.globalAlpha = alpha; }
+  if (C.tail) { const w = Math.sin(phase * 0.5) * 3; ctx.strokeStyle = C.skin; ctx.lineWidth = C.top === 'fox' ? 6.5 : 3.6; ctx.beginPath(); ctx.moveTo(hip[0] - 3, hip[1]); ctx.quadraticCurveTo(hip[0] - 13, hip[1] + 2, hip[0] - 17, hip[1] - 9 + w); ctx.stroke(); if (C.top === 'fox') { ctx.strokeStyle = C.muzzle; ctx.lineWidth = 4.6; ctx.beginPath(); ctx.moveTo(hip[0] - 16.6, hip[1] - 7 + w); ctx.lineTo(hip[0] - 17, hip[1] - 9.5 + w); ctx.stroke(); } }
+  ctx.strokeStyle = col; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(sh[0], sh[1]); ctx.stroke();            // body
+  ctx.strokeStyle = leg; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(hip[0] + (sh[0] - hip[0]) * 0.12, hip[1] + (sh[1] - hip[1]) * 0.12); ctx.stroke();
+  { const [a1, a2] = legAt(0); limb(hip, a1, duck ? 9 : 11.5, a2, duck ? 9 : 11.5, 5.8, leg, leg, shoe); }
+  chHead(ctx, C, head[0], head[1], 7.4, 1, hurt, col);                                                                                  // head
+  { const [a1, a2] = armAt(0); limb(sh, a1, 8, a2, 8, 4.6, col, skin); }
+  if (shield) { ctx.strokeStyle = 'rgba(120,200,255,.9)'; ctx.fillStyle = 'rgba(120,200,255,.16)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(2, duck ? -12 : -26, duck ? 26 : 22, duck ? 18 : 32, 0, 0, 7); ctx.fill(); ctx.stroke(); }
   ctx.restore();
-  if (tag) liveText(ctx, tag, x, gy - yU * s - h - (12 + (tagUp || 0)) * s, Math.max(10, 12 * s), col, Math.min(1, alpha + 0.3));
+  if (tag) liveText(ctx, tag, x, gy - yU * s - ((duck ? 24 : 54) + 12 + (tagUp || 0)) * s, Math.max(10, 12 * s), col, Math.min(1, alpha + 0.3));
 }
+const RC_THEMES = [
+  { sky: ['#5fb0ee', '#d6efff'], sun: '#fff6c8', far: '#9fb9dc', mid: '#86c172', near: '#58a155', grass: '#6dbb4c', dirt: '#8d6543', dark: '#6f4d31', tree: '#3f8a47', trunk: '#6b4a30', cloud: 'rgba(255,255,255,.9)', star: 0 },
+  { sky: ['#e9774f', '#ffd9a0'], sun: '#fff0c0', far: '#c88672', mid: '#dba266', near: '#bd7b44', grass: '#e0bb72', dirt: '#b98952', dark: '#946638', tree: '#5d8a48', trunk: '#7a5232', cloud: 'rgba(255,225,200,.85)', star: 0 },
+  { sky: ['#141b45', '#48589a'], sun: '#eef2ff', far: '#33407a', mid: '#6b7fb6', near: '#93a8d6', grass: '#eaf2fc', dirt: '#8091b8', dark: '#5f6f98', tree: '#2f5a62', trunk: '#4c4458', cloud: 'rgba(150,165,215,.6)', star: 1 }];
 function rcBolt(ctx, x, y, s, col) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = col; ctx.globalAlpha *= 0.22; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill(); ctx.globalAlpha /= 0.22;
@@ -468,27 +543,50 @@ function rcBolt(ctx, x, y, s, col) {
   ctx.restore();
 }
 function rcDraw(r, ctx, W, H, now) {
-  const c = RC, s = W / RC_VW, gy = Math.round(LV.over ? Math.max(H * 0.6, Math.min(H * 0.8, H - 124)) : H * 0.8), gold = LC.near;
+  const VW = LV.over && W < H ? 430 : RC_VW, c = RC, s = W / VW, gy = Math.round(LV.over ? Math.max(H * 0.6, Math.min(H * 0.8, H - 124)) : H * 0.8), gold = LC.near;
   const gx = g => g.x + g.v * Math.min(now - g.t, 250) / 1000;
-  const lead = Math.max(0, ...Object.values(c.gh).map(gx)), focus = c.me >= 0 ? c.x : lead, cam = focus - RC_VW * 0.22;
+  const lead = Math.max(0, ...Object.values(c.gh).map(gx)), focus = c.me >= 0 ? c.x : lead, cam = focus - VW * 0.22;
   const sx = wx => (wx - cam) * s;
   ctx.save();
   if (c.shake > 0) ctx.translate((Math.random() - 0.5) * 10 * c.shake / 0.3, (Math.random() - 0.5) * 8 * c.shake / 0.3);
 
+  const TH = RC_THEMES[c.theme || 0], hsh = k => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
   const sky = ctx.createLinearGradient(0, 0, 0, gy);
-  sky.addColorStop(0, LC.solid); sky.addColorStop(1, LC.soft2);
+  sky.addColorStop(0, TH.sky[0]); sky.addColorStop(1, TH.sky[1]);
   ctx.fillStyle = sky; ctx.fillRect(-12, -12, W + 24, H + 24);
-  for (const [par, amp, base, a] of [[0.12, 0.13, 0.5, 0.45], [0.3, 0.09, 0.66, 0.8]]) {   // far and near hills
-    ctx.fillStyle = LC.soft; ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(-12, gy);
-    for (let px = -12; px <= W + 12; px += 12) { const wx = px / s + cam * par; ctx.lineTo(px, H * base - (Math.sin(wx * 0.011) + Math.sin(wx * 0.027 + 1.7) * 0.5) * amp * H); }
-    ctx.lineTo(W + 12, gy); ctx.fill();
+  if (TH.star) { ctx.fillStyle = '#fff'; for (let k = 0; k < 60; k++) { ctx.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(now / 900 + k)); ctx.fillRect(hsh(k) * W, hsh(k + 99) * gy * 0.7, 1.6, 1.6); } ctx.globalAlpha = 1; }
+  { const sxx = W * 0.78 - (cam * 0.01 * s) % (W * 0.2), syy = gy * 0.26, rad = Math.max(16, W * 0.045);                      // sun or moon, with a glow
+    const g = ctx.createRadialGradient(sxx, syy, rad * 0.4, sxx, syy, rad * 4); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(sxx - rad * 4, syy - rad * 4, rad * 8, rad * 8); ctx.fillStyle = TH.sun; ctx.beginPath(); ctx.arc(sxx, syy, rad, 0, 7); ctx.fill(); }
+  ctx.fillStyle = TH.cloud;                                              // clouds drift by slowly
+  for (let k = Math.floor(cam * 0.06 / 260) - 1; k * 260 < cam * 0.06 + RC_VW + 260; k++) {
+    const px = (k * 260 + hsh(k) * 120 - cam * 0.06) * s, py = gy * (0.1 + hsh(k + 7) * 0.3), q = (18 + hsh(k + 3) * 16) * s;
+    for (const [ox, oy, rx, ry] of [[0, 0, 2.1, 0.62], [0.9, -0.42, 1.1, 0.62], [-0.8, -0.26, 0.9, 0.5]]) { ctx.beginPath(); ctx.ellipse(px + q * ox, py + q * oy, q * rx, q * ry, 0, 0, 7); ctx.fill(); }
   }
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = LC.soft; ctx.fillRect(-12, gy, W + 24, H - gy + 12);
-  ctx.strokeStyle = LC.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12, gy); ctx.lineTo(W + 12, gy);
-  for (let wx = Math.floor(cam / 70) * 70; wx < cam + RC_VW + 70; wx += 70) { ctx.moveTo(sx(wx), gy + 10 * s); ctx.lineTo(sx(wx) - 16 * s, gy + 10 * s + (H - gy) * 0.5); }
-  ctx.stroke();
-  for (let wx = Math.max(1000, Math.ceil(cam / 1000) * 1000); wx < Math.min(r.len, cam + RC_VW + 50); wx += 1000) liveText(ctx, `${(r.len - wx) / 1000 | 0 || ''}${r.len - wx >= 1000 ? ' k left' : ''}`, sx(wx), gy + (H - gy) * 0.55, Math.max(10, 12 * s), LC.muted, 0.8);
+  ctx.fillStyle = TH.far; ctx.beginPath(); ctx.moveTo(-12, gy);         // far mountains, with snow on the tops
+  for (let px = -12; px <= W + 12; px += 8) { const wx = px / s + cam * 0.1; ctx.lineTo(px, gy - (0.2 + 0.2 * Math.abs(Math.sin(wx * 0.0052)) + 0.1 * Math.abs(Math.sin(wx * 0.013 + 1))) * gy * 0.8); }
+  ctx.lineTo(W + 12, gy); ctx.fill();
+  ctx.fillStyle = TH.mid; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(-12, gy);   // rolling hills
+  for (let px = -12; px <= W + 12; px += 10) { const wx = px / s + cam * 0.28; ctx.lineTo(px, gy - (0.16 + (Math.sin(wx * 0.009) + Math.sin(wx * 0.023 + 1.7) * 0.5) * 0.07) * gy); }
+  ctx.lineTo(W + 12, gy); ctx.fill(); ctx.globalAlpha = 1;
+  for (let k = Math.floor(cam * 0.45 / 150) - 1; k * 150 < cam * 0.45 + RC_VW + 150; k++) {                                   // trees on the near slope
+    if (hsh(k + 40) < 0.35) continue;
+    const px = (k * 150 + hsh(k) * 90 - cam * 0.45) * s, q = (0.75 + hsh(k + 5) * 0.6) * s, base = gy + 2;
+    ctx.fillStyle = TH.trunk; ctx.fillRect(px - 3 * q, base - 34 * q, 6 * q, 34 * q);
+    ctx.fillStyle = TH.tree;
+    if (c.theme === 2 || hsh(k + 9) < 0.4) { for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.moveTo(px - (24 - j * 5) * q, base - (22 + j * 18) * q); ctx.lineTo(px, base - (56 + j * 18) * q); ctx.lineTo(px + (24 - j * 5) * q, base - (22 + j * 18) * q); ctx.fill(); } if (c.theme === 2) { ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.moveTo(px - 8 * q, base - 80 * q); ctx.lineTo(px, base - 92 * q); ctx.lineTo(px + 8 * q, base - 80 * q); ctx.fill(); } }
+    else { ctx.beginPath(); ctx.arc(px, base - 52 * q, 22 * q, 0, 7); ctx.arc(px - 15 * q, base - 40 * q, 15 * q, 0, 7); ctx.arc(px + 16 * q, base - 42 * q, 16 * q, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(px - 6 * q, base - 60 * q, 11 * q, 0, 7); ctx.fill(); }
+  }
+  ctx.fillStyle = TH.near; ctx.beginPath(); ctx.moveTo(-12, gy + 2);   // bushes right behind the track
+  for (let px = -12; px <= W + 12; px += 6) { const wx = px / s + cam * 0.7; ctx.lineTo(px, gy - (6 + Math.abs(Math.sin(wx * 0.045)) * 9 + Math.abs(Math.sin(wx * 0.11 + 2)) * 4) * s); }
+  ctx.lineTo(W + 12, gy + 2); ctx.fill();
+  ctx.fillStyle = TH.dirt; ctx.fillRect(-12, gy, W + 24, H - gy + 12);   // the ground: turf over earth
+  ctx.fillStyle = TH.dark;
+  for (let k = Math.floor(cam / 46) - 1; k * 46 < cam + RC_VW + 46; k++) { const px = sx(k * 46 + hsh(k) * 30), py = gy + (14 + hsh(k + 11) * Math.max(10, H - gy - 30)) * 1; ctx.beginPath(); ctx.ellipse(px, py, (5 + hsh(k + 2) * 9) * s, (2.5 + hsh(k + 4) * 3) * s, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = TH.grass; ctx.fillRect(-12, gy - 1, W + 24, 9 * s);
+  ctx.beginPath(); for (let k = Math.floor(cam / 13) - 1; k * 13 < cam + RC_VW + 13; k++) { const px = sx(k * 13), d = (4 + hsh(k) * 5) * s; ctx.moveTo(px, gy + 8 * s); ctx.lineTo(px + 6.5 * s, gy + 8 * s + d); ctx.lineTo(px + 13 * s, gy + 8 * s); } ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(-12, gy - 1, W + 24, 2 * s);
+  for (let wx = Math.max(1000, Math.ceil(cam / 1000) * 1000); wx < Math.min(r.len, cam + RC_VW + 50); wx += 1000) liveText(ctx, `${(r.len - wx) / 1000 | 0 || ''}${r.len - wx >= 1000 ? ' k left' : ''}`, sx(wx), gy + Math.min(H - gy - 12, (H - gy) * 0.55), Math.max(10, 12 * s), '#ffffff', 0.9);
 
   const fx = sx(r.len);                          // the finish
   if (fx < W + 40) {
@@ -497,27 +595,62 @@ function rcDraw(r, ctx, W, H, now) {
   }
   if (sx(0) > -40) { ctx.fillStyle = LC.muted; ctx.fillRect(sx(0) + 14 * s, gy, 3 * s, H - gy); }
 
+  for (const l of c.ledges) {                                           // the high road: turf on a slab of rock, hanging in the air
+    const x = sx(l.x), w = l.w * s, y = gy - l.y * s;
+    if (x > W + 20 || x + w < -20) continue;
+    ctx.fillStyle = 'rgba(0,0,0,.1)'; ctx.fillRect(x + 8 * s, gy - 2 * s, w - 16 * s, 3 * s);
+    ctx.fillStyle = TH.dark; ctx.beginPath(); ctx.moveTo(x, y + 4 * s);
+    for (let px = 0; px <= w; px += 22 * s) ctx.lineTo(x + px, y + (13 + Math.abs(Math.sin((l.x + px / s) * 0.05)) * 12) * s * Math.min(1, px / (30 * s), (w - px) / (30 * s)) + 4 * s);
+    ctx.lineTo(x + w, y + 4 * s); ctx.fill();
+    ctx.fillStyle = TH.dirt; rr(ctx, x, y, w, 10 * s, 4 * s); ctx.fill();
+    ctx.fillStyle = TH.grass; rr(ctx, x - 2 * s, y - 2 * s, w + 4 * s, 7 * s, 3.5 * s); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x, y - 2 * s, w, 1.6 * s);
+  }
+  for (const e of c.ex) {
+    const x = sx(e.x), y = gy - e.y * s;
+    if (x > W + 30) break;
+    if (x < -30) continue;
+    if (e.t === 'spring') {
+      const sq = e.got ? Math.max(0, 1 - (now - e.got) / 260) : 0, hgt = (16 - 8 * sq) * s;
+      ctx.strokeStyle = '#5b6070'; ctx.lineWidth = 2.4 * s; ctx.beginPath(); for (let k = 0; k <= 4; k++) { const yy = gy - hgt * k / 4; ctx.lineTo(x + (k % 2 ? 7 : -7) * s, yy); } ctx.stroke();
+      ctx.fillStyle = '#e0483f'; rr(ctx, x - 15 * s, gy - hgt - 6 * s, 30 * s, 7 * s, 3.5 * s); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(x - 11 * s, gy - hgt - 5 * s, 22 * s, 1.6 * s);
+      if (!e.got) { ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.55 + 0.4 * Math.sin(now / 200); ctx.beginPath(); ctx.moveTo(x, gy - 44 * s); ctx.lineTo(x - 7 * s, gy - 34 * s); ctx.lineTo(x + 7 * s, gy - 34 * s); ctx.fill(); ctx.globalAlpha = 1; }
+      continue;
+    }
+    if (e.got) continue;
+    const bob = Math.sin(now / 240 + e.x) * 2.5 * s;
+    if (e.t === 'gem') { ctx.fillStyle = '#46cdf0'; ctx.beginPath(); ctx.moveTo(x, y - 10 * s + bob); ctx.lineTo(x + 7 * s, y + bob); ctx.lineTo(x, y + 10 * s + bob); ctx.lineTo(x - 7 * s, y + bob); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.moveTo(x, y - 10 * s + bob); ctx.lineTo(x + 7 * s, y + bob); ctx.lineTo(x, y - 1 * s + bob); ctx.fill(); }
+    else if (e.t === 'ring') { ctx.strokeStyle = 'rgba(255,214,90,.35)'; ctx.lineWidth = 9 * s; ctx.beginPath(); ctx.ellipse(x, y - 22 * s, 11 * s, 26 * s, 0, 0, 7); ctx.stroke(); ctx.strokeStyle = '#ffc531'; ctx.lineWidth = 4 * s; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.4 * s; ctx.beginPath(); ctx.ellipse(x, y - 22 * s, 11 * s, 26 * s, 0, 3.6, 5.2); ctx.stroke(); }
+    else if (e.t === 'shield') { ctx.fillStyle = 'rgba(120,200,255,.3)'; ctx.strokeStyle = 'rgba(120,200,255,.95)'; ctx.lineWidth = 2.2 * s; ctx.beginPath(); ctx.arc(x, y + bob, 12 * s, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k * 0.6283 - 1.5708, q = (k % 2 ? 3 : 7) * s; ctx.lineTo(x + Math.cos(a) * q, y + bob + Math.sin(a) * q); } ctx.fill(); }
+  }
   for (const o of c.obs) {
     const x = sx(o.x), w = o.w * s;
     if (x > W + 20) break;
     if (x + w < -20) continue;
-    const col = o.by !== undefined ? pcol(o.by) : o.type === 'b' ? LC.accent : LC.warn;
-    ctx.globalAlpha = o.hit ? 0.3 : 1; ctx.fillStyle = col;
-    if (o.type === 'b') {                        // a barrier hanging down: only a gap at the bottom
-      rr(ctx, x, -20, w, gy - 30 * s + 20, 7 * s); ctx.fill();
-      ctx.strokeStyle = LC.solid; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; ctx.beginPath();
-      for (let k = 0; k < 3; k++) { const yy = gy - (44 + k * 16) * s; ctx.moveTo(x + w * 0.28, yy - 5 * s); ctx.lineTo(x + w / 2, yy); ctx.lineTo(x + w * 0.72, yy - 5 * s); }
-      ctx.stroke();
-    } else if (o.type === 'w') {
+    const mine = o.by !== undefined, pc = mine ? pcol(o.by) : null;
+    ctx.globalAlpha = o.hit ? 0.35 : 1;
+    if (o.type === 'b') {                        // a rock hanging down on chains: only a gap at the bottom
+      const bot = gy - 30 * s;
+      ctx.strokeStyle = '#4b4f5c'; ctx.lineWidth = 2 * s; ctx.setLineDash([4 * s, 3 * s]); ctx.beginPath(); ctx.moveTo(x + w * 0.25, -20); ctx.lineTo(x + w * 0.25, bot - 60 * s); ctx.moveTo(x + w * 0.75, -20); ctx.lineTo(x + w * 0.75, bot - 60 * s); ctx.stroke(); ctx.setLineDash([]);
+      const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#8b90a0'); g.addColorStop(1, '#5d6272');
+      ctx.fillStyle = pc || g; rr(ctx, x, bot - 78 * s, w, 78 * s, 9 * s); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.16)'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(x + w * (0.25 + 0.5 * hsh(o.x + k)), bot - (12 + k * 17) * s, w * 0.16, 3 * s, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = '#f2c230'; ctx.fillRect(x, bot - 9 * s, w, 5 * s); ctx.fillStyle = '#2a2c38'; for (let px = 0; px < w - 3 * s; px += 12 * s) { ctx.beginPath(); ctx.moveTo(x + px, bot - 4 * s); ctx.lineTo(x + px + 5 * s, bot - 9 * s); ctx.lineTo(x + px + 10 * s, bot - 9 * s); ctx.lineTo(x + px + 5 * s, bot - 4 * s); ctx.fill(); }
+    } else if (o.type === 'w') {                 // thorns (ice at night)
+      ctx.fillStyle = pc || (c.theme === 2 ? '#bfe2ff' : '#4d6b3a');
       ctx.beginPath(); ctx.moveTo(x, gy);
-      for (let k = 0; k < 5; k++) { ctx.lineTo(x + (k + 0.5) * w / 5, gy - 14 * s); ctx.lineTo(x + (k + 1) * w / 5, gy); }
+      for (let k = 0; k < 5; k++) { ctx.lineTo(x + (k + 0.5) * w / 5, gy - (12 + (k % 2) * 4) * s); ctx.lineTo(x + (k + 1) * w / 5, gy); }
       ctx.fill();
-    } else {
-      rr(ctx, x, gy - 34 * s, w, 34 * s + 4, 5 * s); ctx.fill();
-      ctx.fillStyle = LC.solid; ctx.globalAlpha *= 0.45; ctx.fillRect(x, gy - 25 * s, w, 5 * s); ctx.fillRect(x, gy - 13 * s, w, 5 * s);
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); for (let k = 0; k < 5; k++) { ctx.moveTo(x + (k + 0.5) * w / 5, gy - (12 + (k % 2) * 4) * s); ctx.lineTo(x + (k + 0.72) * w / 5, gy - 3 * s); ctx.lineTo(x + (k + 0.5) * w / 5, gy - 3 * s); } ctx.fill();
+    } else {                                     // a stack of crates
+      for (let k = 0; k < 2; k++) {
+        const y0 = gy - (17 + k * 17) * s;
+        ctx.fillStyle = pc || (k ? '#b98548' : '#a67338'); rr(ctx, x - (k ? 0 : 1) * s, y0, w + (k ? 0 : 2) * s, 17 * s + 1, 2.5 * s); ctx.fill();
+        ctx.strokeStyle = 'rgba(60,35,10,.55)'; ctx.lineWidth = 1.6 * s; ctx.strokeRect(x + 1.5 * s, y0 + 1.5 * s, w - 3 * s, 14 * s); ctx.beginPath(); ctx.moveTo(x + 2 * s, y0 + 2 * s); ctx.lineTo(x + w - 2 * s, y0 + 15 * s); ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
-    if (o.by !== undefined && !o.hit) rcBolt(ctx, x + w / 2, gy - (o.type === 'b' ? 12 : 52) * s, s * 0.8, col);
+    if (mine && !o.hit) rcBolt(ctx, x + w / 2, gy - (o.type === 'b' ? 12 : 52) * s, s * 0.8, pc);
   }
   for (const b of c.items) {
     const x = sx(b.x);
@@ -529,10 +662,10 @@ function rcDraw(r, ctx, W, H, now) {
     const g = c.gh[pi];
     if (pi === c.me || !g) return;
     const x = sx(gx(g)), n = r.players.length, lane = c.me >= 0 ? (pi - c.me + n) % n : pi + 1;   // each a little further back, so they never hide one another
-    if (x > -40 && x < W + 40) rcRunner(ctx, x, gy - lane * 5 * s, s * (1 - lane * 0.05), g.y, pcol(pi), !!(g.f & 1), !!(g.f & 2), gx(g) / 9, c.me >= 0 ? 0.6 : 1, nameOf(p), (lane - 1) * 13);
+    if (x > -40 && x < W + 40) rcRunner(ctx, x, gy - lane * 5 * s, s * (1 - lane * 0.05), g.y, pcol(pi), !!(g.f & 1), !!(g.f & 2), gx(g) / 9, c.me >= 0 ? 0.6 : 1, nameOf(p), (lane - 1) * 13, g.y > 0 && !(g.f & 4), false, false, charBy((seatOf(p) || {}).ch));
   });
   if (c.me >= 0 && c.fast) { ctx.strokeStyle = pcol(c.me); ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round'; for (let k = 0; k < 3; k++) { const y = gy - (12 + k * 13) * s - c.y * s, x = sx(c.x) - (20 + (k * 7 + now / 30) % 14) * s; ctx.globalAlpha = 0.5 - k * 0.1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 16 * s, y); ctx.stroke(); } ctx.globalAlpha = 1; }
-  if (c.me >= 0) rcRunner(ctx, sx(c.x), gy, s, c.y, pcol(c.me), c.duck, c.inv > 0.4, c.x / 9, c.inv > 0 && Math.floor(now / 70) % 2 ? 0.55 : 1, '');
+  if (c.me >= 0) rcRunner(ctx, sx(c.x), gy, s, c.y, pcol(c.me), c.duck, c.inv > 0.4, c.x / 9, c.inv > 0 && Math.floor(now / 70) % 2 ? 0.55 : 1, '', 0, c.y > c.floor, c.shield, c.burst > 0, charBy((seatOf(me) || {}).ch));
   ctx.restore();
 
   // top: where everyone is on the course
@@ -551,6 +684,7 @@ function rcDraw(r, ctx, W, H, now) {
       ctx.fillStyle = LC.line; rr(ctx, ex, 41, ew, 10, 5); ctx.fill();
       ctx.fillStyle = c.tired ? LC.muted : c.fast ? LC.warn : LC.near; rr(ctx, ex, 41, ew * c.en, 10, 5); ctx.fill();
       if (c.tired) { ctx.strokeStyle = LC.ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ex + ew * 0.25, 39); ctx.lineTo(ex + ew * 0.25, 53); ctx.stroke(); ctx.globalAlpha = 1; } }
+    if (r.wild) liveText(ctx, `◆ ${c.gems}${c.shield ? ' · shield' : ''}`, 26 + LV.inset, 70, 13, LC.ink, 1, 'left');
     const place = 1 + where.filter(a => a[0] !== c.me && a[1] > c.x).length, t = c.done ? c.fin : Math.max(0, c.steps * RC_DT * 1000);
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][place - 1]} · ${(t / 1000).toFixed(1)} s`, W - 16, 46, 15, LC.ink, 1, 'right');
     if (c.shown !== c.bolts) { c.shown = c.bolts; $('rcThrow').querySelector('b').textContent = c.bolts; $('rcThrow').disabled = !c.bolts; }
@@ -670,7 +804,7 @@ function liveNotice(ctx, r, W, H, now) {
 function liveMode(r) {
   const p = $('livePanel'), w = p.clientWidth, h = p.clientHeight;
   if (!coarse() || r.kind === 'trail') return 'deck';
-  return r.kind === 'obby' || r.kind === 'circuit' || w > h * 1.3 ? 'over' : 'deck';   // the side-on race keeps its shape: on a tall screen its buttons go below
+  return 'over';   // the side-on race keeps its shape: on a tall screen its buttons go below
 }
 function liveChrome() {
   const r = S && S.r, p = $('livePanel'), play = isLive(r) && !p.hidden && !r.over && inRound(me) && coarse(), full = play && innerHeight <= 540;
@@ -740,6 +874,7 @@ function liveSub(r, s) {
   });
   cv.addEventListener('pointermove', e => {
     const r = S && S.r;
+    if (P && isLive(r) && r.kind === 'race') { const sy = e.clientY - P.y; if (sy < -24 && P.sw !== 1) { P.sw = 1; ptrDown = false; setDown(); rcJump(); } else if (sy > 24 && P.sw !== 2) { P.sw = 2; ptrDown = true; setDown(); } return; }
     if (!P || !isLive(r) || r.kind !== 'trail') return;
     const dx = e.clientX - P.x, dy = e.clientY - P.y;
     if (Math.hypot(dx, dy) < 16) return;

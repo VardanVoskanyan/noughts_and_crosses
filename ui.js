@@ -160,7 +160,29 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 function openInvite() { closeDlg($('setup')); openDlg($('share')); }
 $('inviteBtn').addEventListener('click', openInvite);
-$('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); });
+$('seats').addEventListener('click', e => { if (e.target.closest('.empty')) openInvite(); else if (e.target.closest('.seat.me .av')) openChars(); });
+/* ---------- characters ---------- */
+function paintMyChar() { $('charBtn').style.backgroundImage = `url("${chPic(myChar)}")`; }
+function openChars() {
+  let d = $('charDlg');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'charDlg';
+    const grid = el('div', 'chars');
+    d.append(el('h2', '', 'Pick your character'), el('p', '', 'This is you on your card, in the Obstacle race and in Skyway.'), grid);
+    for (const c of CHARS) { const b = el('button', ''), i = new Image(); b.type = 'button'; b.dataset.ch = c.id; i.src = chPic(c.id); i.alt = ''; b.append(i, el('span', '', c.name)); grid.append(b); }
+    grid.addEventListener('click', e => {
+      const b = e.target.closest('button[data-ch]'); if (!b) return;
+      setMyChar(b.dataset.ch); paintMyChar(); d.close();
+      if (S && me !== null && seatOf(me) && seatOf(me).ch !== myChar) act({ t: 'char', ch: myChar });
+    });
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    document.body.append(d);
+  }
+  for (const b of d.querySelectorAll('button[data-ch]')) b.classList.toggle('on', b.dataset.ch === myChar);
+  d.showModal();
+}
+paintMyChar();
+$('charBtn').addEventListener('click', openChars);
 
 /* while a game is on, the room's buttons live in the game's own bar and the site header steps aside: one bar, then the players, then the board */
 function dock(playing) {
@@ -637,6 +659,7 @@ function renderHome(on) {
       b.type = 'button'; b.dataset.game = g;
       b.style.setProperty('--tc', G.hue);
       b.style.animationDelay = Math.min(k, 8) * 14 + 'ms';
+      b.title = needsFriend(g) ? `${G.blurb} Needs a friend: Milo cannot play it.` : G.blurb;
       if (needsFriend(g)) b.classList.add('friend'); else if (G.test) b.classList.add('test'); else if (GAME_META[g].vibe === 'New') b.classList.add('new');
       if (g === FEATURED && homeFilter === 'all' && !q) b.classList.add('featured');
       const note = on > G.max ? `${G.max} play, ${on - G.max} watch` : G.max === 2 ? '2 players' : '2–4 players';
@@ -730,7 +753,7 @@ function renderSeats() {
     const active = isActive(r, s.id) && s.on, won = !!r && r.over && r.winners.includes(s.id), sc = seatScore(r, s);
     d.className = `seat c${s.c}${active ? ' active' : ''}${s.on ? '' : ' off'}${won ? ' won' : ''}${s.id === me ? ' me' : ''}${fresh ? ' fresh' : ''}`;
     const set = (e, text) => { if (e.textContent !== text) e.textContent = text; };
-    set(d.querySelector('.av'), chars(s.name)[0].toUpperCase());
+    { const av = d.querySelector('.av'), id = cleanChar(s.ch); if (av.dataset.ch !== id) { av.dataset.ch = id; av.textContent = ''; av.style.backgroundImage = `url("${chPic(id)}")`; } av.title = s.id === me ? 'Change your character' : ''; }
     set(d.querySelector('.who b'), s.name);
     d.querySelector('.who').dataset.mark = r && r.players.includes(s.id) && (r.kind === 'nest' || (r.kind === 'board' && !r.gravity)) ? MARKS[r.players.indexOf(s.id)] : '';
     const sub = seatSub(r, s);
@@ -833,6 +856,30 @@ function effects(r) {
     if (r.winners.includes(me)) { confetti(); beep([523, 659, 784, 1047]); }
     else if (inRound(me)) beep(r.winners.length ? [392, 330] : [440, 440]);
   } else if (mine) beep([660, 880]);
+}
+
+/* ---------- the end of a round: the result, and what next ---------- */
+let endSeen = '', endTimer = 0;
+function endCard(r, st) {
+  let card = $('endCard');
+  if (!card) {
+    card = el('div', ''); card.id = 'endCard'; card.hidden = true;
+    const again = el('button', 'go'), other = el('button', 'ghost', 'Other games'), look = el('button', 'look', 'See the table');
+    again.type = other.type = look.type = 'button'; again.dataset.k = 'again';
+    card.append(el('b', ''), el('span', ''), el('div', 'row'), look); card.querySelector('.row').append(again, other);
+    again.addEventListener('click', () => act({ t: 'next' }));
+    other.addEventListener('click', () => $('homeBtn').click());
+    look.addEventListener('click', () => { card.hidden = true; });
+    $('arena').append(card);
+  }
+  const key = r && r.over ? `${r.game}:${r.turnId}` : '';
+  if (!key) { endSeen = ''; clearTimeout(endTimer); card.hidden = true; return; }
+  card.className = st.tone || '';
+  card.querySelector('b').textContent = st.status; card.querySelector('span').textContent = st.detail || '';
+  const again = card.querySelector('[data-k=again]'); again.hidden = !st.next; again.textContent = st.next || '';
+  if (key === endSeen) return;
+  endSeen = key; clearTimeout(endTimer);
+  endTimer = setTimeout(() => { if (S && S.r === r && r.over) card.hidden = false; }, 900);      // the last move gets its moment first
 }
 
 /* ---------- one round ---------- */
@@ -1075,6 +1122,7 @@ function renderRound(r) {
   backSeen = bk;
   $('nextBtn').hidden = !st.next;
   $('nextBtn').textContent = st.next || '';
+  endCard(r, st);
   $('restartBtn').hidden = r.over;
 }
 

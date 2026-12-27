@@ -1696,7 +1696,7 @@ body.liveplay #banner { display: none; }
   #livePanel.over [data-in="right"] { left: calc(28px + var(--b)); }
   #livePanel.over #rcJump, #livePanel.over #obJump, #livePanel.over [data-in="brake"] { right: 16px; }
   #livePanel.over #rcJump, #livePanel.over #obJump { color: var(--on-accent, #fff); background: color-mix(in srgb, var(--accent) 86%, transparent); border-color: transparent; }
-  #livePanel.over #rcThrow, #livePanel.over [data-in="boost"] { --s: calc(var(--b) * .74); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
+  #livePanel.over #rcThrow, #livePanel.over [data-in="boost"] { --s: max(54px, calc(var(--b) * .74)); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
   #livePanel.over #rcThrow { flex-direction: row; gap: .2em; font-size: .95rem; }
   #livePanel.over #ctCars { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(94%, 560px) !important; height: 76px; z-index: 2; }
   #livePanel.over #liveWrap, #livePanel.over #live, #livePanel.over #gl { border-radius: 16px; }
@@ -1799,3 +1799,39 @@ body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-s
 
 /* Circuit on a touch screen: the picture is the steering wheel, so the two arrow buttons go */
 @media (pointer: coarse) { #ctBtns [data-in="left"], #ctBtns [data-in="right"] { display: none !important; } }
+
+/* THE END OF A ROUND: a card over the table with the result and what next */
+#arena { position: relative; }
+#endCard { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  width: min(380px, calc(100cqw - 28px)); padding: 22px 22px 14px; border-radius: 24px; background: color-mix(in srgb, var(--solid) 94%, transparent); border: 1.5px solid var(--line); border-top: 5px solid var(--accent);
+  box-shadow: 0 24px 60px rgba(15, 20, 45, .28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: endIn .38s cubic-bezier(.2, 1.3, .4, 1); }
+#endCard[hidden] { display: none; }
+#endCard.good { border-top-color: var(--hit); } #endCard.bad { border-top-color: var(--warn); }
+#endCard > b { font-size: clamp(1.35rem, 5cqw, 1.8rem); font-weight: 800; line-height: 1.15; color: var(--ink); }
+#endCard > span { color: var(--muted); font-size: .95rem; line-height: 1.35; }
+#endCard > span:empty { display: none; }
+#endCard .row { display: flex; gap: 10px; margin-top: 8px; width: 100%; }
+#endCard .row button { flex: 1 1 0; min-height: 48px; border-radius: 14px; font-weight: 800; }
+#endCard .row .go { background: linear-gradient(120deg, var(--accent), var(--accent2, var(--accent))); color: #fff; border: 0; }
+#endCard .look { background: none; border: 0; box-shadow: none; color: var(--muted); font-size: .85rem; min-height: 40px; padding: 6px 14px; text-decoration: underline; }
+@keyframes endIn { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #endCard { animation: none; } }
+
+/* THE SHELF WHEN IT IS FULL: each tile is its picture and its name */
+@container shelf (min-width: 1180px) { #home #gallery.many .tile-g small { display: none; } }
+@container shelf (min-width: 1180px) { #home #gallery.many .tile-g b { font-size: 1rem; } }
+#home #gallery.many .tile-g.friend small { display: none; }
+
+/* CHARACTERS: the face on a seat card, the button by your name, and the picker */
+.seat .av { background-size: 118%; background-position: center 40%; background-repeat: no-repeat; }
+.seat.me .av { cursor: pointer; }
+#lobbyForm .nm { flex: 1 1 0; min-width: 0; display: flex; gap: 8px; }
+#lobbyForm .nm input { flex: 1 1 0; min-width: 0; width: auto; }
+#lobbyForm #charBtn { flex: none; width: 50px; height: 50px; padding: 0; border-radius: 16px; border: 1.5px solid var(--line); background: color-mix(in srgb, var(--accent) 16%, var(--solid)) center 40% / 112% no-repeat; box-shadow: none; position: relative; }
+#lobbyForm #charBtn::after { content: ""; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 19l1-4L16 5l3 3L9 18z' fill='%23fff'/%3E%3C/svg%3E") center / 12px no-repeat; border: 2px solid var(--solid); }
+#charDlg { width: min(94vw, 460px); }
+#charDlg .chars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+#charDlg .chars button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 8px; border-radius: 16px; border: 2px solid transparent; background: color-mix(in srgb, var(--accent) 7%, var(--soft)); box-shadow: none; color: var(--ink); font-weight: 700; font-size: .8rem; transition: transform .15s, border-color .15s; }
+#charDlg .chars button img { width: min(64px, 100%); aspect-ratio: 1; display: block; }
+#charDlg .chars button:hover { transform: translateY(-2px); }
+#charDlg .chars button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--solid)); }

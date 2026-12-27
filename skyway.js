@@ -363,14 +363,14 @@ function obM(shape, mat, x, y, z, w, h, d, col, o) {
   gl.drawArrays(gl.TRIANGLES, sg[0], sg[1]);
 }
 // A runner: rounded, with arms and legs that swing from the shoulder and the hip.
-function obFigure(a, col, alpha, wing) {
+function obFigure(a, col, alpha, wing, ch) {
   const s = Math.sin(a.yaw), c = Math.cos(a.yaw), ph = a.run * 2.3, sw = Math.sin(ph) * 0.75, y = a.y - OB_HH, bob = Math.abs(Math.cos(ph)) * 0.05;
-  const dark = col.map(v => v * 0.5), skin = [0.96, 0.8, 0.66], shoe = [0.97, 0.97, 0.99], hair = [0.2, 0.14, 0.12], O = { yaw: a.yaw, a: alpha === undefined ? 1 : alpha };
+  const C = ch || CHARS[0], T = C.top, dark = col.map(v => v * 0.5), skin = obRGB(C.skin), hair = obRGB(C.hair), mz = obRGB(C.muzzle || '#ffffff'), er = obRGB(C.ear || C.skin), legc = C.animal ? skin.map(v => v * 0.82) : dark, shoe = C.animal ? (T === 'robot' ? [0.5, 0.53, 0.6] : mz) : [0.97, 0.97, 0.99], O = { yaw: a.yaw, a: alpha === undefined ? 1 : alpha };
   const at = (ox, oy, oz) => [a.x + ox * c + oz * s, y + oy + bob, a.z + oz * c - ox * s];
   const P = (shape, ox, oy, oz, w, h, d, k, extra) => { const q = at(ox, oy, oz); obM(shape, 8, q[0], q[1], q[2], w, h, d, k, extra ? { ...O, ...extra } : O); };
   for (const sd of [-1, 1]) {                                          // legs, then arms: each hangs from its top and swings
     const t = sw * sd, ly = 0.8, len = 0.66;
-    P('drum', sd * 0.11, ly, 0, 0.17, len, 0.18, dark, { tilt: t, pivot: 0.5 });
+    P('drum', sd * 0.11, ly, 0, 0.17, len, 0.18, legc, { tilt: t, pivot: 0.5 });
     P('ball', sd * 0.11, ly - Math.cos(t) * len, -Math.sin(t) * len + 0.05, 0.2, 0.15, 0.32, shoe);
     const ta = -sw * sd * 0.9, ay = 1.3, al = 0.5;
     P('drum', sd * 0.27, ay, 0, 0.12, al, 0.12, col, { tilt: ta, pivot: 0.5 });
@@ -381,9 +381,32 @@ function obFigure(a, col, alpha, wing) {
   P('drum', 0, 1.06, 0, 0.36, 0.44, 0.23, col); P('ball', 0, 1.28, 0, 0.42, 0.22, 0.25, col);
   P('ball', 0, 1.02, -0.17, 0.27, 0.36, 0.15, dark);                   // pack
   P('drum', 0, 1.4, 0, 0.11, 0.1, 0.11, skin);
-  P('ball', 0, 1.6, 0, 0.33, 0.35, 0.33, skin);
-  P('ball', 0, 1.66, -0.035, 0.36, 0.3, 0.35, hair);
-  P('ball', -0.07, 1.61, 0.15, 0.05, 0.065, 0.04, [0.1, 0.1, 0.16]); P('ball', 0.07, 1.61, 0.15, 0.05, 0.065, 0.04, [0.1, 0.1, 0.16]);
+  if (T === 'robot') P('box', 0, 1.6, 0, 0.36, 0.32, 0.32, skin); else P('ball', 0, 1.6, 0, 0.33, 0.35, 0.33, skin);
+  let eye = [0.1, 0.1, 0.16], ex = 0.07, ey = 1.61, ez = 0.15;
+  if (!C.animal) {
+    P('ball', 0, 1.66, -0.035, 0.36, 0.3, 0.35, hair);
+    if (T === 'pony') { P('ball', 0, 1.67, -0.2, 0.1, 0.1, 0.1, [1, 0.44, 0.57]); P('ball', 0, 1.47, -0.25, 0.13, 0.36, 0.13, hair); }
+    else if (T === 'long') P('ball', 0, 1.45, -0.09, 0.4, 0.46, 0.24, hair);
+    else if (T === 'puffs') for (const sd of [-1, 1]) P('ball', sd * 0.19, 1.8, -0.04, 0.2, 0.2, 0.2, hair);
+    else if (T === 'cap') { P('ball', 0, 1.72, 0, 0.37, 0.2, 0.37, col); P('box', 0, 1.69, 0.22, 0.26, 0.03, 0.2, col); }
+  } else if (T === 'fox' || T === 'cat') {
+    for (const sd of [-1, 1]) P('cone', sd * 0.12, 1.84, 0, 0.14, T === 'fox' ? 0.24 : 0.18, 0.1, skin);
+    P('ball', 0, 1.54, 0.15, 0.17, 0.12, 0.14, mz); P('ball', 0, 1.56, 0.22, 0.05, 0.04, 0.04, eye);
+    P('ball', 0, 0.98, -0.3, T === 'fox' ? 0.17 : 0.09, T === 'fox' ? 0.17 : 0.09, 0.42, skin); P('ball', 0, 1.0, -0.5, T === 'fox' ? 0.13 : 0.08, T === 'fox' ? 0.13 : 0.08, 0.14, T === 'fox' ? mz : skin);
+  } else if (T === 'bear') {
+    for (const sd of [-1, 1]) { P('ball', sd * 0.15, 1.8, 0, 0.13, 0.13, 0.08, er); P('ball', sd * 0.075, 1.62, 0.14, 0.1, 0.12, 0.05, er); }
+    P('ball', 0, 1.54, 0.15, 0.13, 0.1, 0.1, mz); P('ball', 0, 1.56, 0.2, 0.045, 0.035, 0.03, eye); eye = [1, 1, 1]; ez = 0.165;
+  } else if (T === 'rabbit') {
+    for (const sd of [-1, 1]) P('ball', sd * 0.09, 1.96, -0.02, 0.09, 0.4, 0.07, skin);
+    P('ball', 0, 1.54, 0.15, 0.13, 0.1, 0.1, mz); P('ball', 0, 0.9, -0.18, 0.14, 0.14, 0.14, mz);
+  } else if (T === 'frog') {
+    for (const sd of [-1, 1]) { P('ball', sd * 0.11, 1.79, 0.07, 0.14, 0.14, 0.14, skin); P('ball', sd * 0.11, 1.8, 0.12, 0.08, 0.09, 0.05, [1, 1, 1]); }
+    ex = 0.11; ey = 1.8; ez = 0.15;
+  } else if (T === 'robot') {
+    P('drum', 0, 1.82, 0, 0.03, 0.12, 0.03, [0.5, 0.53, 0.6]); { const q = at(0, 1.91, 0); obM('ball', 5, q[0], q[1], q[2], 0.08, 0.08, 0.08, er, O); }
+    P('box', 0, 1.6, 0.155, 0.28, 0.18, 0.03, mz); eye = er; ez = 0.175;
+  }
+  for (const sd of [-1, 1]) P('ball', sd * ex, ey, ez, 0.05, 0.065, 0.04, eye);
   if (wing) for (const sd of [-1, 1]) { const q = at(sd * 0.3, 1.2, -0.22); obM('ball', 5, q[0], q[1], q[2], 0.5, 0.2 + 0.08 * Math.sin(ph * 2 + 1), 0.08, [1, 1, 1], { yaw: a.yaw + sd * 0.5, a: 0.85 }); }
 }
 const OB_N = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
@@ -499,8 +522,8 @@ function obDraw(r, ctx, W, H, now) {
         glow.push(['ball', it.x, it.y, it.z, 0.1, 2.3, 1.9, [0.55, 0.35, 1], 0.5 + 0.12 * Math.sin(T * 3)]); glow.push(['ball', it.x, it.y, it.z, 0.14, 1.4 + 0.2 * Math.cos(T * 2.4), 1.1 + 0.2 * Math.sin(T * 2), [0.9, 0.85, 1], 0.4]);
       }
     }
-    for (const o of ghosts) obFigure(o.at, obRGB(pcol(o.pi)));
-    if (c.p && c.p.dead <= 0) obFigure(c.p, obRGB(pcol(c.me)), 1, (c.p.wing || 0) > t);
+    for (const o of ghosts) obFigure(o.at, obRGB(pcol(o.pi)), 1, false, charBy((seatOf(S.r.players[o.pi]) || {}).ch));
+    if (c.p && c.p.dead <= 0) obFigure(c.p, obRGB(pcol(c.me)), 1, (c.p.wing || 0) > t, charBy((seatOf(S.r.players[c.me]) || {}).ch));
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (const [b, col, al] of fade) obM('box', 9, b.x, b.y, b.z, b.w, b.h * 0.5, b.d, col, { a: Math.max(0, Math.min(1, al)) });
     for (const b of hid) {                                             // the hidden bridge: a shimmer from afar, a crystal step up close
