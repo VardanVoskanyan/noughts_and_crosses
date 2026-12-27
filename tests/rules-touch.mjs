@@ -134,26 +134,29 @@ for (const [vn, w, h] of VIEWS) {
   /* ---- Circuit ---- */
   if (want('circuit')) {
     await start('circuit');
-    const L = await mid('#ctBtns [data-in="left"]'), Rt = await mid('#ctBtns [data-in="right"]'), B = await mid('#ctBtns [data-in="brake"]'), Bo = await mid('#ctBtns [data-in="boost"]');
-    say(!!L && !!Rt && !!B && !!Bo, `${vn}, circuit: steering, Brake and Boost are on the screen`);
+    const cvB = await mid('#live'), L = cvB && { x: cvB.l + cvB.w * 0.3, y: cvB.t + cvB.h * 0.62 }, Rt = L, arrows = await mid('#ctBtns [data-in="left"]'), B = await mid('#ctBtns [data-in="brake"]'), Bo = await mid('#ctBtns [data-in="boost"]');
+    say(!!L && !arrows && !!B && !!Bo, `${vn}, circuit: the picture is the wheel (no arrow buttons), Brake and Boost are on the screen`);
     if (L && Rt && B && Bo) {
-      say(L.x < w / 2 && Rt.x < w / 2 && B.x > w / 2 && Bo.x > w / 2, `${vn}, circuit: steering is under the left thumb, Brake and Boost under the right`);
+      say(B.x > w / 2 && Bo.x > w / 2, `${vn}, circuit: Brake and Boost are under the right thumb`);
       await page.evaluate(() => Object.assign(CT.car, ctNewCar(CT.T, 0, ctCar)));
       await sleep(700);
       const v1 = await page.evaluate(() => Math.hypot(CT.car.vx, CT.car.vy));
       say(v1 > 40, `${vn}, circuit: the car pulls away by itself`, `speed ${Math.round(v1)}`);
-      const a0 = await page.evaluate(() => CT.car.a); await down(1, L.x, L.y); await sleep(250); const a1 = await page.evaluate(() => CT.car.a); await allUp();
-      await down(1, Rt.x, Rt.y); await sleep(250); const a2 = await page.evaluate(() => CT.car.a); await allUp();
-      say(a1 < a0 && a2 > a1, `${vn}, circuit: the two arrows steer left and right`);
+      const a0 = await page.evaluate(() => CT.car.a); await down(1, L.x, L.y); await move(1, L.x - 80, L.y); await sleep(300); const a1 = await page.evaluate(() => CT.car.a);
+      await move(1, L.x + 80, L.y); await sleep(500); const a2 = await page.evaluate(() => CT.car.a); const wv = await page.evaluate(() => ctWheel.v); await allUp();
+      say(a1 < a0 && a2 > a1 && wv > 0.9, `${vn}, circuit: sliding a thumb on the picture steers left and right`, `angles ${a0.toFixed(2)} ${a1.toFixed(2)} ${a2.toFixed(2)}, wheel ${wv}`);
+      say(await page.evaluate(() => ctWheel.id === null && ctWheel.v === 0), `${vn}, circuit: the wheel centres when the thumb lifts`);
       await down(1, B.x, B.y); await sleep(900); const v2 = await page.evaluate(() => { const c = CT.car; return c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a); }); await allUp();
       say(v2 < v1 * 0.5, `${vn}, circuit: Brake slows the car`, `from ${Math.round(v1)} to ${Math.round(v2)}`);
       // play it: drive the way Milo decides, but through the on-screen buttons only
       await page.evaluate(() => Object.assign(CT.car, ctNewCar(CT.T, 0, ctCar), { hit: 0 }));
-      const held = {}, at = { left: L, right: Rt, brake: B, boost: Bo }, ids = { left: 1, right: 2, brake: 3, boost: 4 };
+      const held = {}, at = { brake: B, boost: Bo }, ids = { brake: 3, boost: 4 };
+      let turn = 0; await down(1, L.x, L.y);                 // one thumb stays on the picture as the wheel
       let off = 0, n = 0, laps0 = await page.evaluate(() => CT.car.lap), prog = 0, last = await page.evaluate(() => CT.car.i);
       for (const t0 = Date.now(); Date.now() - t0 < 22000;) {
         const s = await page.evaluate(() => ({ want: ctBotInput(CT.car, CT.T), on: CT.car.on, i: CT.car.i, n: CT.T.n }));
-        for (const key of ['left', 'right', 'brake', 'boost']) if (!!s.want[key] !== !!held[key]) { if (s.want[key]) await down(ids[key], at[key].x, at[key].y); else await up(ids[key]); held[key] = !!s.want[key]; }
+        const dir = (s.want.right ? 1 : 0) - (s.want.left ? 1 : 0); if (dir !== turn) { await move(1, L.x + dir * 80, L.y); turn = dir; }
+        for (const key of ['brake', 'boost']) if (!!s.want[key] !== !!held[key]) { if (s.want[key]) await down(ids[key], at[key].x, at[key].y); else await up(ids[key]); held[key] = !!s.want[key]; }
         n++; if (!s.on) off++;
         prog += ((s.i - last) % s.n + s.n) % s.n > s.n / 2 ? 0 : ((s.i - last) % s.n + s.n) % s.n; last = s.i;
         await sleep(10);

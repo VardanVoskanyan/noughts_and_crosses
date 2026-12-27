@@ -276,15 +276,16 @@ function obCube(x, y, z, w, h, d, col, yaw, alpha, edge) {
 function obFigure(a, col, alpha) {
   const s = Math.sin(a.yaw), c = Math.cos(a.yaw), sw = Math.sin(a.run * 2.4) * 0.32, y = a.y - OB_HH, dark = col.map(v => v * 0.55), skin = [0.98, 0.86, 0.68];
   const part = (ox, oy, oz, w, h, d, k) => obCube(a.x + ox * c + oz * s, y + oy, a.z + oz * c - ox * s, w, h, d, k, a.yaw, alpha);
-  part(-0.17, 0.3, sw, 0.26, 0.6, 0.28, dark); part(0.17, 0.3, -sw, 0.26, 0.6, 0.28, dark);
-  part(0, 0.9, 0, 0.66, 0.62, 0.36, col);
-  part(-0.45, 0.92, -sw, 0.2, 0.56, 0.24, col); part(0.45, 0.92, sw, 0.2, 0.56, 0.24, col);
-  part(0, 1.42, 0, 0.44, 0.4, 0.42, skin); part(0, 1.66, 0, 0.5, 0.12, 0.48, dark); part(0, 1.6, -0.2, 0.5, 0.2, 0.1, dark);
-  const ink = [0.12, 0.13, 0.2], sole = [0.96, 0.96, 0.98];
-  part(-0.1, 1.46, 0.215, 0.07, 0.09, 0.02, ink); part(0.1, 1.46, 0.215, 0.07, 0.09, 0.02, ink);                 // eyes
-  part(-0.45, 0.58, -sw, 0.2, 0.14, 0.24, skin); part(0.45, 0.58, sw, 0.2, 0.14, 0.24, skin);                    // hands
-  part(-0.17, 0.05, sw + 0.04, 0.28, 0.12, 0.36, sole); part(0.17, 0.05, -sw + 0.04, 0.28, 0.12, 0.36, sole);    // shoes
-  part(0, 0.95, -0.26, 0.44, 0.46, 0.18, dark);                                                                 // pack
+  const ink = [0.12, 0.13, 0.2], sole = [0.96, 0.96, 0.98], bob = Math.abs(Math.sin(a.run * 2.4)) * 0.04;
+  part(-0.11, 0.36, sw, 0.16, 0.6, 0.18, dark); part(0.11, 0.36, -sw, 0.16, 0.6, 0.18, dark);                    // legs
+  part(-0.11, 0.05, sw + 0.05, 0.17, 0.1, 0.28, sole); part(0.11, 0.05, -sw + 0.05, 0.17, 0.1, 0.28, sole);      // shoes
+  part(0, 0.96 + bob, 0, 0.4, 0.6, 0.23, col);                                                                  // body
+  part(-0.27, 0.98 + bob, -sw * 0.8, 0.12, 0.5, 0.14, col); part(0.27, 0.98 + bob, sw * 0.8, 0.12, 0.5, 0.14, col);
+  part(-0.27, 0.68 + bob, -sw * 1.1, 0.11, 0.1, 0.13, skin); part(0.27, 0.68 + bob, sw * 1.1, 0.11, 0.1, 0.13, skin);   // hands
+  part(0, 1.3 + bob, 0, 0.13, 0.08, 0.13, skin);                                                                // neck
+  part(0, 1.49 + bob, 0, 0.3, 0.3, 0.3, skin); part(0, 1.67 + bob, -0.01, 0.34, 0.1, 0.34, dark); part(0, 1.57 + bob, -0.15, 0.34, 0.2, 0.07, dark);
+  part(-0.07, 1.51 + bob, 0.155, 0.05, 0.07, 0.02, ink); part(0.07, 1.51 + bob, 0.155, 0.05, 0.07, 0.02, ink);   // eyes
+  part(0, 1.0 + bob, -0.17, 0.28, 0.36, 0.12, dark);                                                            // pack
 }
 const OB_THEMES = [
   { low: [0.82, 0.92, 0.99], high: [0.32, 0.6, 0.93], sea: [0.28, 0.56, 0.78], tint: [1, 1, 1], sun: [1, 0.98, 0.82], cloud: [1, 1, 1] },
@@ -366,7 +367,7 @@ function obDraw(r, ctx, W, H, now) {
       if (!a) continue;
       let top = -1e9;
       for (const b of C.boxes) if (obSolid(b, t) && Math.abs(a.x - b.x) < b.w / 2 + 0.2 && Math.abs(a.z - b.z) < b.d / 2 + 0.2 && b.y + b.h / 2 <= a.y - OB_HH + 0.3) top = Math.max(top, b.y + b.h / 2);
-      if (top > -1e8) { const k = Math.max(0.35, 1 - (a.y - OB_HH - top) / 9); obCube(a.x, top + 0.02, a.z, 0.95 * k, 0.02, 0.95 * k, [0, 0, 0], 0, 0.38); }
+      if (top > -1e8) { const k = Math.max(0.35, 1 - (a.y - OB_HH - top) / 9); obCube(a.x, top + 0.02, a.z, 0.6 * k, 0.02, 0.6 * k, [0, 0, 0], 0, 0.38); }
     }
   } else liveText(ctx, 'This browser cannot draw 3D (WebGL is off).', W / 2, H / 2, 15, LC.ink);
 

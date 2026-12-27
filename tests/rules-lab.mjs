@@ -58,7 +58,7 @@ const only = (process.env.ONLY || '').split(',').filter(Boolean);
       let taps = 0;
       for (let k = 0; k < 14 && !(await p.evaluate(() => S.r.over)); k++) {
         if (await p.evaluate(() => isActive(S.r, me))) {
-          const q = await p.evaluate(() => { const bs = [...document.querySelectorAll('#labPanel button')].filter(e => !e.disabled && e.getClientRects().length); if (!bs.length) return null; const r = bs[Math.floor(Math.random() * bs.length)].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+          const q = await p.evaluate(() => { const bs = [...document.querySelectorAll('#labPanel button')].filter(e => !e.disabled && e.getClientRects().length); if (!bs.length) { const cv = document.querySelector('#labPanel canvas'); if (!cv) return null; const c = cv.getBoundingClientRect(); return [c.left + c.width * (0.15 + Math.random() * 0.7), c.top + c.height * 0.8]; } const r = bs[Math.floor(Math.random() * bs.length)].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
           if (q) { if (v.touch) await p.touchscreen.tap(q[0], q[1]); else await p.mouse.click(q[0], q[1]); taps++; }
         }
         await p.waitForTimeout(330);

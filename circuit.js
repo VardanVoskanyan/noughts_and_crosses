@@ -19,6 +19,7 @@ let CT = null, ctCar = 'even';
 const CT_TURF = '#9bcb7c';
 const ctTracks = {};
 const ctIn = { left: false, right: false, gas: false, brake: false, boost: false };
+const ctWheel = { id: null, ox: 0, oy: 0, v: 0, r: 70 };   // the steering wheel under a thumb: v runs from -1 (full left) to 1
 
 // The centre line as evenly spaced points, with how sharply it bends at each one.
 function ctTrack(id) {
@@ -126,6 +127,7 @@ function ctReset(r, fresh) {
   const T = ctTrack(r.track), now = performance.now(), mine = r.players.indexOf(me);
   CT = { key: liveKey(r), T, t0: fresh ? now + COUNT_MS : now - 1e5, said: 4, me: mine, ctl: fresh && mine >= 0, car: mine >= 0 ? ctNewCar(T, mine, ctCar) : null,
          steps: 0, done: false, fin: 0, laps: [], lapAt: 0, last: 0, acc: 0, sent: 0, gh: {}, bot: null, botSteps: 0 };
+  ctWheel.id = null; ctWheel.v = 0;
   const bi = r.players.indexOf(BOT_ID);
   if (fresh && isHost && soloMode && bi >= 0) CT.bot = ctNewCar(T, bi, 'even');
 }
@@ -155,12 +157,13 @@ function ctTick(r, now) {
     if (c.ctl && c.car && !c.done) {
       c.steps++;
       if (touch) {
-        const k = c.car, tgt = (ctIn.right ? 1 : 0) - (ctIn.left ? 1 : 0), cur = c.st || 0;
-        if (tgt && Math.sign(cur) !== tgt) c.st = tgt * 0.4;                    // a tap is a nudge, a hold is full lock
+        const k = c.car, wheel = ctWheel.id !== null, tgt = wheel ? ctWheel.v : (ctIn.right ? 1 : 0) - (ctIn.left ? 1 : 0), cur = c.st || 0;
+        if (wheel) c.st = cur + (tgt - cur) * 0.2;                              // the wheel: as much lock as the thumb has moved
+        else if (tgt && Math.sign(cur) !== tgt) c.st = tgt * 0.4;               // a tap is a nudge, a hold is full lock
         else { const rate = (tgt ? 4.5 : 10) * CT_DT; c.st = cur + Math.max(-rate, Math.min(rate, tgt - cur)); }
         const v = Math.hypot(k.vx, k.vy), lim = ctWant(k, c.T) * 0.94, ahead = c.T.pts[(k.i + 9 + Math.round(v / 40)) % c.T.n];
         let aim = Math.atan2(ahead.y - k.y, ahead.x - k.x) - k.a; while (aim > Math.PI) aim -= 2 * Math.PI; while (aim < -Math.PI) aim += 2 * Math.PI;
-        const help = Math.max(-1, Math.min(1, aim * 2.4)) * (tgt ? 0.45 : k.on ? 0.8 : 1);   // the car leans towards the road by itself; thumbs do the rest
+        const help = Math.max(-1, Math.min(1, aim * 2.4)) * (Math.abs(tgt) > 0.1 ? 0.4 : k.on ? 0.8 : 1);   // the car leans towards the road by itself; thumbs do the rest
         inp = { ...inp, steer: Math.max(-1, Math.min(1, c.st + help)), gas: !ctIn.brake && v < lim, brake: ctIn.brake || v > lim + 26 };
       }
       if (ctStep(c.car, inp, c.T, others)) {
@@ -283,6 +286,18 @@ function ctDraw(r, ctx, W, H, now) {
     if (k.slip) liveText(ctx, 'Slipstream', W / 2, note, 13, LC.near);
     else if (!k.on && !c.done) liveText(ctx, 'Off the track', W / 2, chase ? cy + 34 * s + 8 : note, 13, LC.warn);
   }
+  if (chase && c.ctl && !c.done && !r.over) {                           // the steering wheel: it waits in the corner, and comes to wherever the thumb lands
+    const on = ctWheel.id !== null, R = Math.max(44, Math.min(62, Math.min(W, H) * 0.15)), ox = on ? ctWheel.ox : 26 + R, oy = on ? ctWheel.oy : H - 30 - R, a = (on ? ctWheel.v : 0) * 1.5;
+    ctWheel.r = R * 1.25;
+    ctx.save(); ctx.translate(ox, oy); ctx.rotate(a); ctx.globalAlpha = on ? 0.85 : 0.55; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = R * 0.3; ctx.beginPath(); ctx.arc(0, 0, R * 0.84, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#1b1d2e'; ctx.lineWidth = R * 0.2; ctx.beginPath(); ctx.arc(0, 0, R * 0.84, 0, 7); ctx.stroke();
+    ctx.lineWidth = R * 0.16; for (const q of [Math.PI, 0, Math.PI / 2]) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(q) * R * 0.8, Math.sin(q) * R * 0.8); ctx.stroke(); }
+    ctx.fillStyle = '#1b1d2e'; ctx.beginPath(); ctx.arc(0, 0, R * 0.26, 0, 7); ctx.fill();
+    ctx.fillStyle = pcol(c.me); ctx.fillRect(-R * 0.07, -R * 0.94, R * 0.14, R * 0.2);
+    ctx.restore();
+    if (!on && c.steps < 120 * 6) { ctx.save(); ctx.globalAlpha = 0.8; ctx.fillStyle = '#fff'; for (const s of [-1, 1]) { const x = ox + s * (R + 16); ctx.beginPath(); ctx.moveTo(x + s * 9, oy); ctx.lineTo(x - s * 5, oy - 9); ctx.lineTo(x - s * 5, oy + 9); ctx.fill(); } ctx.restore(); }
+  }
   if (c.done && !r.over) liveText(ctx, `Finished · ${secs(c.fin)}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink);
   liveCount(ctx, c, W, H, now);
 }
@@ -292,7 +307,7 @@ function ctStatus(r) {
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));
   const times = order.map(p => `${who(p)} ${r.fin[p] === undefined ? (r.over ? 'did not finish' : 'still racing') : secs(r.fin[p])}`).join(' · ');
   if (r.over) return overSt(r, times, 'race', 'Race again');
-  const hint = coarse() ? 'The car drives itself and slows for the bends. Steer with your left thumb; Boost on the straights.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
+  const hint = coarse() ? 'Put a thumb on the picture and slide it left and right: that is your steering wheel. The car drives itself and slows for the bends.' : 'Arrows or WASD to drive, Space to boost. Brake before the bends.';
   if (r.phase === 'count') return { status: 'Pick your car and get ready…', detail: playing ? hint : '', tone: playing ? 'mine' : '' };
   if (playing && r.fin[me] !== undefined) return { status: `You finished in ${secs(r.fin[me])}`, detail: times, tone: 'good' };
   if (r.dl) return { status: `${listNames(order.filter(p => r.fin[p] !== undefined))} finished: ${dlLeft(r)} seconds left`, detail: times, tone: playing ? 'mine' : '' };
@@ -330,6 +345,19 @@ function ctButtons(r) {
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
+  const cv = $('live');                                                 // the wheel: any thumb on the picture, slid sideways
+  cv.addEventListener('pointerdown', e => {
+    if (!live() || e.pointerType === 'mouse' || !CT || !CT.car || !CT.ctl || ctWheel.id !== null) return;
+    const box = cv.getBoundingClientRect();
+    ctWheel.id = e.pointerId; ctWheel.ox = e.clientX - box.left; ctWheel.oy = e.clientY - box.top; ctWheel.v = 0;
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerId !== ctWheel.id) return;
+    const box = cv.getBoundingClientRect(), v = (e.clientX - box.left - ctWheel.ox) / ctWheel.r;
+    ctWheel.v = Math.abs(v) < 0.06 ? 0 : Math.max(-1, Math.min(1, v));
+  });
+  for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => { if (e.pointerId === ctWheel.id) { ctWheel.id = null; ctWheel.v = 0; } });
   $('ctCars').addEventListener('click', e => {
     const b = e.target.closest('button'), r = S && S.r;
     if (!b || !r || r.kind !== 'circuit' || r.phase !== 'count' || !CT || !CT.car) return;

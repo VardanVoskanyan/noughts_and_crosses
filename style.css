@@ -1796,3 +1796,6 @@ body.liveplay #livePanel { touch-action: none; user-select: none; -webkit-user-s
   body.labon #arena { grid-area: 1 / 2 / 4 / 3; height: 100%; min-height: 0; margin: 0; }
 }
 @media (pointer: coarse) and (orientation: portrait) { #livePanel.over .pad { --b: clamp(64px, 19vw, 96px); } #livePanel.over [data-in="boost"] { width: var(--b); height: var(--b); } }
+
+/* Circuit on a touch screen: the picture is the steering wheel, so the two arrow buttons go */
+@media (pointer: coarse) { #ctBtns [data-in="left"], #ctBtns [data-in="right"] { display: none !important; } }
