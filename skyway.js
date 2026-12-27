@@ -12,8 +12,8 @@ const obCam = { yaw: 0, pitch: 0.42 };
 
 /* ---------- the course ---------- */
 // The same seed builds the same course on every screen. Boxes are { x, y, z (centre), w, h, d, type, mv }.
-function obCourse(seed, sections) {
-  const key = seed + ':' + sections;
+function obCourse(seed, sections, adv) {
+  const key = seed + ':' + sections + (adv ? ':a' : '');
   if (obCourses[key]) return obCourses[key];
   let a = seed >>> 0;
   const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -79,6 +79,27 @@ function obCourse(seed, sections) {
     cx += Math.max(-6, Math.min(6, -cx * 0.5));   // drift back towards the middle
     checks.push(plat(2.6, 0, 0, 6, 5, sec === sections ? 'finish' : 'check'));
   }
+  const items = [], secrets = [];
+  if (adv) {                                      // from a random stream of its own, so the course itself is the one Classic would build
+    let e = (seed ^ 0x51ed270b) >>> 0;
+    const er = () => { e = (e + 0x6D2B79F5) >>> 0; let t = e; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (const b of boxes) if (b.type === 'solid' && !b.mv && er() < 0.45) items.push({ type: 'gem', x: b.x, y: b.y + b.h / 2 + 1.25, z: b.z });
+    for (const k of [...new Set([1, Math.round(sections * 0.55)])]) { const b = checks[k]; if (b && k < sections) items.push({ type: 'feather', x: b.x + 1.9, y: b.y + b.h / 2 + 1.2, z: b.z }); }
+    const ks = [1 + Math.floor(er() * Math.max(1, Math.floor((sections - 2) / 2)))];
+    if (ks[0] + 2 <= sections - 2) ks.push(ks[0] + 2 + Math.floor(er() * (sections - 3 - ks[0])));
+    for (const k of ks) {                         // a bridge you cannot see until you are close, out to an island with a way through
+      if (k > sections - 2) continue;
+      const b = checks[k], s = er() < 0.5 ? -1 : 1, top = b.y + b.h / 2;
+      sec = k; kindNow = 'secret';
+      let x = b.x + s * (b.w / 2);
+      for (let j = 0; j < 3; j++) { x += s * (2.5 + 1); const g = box(x, top + 0.45 * (j + 1), b.z + (j === 1 ? 1.1 : -0.5), 2, 0.5, 2, 'ghost'); x += s; items.push({ type: 'gem', x: g.x, y: g.y + 1.5, z: g.z }); }
+      x += s * (2.4 + 2.6);
+      const isle = box(x, top + 1.8, b.z, 5.2, 1, 5.2, 'solid');
+      items.push({ type: 'portal', x: x + s * 0.9, y: top + 1.8 + 1.35, z: b.z, to: k + 1 });
+      secrets.push({ k, s, x, z: b.z, y: top, from: b.x + s * (b.w / 2) });
+    }
+    kindNow = '';
+  }
   boxes.forEach((b, i) => { b.i = i; b.bx = b.x; b.by = b.y; b.bz = b.z; });
   let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
   // scenery: islands with trees off to the sides and clouds, from a random stream of its own so the course itself is the same as ever
@@ -86,9 +107,9 @@ function obCourse(seed, sections) {
   const dr = () => { d = (d + 0x6D2B79F5) >>> 0; let t = d; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, D = (lo, hi) => lo + dr() * (hi - lo);
   const yAt = z => { let best = boxes[0]; for (const b of boxes) if (Math.abs(b.z - z) < Math.abs(best.z - z)) best = b; return best.y; };
   const isles = [], clouds = [];
-  for (let z = -24; z < cz + 60; z += D(8, 13)) { const s = dr() < 0.5 ? -1 : 1, w = D(4, 9); isles.push({ x: s * D(14, 30), y: yAt(z) + D(-10, 2.5), z, w, d: D(4, 9), trees: Array.from({ length: Math.floor(D(0, 3)) }, () => [D(-0.3, 0.3) * w, D(-0.3, 0.3) * w, D(0.8, 1.25)]) }); }
+  for (let z = -24; z < cz + 60; z += D(8, 13)) { const s = dr() < 0.5 ? -1 : 1, w = D(4, 9); if (secrets.some(q => q.s === s && Math.abs(q.z - z) < 12)) { dr(); dr(); dr(); dr(); continue; } isles.push({ x: s * D(14, 30), y: yAt(z) + D(-10, 2.5), z, w, d: D(4, 9), trees: Array.from({ length: Math.floor(D(0, 3)) }, () => [D(-0.3, 0.3) * w, D(-0.3, 0.3) * w, D(0.8, 1.25)]) }); }
   for (let z = -40; z < cz + 110; z += D(5, 9)) clouds.push({ x: D(-46, 46), y: yAt(z) + (dr() < 0.55 ? D(7, 20) : D(-16, -7)), z, w: D(5, 12), sp: D(0.15, 0.5) });
-  return obCourses[key] = { boxes, spins, path, len, checks: checks.map(b => b.i), zEnd: cz, minY: Math.min(...boxes.map(b => b.y)) - 14, isles, clouds, theme: (seed >>> 0) % 3 };
+  return obCourses[key] = { boxes, spins, path, len, checks: checks.map(b => b.i), zEnd: cz, minY: Math.min(...boxes.map(b => b.y)) - 14, isles, clouds, theme: (seed >>> 0) % 3, items, secrets, adv: !!adv };
 }
 // Where everything that moves is at time t (seconds since the start).
 function obPlace(C, t) {
@@ -132,7 +153,9 @@ function obStep(p, inp, C, t) {
   p.coy = p.ground >= 0 ? 0.11 : Math.max(0, p.coy - dt);
   p.buf = inp.jump ? 0.13 : Math.max(0, p.buf - dt);
   inp.jump = false;
+  if (p.ground >= 0) p.dj = false;
   if (p.buf > 0 && p.coy > 0 && p.stun <= 0) { p.vy = OB_JUMP; p.buf = 0; p.coy = 0; p.ground = -1; p.jumped = true; p.rising = true; }
+  else if (p.buf > 0 && p.ground < 0 && !p.dj && (p.wing || 0) > t && p.stun <= 0) { p.vy = OB_JUMP * 0.95; p.buf = 0; p.dj = true; p.jumped = true; p.rising = true; p.puff = t; }
   if (p.rising && (p.vy <= 0 || p.ground >= 0)) p.rising = false;
   if (p.rising && !inp.hold && p.vy > 7.5) { p.vy = 7.5; p.rising = false; }   // letting go early makes a shorter hop, but a quick tap still clears an ordinary gap
   p.vy = Math.max(-30, p.vy - OB_G * dt);
@@ -172,6 +195,16 @@ function obStep(p, inp, C, t) {
       }
     }
   }
+  if (C.items) for (const it of C.items) {        // things to pick up, and the ways through
+    if (Math.abs(it.z - p.z) > 2.5) continue;
+    if (it.type === 'feather' && it.got && t > it.got + 12) it.got = 0;
+    if (it.got) continue;
+    const dx = it.x - p.x, dy = it.y - p.y, dz = it.z - p.z;
+    if (dx * dx + dy * dy * 0.45 + dz * dz > 1.5) continue;
+    if (it.type === 'gem') { it.got = t || 0.01; p.gems = (p.gems || 0) + 1; p.gemmed = true; }
+    else if (it.type === 'feather') { it.got = t || 0.01; p.wing = t + 10; p.feathered = true; }
+    else if (it.type === 'portal') { const s = obSpawn(C, it.to); p.x = s.x; p.y = s.y + 0.6; p.z = s.z - 0.8; p.vx = p.vz = 0; p.vy = 3; p.ground = -1; if (it.to > p.cp) { p.cp = it.to; } p.warped = true; }
+  }
   let died = p.y < C.minY;
   for (const b of C.boxes) if (b.type === 'lava' && Math.abs(b.z - p.z) < b.d / 2 + 2 && obHit(p, b, -0.08)) died = true;
   if (died) { p.dead = 0.7; p.falls++; p.fell = true; if (p.from === p.cp) p.same = (p.same || 0) + 1; else { p.from = p.cp; p.same = 1; } }
@@ -180,8 +213,9 @@ function obStep(p, inp, C, t) {
 
 /* ---------- this browser's race ---------- */
 function obReset(r, fresh) {
-  const C = obCourse(r.seed, r.n), now = performance.now(), mine = r.players.indexOf(me);
+  const C = obCourse(r.seed, r.n, r.adv), now = performance.now(), mine = r.players.indexOf(me);
   for (const b of C.boxes) b.gone = -1;
+  for (const it of C.items) it.got = 0;
   OB = { key: liveKey(r), C, t0: fresh ? now + COUNT_MS : now - 1e5, said: 4, me: mine, ctl: fresh && mine >= 0, p: mine >= 0 ? obNewRunner(C, mine) : null,
          steps: 0, done: false, fin: 0, last: 0, acc: 0, sent: 0, gh: {}, bot: null, cam: null, note: null };
   obCam.yaw = 0; obCam.pitch = 0.42;
@@ -228,11 +262,14 @@ function obTick(r, now) {
     if (c.p && c.ctl && !c.done) {
       obInput();
       const p = c.p;
-      if (obStep(p, obIn, c.C, t) === 'fin') { c.done = true; c.fin = Math.round(t * 1000); obEmit({ t: 'lv', a: 'fin', ms: c.fin }); beep([659, 784, 1047], 0.09); }
+      if (obStep(p, obIn, c.C, t) === 'fin') { c.done = true; c.fin = Math.max(1000, Math.round(t * 1000) - (p.gems || 0) * 500); obEmit({ t: 'lv', a: 'fin', ms: c.fin }); beep([659, 784, 1047], 0.09); }
       if (p.jumped) beep([520], 0.04); if (p.bounced) beep([392, 784], 0.06); if (p.knocked) beep([180], 0.08); if (p.fell) beep([220, 150], 0.1);
       if (p.checked && !c.done) { beep([784, 988], 0.07); c.note = { text: `Checkpoint ${p.cp} of ${r.n}`, t: now }; }
+      if (p.gemmed) beep([1319, 1760], 0.05);
+      if (p.feathered) { beep([880, 1175, 1568], 0.07); c.note = { text: 'Feather! Jump again in mid-air', t: now }; }
+      if (p.warped) { beep([523, 784, 1047, 1568], 0.08); c.note = { text: 'A secret way through!', t: now }; }
       if (p.lifted) { beep([523, 659], 0.07); c.note = { text: 'Carried on to the next checkpoint', t: now }; }
-      p.jumped = p.bounced = p.knocked = p.fell = p.checked = p.landed = p.lifted = false;
+      p.jumped = p.bounced = p.knocked = p.fell = p.checked = p.landed = p.lifted = p.gemmed = p.feathered = p.warped = false;
     } else obPlace(c.C, t);
     if (c.bot && r.fin[BOT_ID] === undefined) { c.bot.d += c.bot.pace * OB_DT; if (c.bot.d >= c.C.len) { r.fin[BOT_ID] = Math.round(t * 1000); push(); raceCheckEnd(r); } }
   }
@@ -243,56 +280,119 @@ function obTick(r, now) {
 
 /* ---------- drawing ---------- */
 const GLS = { gl: null, w: 0, h: 0 };
+// One buffer holds four shapes, each one unit across: a box, a ball, a drum and a cone. Everything in the world is these, stretched.
 function obGL() {
   if (GLS.gl !== null) return GLS.gl;
   const cv = $('gl'), gl = cv.getContext('webgl', { antialias: true, alpha: false });
   if (!gl) { GLS.gl = false; return false; }
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
   const pr = gl.createProgram();
-  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 aP; attribute vec3 aN; uniform mat4 uVP; uniform vec3 uPos, uSize; uniform float uYaw; varying vec3 vN; varying float vD; varying vec3 vL;
-    void main() { float c = cos(uYaw), s = sin(uYaw); vec3 q = aP * uSize; vec3 w = vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s) + uPos;
-      vN = vec3(aN.x * c + aN.z * s, aN.y, aN.z * c - aN.x * s); vL = aP; gl_Position = uVP * vec4(w, 1.0); vD = gl_Position.w; }`));
-  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vN; varying float vD; varying vec3 vL; uniform vec3 uCol, uFog; uniform float uA, uEdge;
-    void main() { float l = 0.58 + 0.42 * max(dot(normalize(vN), normalize(vec3(0.35, 0.85, -0.4))), 0.0);
-      vec3 a = abs(vL); float e = max(max(min(a.x, a.y), min(a.y, a.z)), min(a.x, a.z)); l *= 1.0 - uEdge * smoothstep(0.44, 0.5, e) * 0.22; l *= 1.0 - uEdge * 0.2 * (0.5 - vL.y) * (1.0 - abs(normalize(vN).y));
-      float f = clamp((vD - 30.0) / 85.0, 0.0, 1.0); gl_FragColor = vec4(mix(uCol * l, uFog, f), uA); }`));
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 aP; attribute vec3 aN; uniform mat4 uVP; uniform vec3 uPos, uSize; uniform float uYaw, uTilt, uPivot;
+    varying vec3 vN; varying vec3 vL; varying vec3 vW; varying float vD;
+    void main() { vec3 q = aP * uSize; q.y -= uPivot * uSize.y; vec3 n = aN / max(abs(uSize), vec3(0.0001)) * sign(uSize + vec3(0.00001));
+      float ct = cos(uTilt), st = sin(uTilt); q = vec3(q.x, q.y * ct - q.z * st, q.y * st + q.z * ct); n = vec3(n.x, n.y * ct - n.z * st, n.y * st + n.z * ct);
+      float c = cos(uYaw), s = sin(uYaw); vec3 w = vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s) + uPos;
+      vN = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s); vL = aP; vW = w; gl_Position = uVP * vec4(w, 1.0); vD = gl_Position.w; }`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying vec3 vN; varying vec3 vL; varying vec3 vW; varying float vD;
+    uniform vec3 uCol, uCol2, uFog, uSun, uSunCol, uAmb, uEye, uSky; uniform float uA, uMat, uTime, uLip, uHz, uStar, uAsp; uniform vec2 uSunScr;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+    void main() {
+      if (uMat > 5.5 && uMat < 6.5) {                                  // the sky: horizon colour rising to the colour overhead, a sun or moon with a glow, stars at night
+        float y = clamp((vL.y - uHz) / (0.5 - uHz + 0.001), 0.0, 1.0); vec3 c = mix(uFog, uSky, pow(y, 0.65));
+        float d = distance(vec2(vL.x * uAsp, vL.y), vec2(uSunScr.x * uAsp, uSunScr.y));
+        c += uSunCol * (smoothstep(0.045, 0.038, d) * 0.9 + 0.3 * exp(-d * 7.0) + 0.12 * exp(-d * 2.2));
+        c += uStar * y * step(0.9965, h(floor(gl_FragCoord.xy / 2.0))) * (0.6 + 0.4 * sin(uTime * 2.0 + gl_FragCoord.x));
+        float band = vn(vec2(vL.x * 3.0 + uTime * 0.01, vL.y * 14.0)); c += (1.0 - y) * smoothstep(0.55, 0.9, band) * 0.06 * step(uHz, vL.y);
+        gl_FragColor = vec4(c, 1.0); return; }
+      vec3 n = normalize(vN), col = uCol; float f = clamp((vD - 38.0) / 115.0, 0.0, 1.0); f *= f; float spec = 0.0;
+      if (uMat > 4.5 && uMat < 5.5) { gl_FragColor = vec4(mix(uCol, uFog, f * 0.5), uA); return; }                 // light of its own
+      if (uMat > 6.5 && uMat < 7.5) { float l = vn(vW.xz * 1.6 + uTime * 0.5) * vn(vW.zx * 2.7 - uTime * 0.35); gl_FragColor = vec4(mix(uCol * (0.7 + 1.5 * l) + vec3(0.25, 0.12, 0.0) * l, uFog, f * 0.5), uA); return; }
+      if (uMat > 0.5 && uMat < 1.5) {                                  // ground: grass on top that hangs over the edge, rock down the sides
+        float lip = step(0.5 - uLip * (0.75 + 0.6 * vn(vec2(vW.x + vW.z, vW.x - vW.z) * 2.4)), vL.y);
+        if (n.y > 0.6 || lip > 0.5) { float g = vn(vW.xz * 1.3) * 0.55 + vn(vW.xz * 5.5) * 0.3 + h(floor(vW.xz * 22.0)) * 0.15; col = uCol * (0.78 + 0.42 * g); col += vec3(0.08, 0.07, -0.02) * smoothstep(0.62, 0.8, vn(vW.xz * 0.6 + 3.0)); }
+        else { float s = vn(vec2(vW.x + vW.z, vW.y * 2.6) * 1.2) * 0.6 + vn(vec2(vW.x - vW.z, vW.y) * 5.0) * 0.4; col = uCol2 * (0.72 + 0.46 * s); col *= 0.88 + 0.12 * step(0.5, fract(vW.y * 1.3 + s * 1.5)); }
+      } else if (uMat > 1.5 && uMat < 2.5) { float s = vn(vec2(vW.x + vW.z, vW.y * 2.0) * 1.3) * 0.6 + vn(vW.xz * 5.0 + vW.y) * 0.4; col = uCol * (0.74 + 0.44 * s);   // stone
+      } else if (uMat > 2.5 && uMat < 3.5) { float pl = fract(vW.z * 0.85), k = floor(vW.z * 0.85); col = uCol * (0.8 + 0.3 * vn(vec2(vW.x * 9.0 + k * 3.1, vW.z * 0.7))) * (1.0 - 0.4 * smoothstep(0.9, 1.0, pl)); // planks
+      } else if (uMat > 3.5 && uMat < 4.5) {                           // the sea
+        vec2 p = vW.xz * 0.1; float w = vn(p + uTime * 0.12) + vn(p * 2.3 - uTime * 0.17) * 0.5; col = uCol * (0.8 + 0.28 * w);
+        spec = pow(vn(vW.xz * 0.3 + uTime * 0.3) * vn(vW.xz * 0.45 - uTime * 0.25), 4.0) * 0.8; n = vec3(0.0, 1.0, 0.0);
+      } else if (uMat > 8.5) { vec3 v = normalize(uEye - vW); spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 18.0) * 0.9 + pow(1.0 - max(dot(n, v), 0.0), 2.0) * 0.5; }   // crystal
+      float dl = max(dot(n, uSun), 0.0), hemi = n.y * 0.5 + 0.5;
+      vec3 lit = col * (uAmb * (0.5 + 0.38 * hemi) + uSunCol * dl * 0.62) + uSunCol * spec;
+      if (uMat > 7.5 && uMat < 8.5) { vec3 v = normalize(uEye - vW); lit += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22; }      // people and soft things: a rim of light
+      gl_FragColor = vec4(mix(lit, uFog, f), uA); }`));
   gl.linkProgram(pr); gl.useProgram(pr);
-  const V = [], N = [], face = (n, u, v) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { V.push(...[0, 1, 2].map(i => (n[i] + u[i] * a + v[i] * b) / 2)); N.push(...n); } };
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(pr));
+  const V = [], N = [], shapes = {}, tri = (a, b, c, na, nb, nc) => { V.push(...a, ...b, ...c); N.push(...na, ...(nb || na), ...(nc || na)); };
+  const begin = () => V.length / 3, end = (name, from) => { shapes[name] = [from, V.length / 3 - from]; };
+  let from = begin();
+  const face = (n, u, v) => { const p = (a, b) => [0, 1, 2].map(i => (n[i] + u[i] * a + v[i] * b) / 2); tri(p(-1, -1), p(1, -1), p(1, 1), n); tri(p(-1, -1), p(1, 1), p(-1, 1), n); };
   face([0, 1, 0], [1, 0, 0], [0, 0, 1]); face([0, -1, 0], [1, 0, 0], [0, 0, 1]); face([1, 0, 0], [0, 1, 0], [0, 0, 1]); face([-1, 0, 0], [0, 1, 0], [0, 0, 1]); face([0, 0, 1], [1, 0, 0], [0, 1, 0]); face([0, 0, -1], [1, 0, 0], [0, 1, 0]);
+  end('box', from); from = begin();
+  const LA = 7, LO = 12, sp = (i, j) => { const a = Math.PI * i / LA, b = 2 * Math.PI * j / LO; return [Math.sin(a) * Math.cos(b) / 2, Math.cos(a) / 2, Math.sin(a) * Math.sin(b) / 2]; }, x2 = p => p.map(v => v * 2);
+  for (let i = 0; i < LA; i++) for (let j = 0; j < LO; j++) { const a = sp(i, j), b = sp(i + 1, j), c = sp(i + 1, j + 1), d = sp(i, j + 1); tri(a, b, c, x2(a), x2(b), x2(c)); tri(a, c, d, x2(a), x2(c), x2(d)); }
+  end('ball', from); from = begin();
+  const SG = 14, ring = (j, y, r) => { const b = 2 * Math.PI * j / SG; return [Math.cos(b) * r, y, Math.sin(b) * r]; }, rn = j => { const b = 2 * Math.PI * j / SG; return [Math.cos(b), 0, Math.sin(b)]; };
+  for (let j = 0; j < SG; j++) { const a = ring(j, 0.5, 0.5), b = ring(j, -0.5, 0.5), c = ring(j + 1, -0.5, 0.5), d = ring(j + 1, 0.5, 0.5); tri(a, b, c, rn(j), rn(j), rn(j + 1)); tri(a, c, d, rn(j), rn(j + 1), rn(j + 1)); tri([0, 0.5, 0], a, d, [0, 1, 0]); tri([0, -0.5, 0], c, b, [0, -1, 0]); }
+  end('drum', from); from = begin();
+  for (let j = 0; j < SG; j++) { const b = ring(j, -0.5, 0.5), c = ring(j + 1, -0.5, 0.5), k = v => { const l = Math.hypot(v[0], 0.5, v[2]); return [v[0] / l, 0.5 / l, v[2] / l]; }, mid = k(rn(j + 0.5)); tri([0, 0.5, 0], c, b, mid, k(rn(j + 1)), k(rn(j))); tri([0, -0.5, 0], b, c, [0, -1, 0]); }
+  end('cone', from);
   const buf = (data, name) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); const l = gl.getAttribLocation(pr, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); };
   buf(V, 'aP'); buf(N, 'aN');
   gl.enable(gl.DEPTH_TEST);
-  GLS.u = {}; for (const n of ['uVP', 'uPos', 'uSize', 'uYaw', 'uCol', 'uFog', 'uA', 'uEdge']) GLS.u[n] = gl.getUniformLocation(pr, n);
+  GLS.shapes = shapes; GLS.u = {};
+  for (const n of ['uVP', 'uPos', 'uSize', 'uYaw', 'uTilt', 'uPivot', 'uCol', 'uCol2', 'uFog', 'uSun', 'uSunCol', 'uAmb', 'uEye', 'uSky', 'uA', 'uMat', 'uTime', 'uLip', 'uHz', 'uStar', 'uAsp', 'uSunScr']) GLS.u[n] = gl.getUniformLocation(pr, n);
   return GLS.gl = gl;
 }
 const obRGB = hex => { const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim()); const n = m ? parseInt(m[1], 16) : 0x8899aa; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const OB_COLS = [[0.36, 0.62, 0.86], [0.55, 0.47, 0.85], [0.33, 0.72, 0.66], [0.87, 0.6, 0.36], [0.8, 0.48, 0.66], [0.48, 0.68, 0.4]];
-function obCube(x, y, z, w, h, d, col, yaw, alpha, edge) {
-  const gl = GLS.gl, u = GLS.u;
-  gl.uniform3f(u.uPos, x, y, z); gl.uniform3f(u.uSize, w, h, d); gl.uniform1f(u.uYaw, yaw || 0); gl.uniform3f(u.uCol, col[0], col[1], col[2]); gl.uniform1f(u.uA, alpha === undefined ? 1 : alpha); gl.uniform1f(u.uEdge, edge ? 1 : 0);
-  gl.drawArrays(gl.TRIANGLES, 0, 36);
+// Draw one shape. mat: 0 plain, 1 ground (grass over rock), 2 stone, 3 planks, 4 sea, 5 glowing, 6 sky, 7 lava, 8 soft, 9 crystal.
+function obM(shape, mat, x, y, z, w, h, d, col, o) {
+  const gl = GLS.gl, u = GLS.u, sg = GLS.shapes[shape];
+  gl.uniform3f(u.uPos, x, y, z); gl.uniform3f(u.uSize, w, h, d); gl.uniform3f(u.uCol, col[0], col[1], col[2]); gl.uniform1f(u.uMat, mat);
+  gl.uniform1f(u.uYaw, (o && o.yaw) || 0); gl.uniform1f(u.uTilt, (o && o.tilt) || 0); gl.uniform1f(u.uPivot, (o && o.pivot) || 0); gl.uniform1f(u.uA, o && o.a !== undefined ? o.a : 1);
+  if (o && o.col2) gl.uniform3f(u.uCol2, o.col2[0], o.col2[1], o.col2[2]);
+  if (o && o.lip !== undefined) gl.uniform1f(u.uLip, o.lip);
+  gl.drawArrays(gl.TRIANGLES, sg[0], sg[1]);
 }
-// A runner built from six boxes; arms and legs swing with the distance run.
-function obFigure(a, col, alpha) {
-  const s = Math.sin(a.yaw), c = Math.cos(a.yaw), sw = Math.sin(a.run * 2.4) * 0.32, y = a.y - OB_HH, dark = col.map(v => v * 0.55), skin = [0.98, 0.86, 0.68];
-  const part = (ox, oy, oz, w, h, d, k) => obCube(a.x + ox * c + oz * s, y + oy, a.z + oz * c - ox * s, w, h, d, k, a.yaw, alpha);
-  const ink = [0.12, 0.13, 0.2], sole = [0.96, 0.96, 0.98], bob = Math.abs(Math.sin(a.run * 2.4)) * 0.04;
-  part(-0.11, 0.36, sw, 0.16, 0.6, 0.18, dark); part(0.11, 0.36, -sw, 0.16, 0.6, 0.18, dark);                    // legs
-  part(-0.11, 0.05, sw + 0.05, 0.17, 0.1, 0.28, sole); part(0.11, 0.05, -sw + 0.05, 0.17, 0.1, 0.28, sole);      // shoes
-  part(0, 0.96 + bob, 0, 0.4, 0.6, 0.23, col);                                                                  // body
-  part(-0.27, 0.98 + bob, -sw * 0.8, 0.12, 0.5, 0.14, col); part(0.27, 0.98 + bob, sw * 0.8, 0.12, 0.5, 0.14, col);
-  part(-0.27, 0.68 + bob, -sw * 1.1, 0.11, 0.1, 0.13, skin); part(0.27, 0.68 + bob, sw * 1.1, 0.11, 0.1, 0.13, skin);   // hands
-  part(0, 1.3 + bob, 0, 0.13, 0.08, 0.13, skin);                                                                // neck
-  part(0, 1.49 + bob, 0, 0.3, 0.3, 0.3, skin); part(0, 1.67 + bob, -0.01, 0.34, 0.1, 0.34, dark); part(0, 1.57 + bob, -0.15, 0.34, 0.2, 0.07, dark);
-  part(-0.07, 1.51 + bob, 0.155, 0.05, 0.07, 0.02, ink); part(0.07, 1.51 + bob, 0.155, 0.05, 0.07, 0.02, ink);   // eyes
-  part(0, 1.0 + bob, -0.17, 0.28, 0.36, 0.12, dark);                                                            // pack
+// A runner: rounded, with arms and legs that swing from the shoulder and the hip.
+function obFigure(a, col, alpha, wing) {
+  const s = Math.sin(a.yaw), c = Math.cos(a.yaw), ph = a.run * 2.3, sw = Math.sin(ph) * 0.75, y = a.y - OB_HH, bob = Math.abs(Math.cos(ph)) * 0.05;
+  const dark = col.map(v => v * 0.5), skin = [0.96, 0.8, 0.66], shoe = [0.97, 0.97, 0.99], hair = [0.2, 0.14, 0.12], O = { yaw: a.yaw, a: alpha === undefined ? 1 : alpha };
+  const at = (ox, oy, oz) => [a.x + ox * c + oz * s, y + oy + bob, a.z + oz * c - ox * s];
+  const P = (shape, ox, oy, oz, w, h, d, k, extra) => { const q = at(ox, oy, oz); obM(shape, 8, q[0], q[1], q[2], w, h, d, k, extra ? { ...O, ...extra } : O); };
+  for (const sd of [-1, 1]) {                                          // legs, then arms: each hangs from its top and swings
+    const t = sw * sd, ly = 0.8, len = 0.66;
+    P('drum', sd * 0.11, ly, 0, 0.17, len, 0.18, dark, { tilt: t, pivot: 0.5 });
+    P('ball', sd * 0.11, ly - Math.cos(t) * len, -Math.sin(t) * len + 0.05, 0.2, 0.15, 0.32, shoe);
+    const ta = -sw * sd * 0.9, ay = 1.3, al = 0.5;
+    P('drum', sd * 0.27, ay, 0, 0.12, al, 0.12, col, { tilt: ta, pivot: 0.5 });
+    P('ball', sd * 0.27, ay - Math.cos(ta) * al, -Math.sin(ta) * al, 0.13, 0.13, 0.13, skin);
+    P('ball', sd * 0.25, ay, 0, 0.17, 0.17, 0.17, col);
+  }
+  P('ball', 0, 0.8, 0, 0.36, 0.26, 0.25, dark);                        // hips
+  P('drum', 0, 1.06, 0, 0.36, 0.44, 0.23, col); P('ball', 0, 1.28, 0, 0.42, 0.22, 0.25, col);
+  P('ball', 0, 1.02, -0.17, 0.27, 0.36, 0.15, dark);                   // pack
+  P('drum', 0, 1.4, 0, 0.11, 0.1, 0.11, skin);
+  P('ball', 0, 1.6, 0, 0.33, 0.35, 0.33, skin);
+  P('ball', 0, 1.66, -0.035, 0.36, 0.3, 0.35, hair);
+  P('ball', -0.07, 1.61, 0.15, 0.05, 0.065, 0.04, [0.1, 0.1, 0.16]); P('ball', 0.07, 1.61, 0.15, 0.05, 0.065, 0.04, [0.1, 0.1, 0.16]);
+  if (wing) for (const sd of [-1, 1]) { const q = at(sd * 0.3, 1.2, -0.22); obM('ball', 5, q[0], q[1], q[2], 0.5, 0.2 + 0.08 * Math.sin(ph * 2 + 1), 0.08, [1, 1, 1], { yaw: a.yaw + sd * 0.5, a: 0.85 }); }
 }
+const OB_N = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 const OB_THEMES = [
-  { low: [0.82, 0.92, 0.99], high: [0.32, 0.6, 0.93], sea: [0.28, 0.56, 0.78], tint: [1, 1, 1], sun: [1, 0.98, 0.82], cloud: [1, 1, 1] },
-  { low: [1, 0.8, 0.58], high: [0.4, 0.36, 0.68], sea: [0.5, 0.4, 0.56], tint: [1, 0.9, 0.8], sun: [1, 0.84, 0.5], cloud: [1, 0.88, 0.8] },
-  { low: [0.22, 0.27, 0.48], high: [0.04, 0.05, 0.15], sea: [0.07, 0.1, 0.22], tint: [0.66, 0.72, 0.95], sun: [0.92, 0.94, 1], cloud: [0.5, 0.56, 0.78] }];
-const OB_MAT = { hops: [[0.45, 0.74, 0.36], [0.56, 0.43, 0.31]], climb: [[0.45, 0.74, 0.36], [0.56, 0.43, 0.31]], lift: [[0.5, 0.76, 0.5], [0.5, 0.45, 0.4]], beams: [[0.8, 0.62, 0.4], [0.6, 0.44, 0.28]],
-                 movers: [[0.66, 0.72, 0.8], [0.44, 0.49, 0.58]], spinner: [[0.76, 0.76, 0.74], [0.52, 0.52, 0.55]], lava: [[0.76, 0.76, 0.74], [0.52, 0.52, 0.55]], '': [[0.96, 0.93, 0.82], [0.62, 0.6, 0.56]] };
+  { low: [0.8, 0.9, 0.97], high: [0.2, 0.5, 0.9], sea: [0.2, 0.44, 0.6], sun: [1, 0.96, 0.84], amb: [0.78, 0.84, 0.98], dir: OB_N([0.38, 0.8, 0.46]), cloud: [1, 1, 1], star: 0, leaf: [0.24, 0.56, 0.26], grass: [0.42, 0.7, 0.3] },
+  { low: [1, 0.74, 0.5], high: [0.3, 0.27, 0.6], sea: [0.4, 0.3, 0.5], sun: [1, 0.66, 0.38], amb: [0.7, 0.56, 0.66], dir: OB_N([-0.45, 0.32, 0.83]), cloud: [1, 0.8, 0.72], star: 0.25, leaf: [0.5, 0.42, 0.2], grass: [0.5, 0.62, 0.28] },
+  { low: [0.16, 0.2, 0.42], high: [0.02, 0.03, 0.12], sea: [0.05, 0.1, 0.24], sun: [0.62, 0.7, 1], amb: [0.36, 0.42, 0.68], dir: OB_N([0.3, 0.55, 0.78]), cloud: [0.42, 0.48, 0.72], star: 1, leaf: [0.14, 0.36, 0.34], grass: [0.24, 0.46, 0.36] }];
+// What each kind of stretch is made of: [look, top colour, side colour]
+const OB_MAT = { hops: [1, null, [0.5, 0.4, 0.33]], climb: [1, null, [0.52, 0.46, 0.42]], lift: [2, [0.62, 0.66, 0.74]], beams: [3, [0.72, 0.52, 0.32]], movers: [2, [0.6, 0.64, 0.76]], spinner: [2, [0.7, 0.68, 0.64]], lava: [2, [0.56, 0.52, 0.52]], vanish: [2, [0.7, 0.68, 0.64]], secret: [1, null, [0.42, 0.36, 0.5]], '': [2, [0.86, 0.82, 0.72]] };
 const OB_ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function obVP(eye, at, aspect) {
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -321,54 +421,107 @@ function obDraw(r, ctx, W, H, now) {
   if (gl) {
     const pw = Math.round(W * LV.dpr), ph = Math.round(H * LV.dpr);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
-    const TH = OB_THEMES[C.theme || 0], sky = TH.low, u = GLS.u, tint = col => [col[0] * TH.tint[0], col[1] * TH.tint[1], col[2] * TH.tint[2]];
-    gl.viewport(0, 0, pw, ph); gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-    gl.uniformMatrix4fv(u.uVP, false, OB_ID); gl.uniform3f(u.uFog, sky[0], sky[1], sky[2]);                    // the sky: bands from the horizon up, then the sun or moon
-    for (let k = 0; k < 20; k++) { const f = Math.pow(k / 19, 0.8); obCube(0, -0.25 + (k + 0.5) * 1.25 / 20, 0, 2, 1.25 / 20 + 0.002, 0, TH.low.map((v, i) => (v + (TH.high[i] - v) * f) / 0.75)); }
-    { const sy = 0.5 - obCam.pitch * 0.25, sx = 0.5 - obCam.yaw * 0.5, sw = 0.2 * H / W; obCube(sx, sy, 0, sw, 0.2, 0, TH.sun.map(v => v / 0.75)); }
-    gl.enable(gl.DEPTH_TEST);
-    gl.uniformMatrix4fv(u.uVP, false, vp);
-    obCube(c.cam.x, C.minY - 8, c.cam.z + 60, 700, 1, 700, TH.sea);
-    for (const s of C.isles) {
-      if (s.z > c.cam.z + 125 || s.z < eye[2] - 30) continue;
-      obCube(s.x, s.y, s.z, s.w, 0.5, s.d, tint([0.42, 0.7, 0.36]), 0, 1, true); obCube(s.x, s.y - 1.2, s.z, s.w * 0.82, 1.9, s.d * 0.82, tint([0.55, 0.42, 0.31]), 0, 1, true); obCube(s.x, s.y - 2.9, s.z, s.w * 0.45, 1.6, s.d * 0.45, tint([0.46, 0.35, 0.27]), 0, 1, true);
-      for (const [tx, tz, k] of s.trees) { obCube(s.x + tx, s.y + 0.25 + 0.7 * k, s.z + tz, 0.34 * k, 1.4 * k, 0.34 * k, tint([0.45, 0.32, 0.22])); obCube(s.x + tx, s.y + 0.25 + 1.9 * k, s.z + tz, 1.7 * k, 1.5 * k, 1.7 * k, tint([0.25, 0.56, 0.3]), 0, 1, true); obCube(s.x + tx, s.y + 0.25 + 2.9 * k, s.z + tz, 1 * k, 0.9 * k, 1 * k, tint([0.3, 0.62, 0.34]), 0, 1, true); }
+    const TH = OB_THEMES[C.theme || 0], u = GLS.u, T = now / 1000, v3 = (loc, a) => gl.uniform3f(loc, a[0], a[1], a[2]);
+    gl.viewport(0, 0, pw, ph); gl.clearColor(TH.low[0], TH.low[1], TH.low[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    v3(u.uFog, TH.low); v3(u.uSky, TH.high); v3(u.uSun, TH.dir); v3(u.uSunCol, TH.sun); v3(u.uAmb, TH.amb); v3(u.uEye, eye);
+    gl.uniform1f(u.uTime, T % 10000); gl.uniform1f(u.uStar, TH.star); gl.uniform1f(u.uAsp, W / H); gl.uniform1f(u.uLip, 0);
+    const fx = Math.sin(obCam.yaw), fz = Math.cos(obCam.yaw), hp = obProject(vp, eye[0] + fx * 5000, eye[1], eye[2] + fz * 5000, W, H), sp = obProject(vp, eye[0] + TH.dir[0] * 500, eye[1] + TH.dir[1] * 500, eye[2] + TH.dir[2] * 500, W, H);
+    gl.uniform1f(u.uHz, hp ? Math.max(-0.5, Math.min(0.45, 0.5 - hp[1] / H)) : -0.5); gl.uniform2f(u.uSunScr, sp ? sp[0] / W - 0.5 : 9, sp ? 0.5 - sp[1] / H : 9);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+    gl.uniformMatrix4fv(u.uVP, false, OB_ID); obM('box', 6, 0, 0, 0, 2, 2, 0, TH.high);
+    gl.enable(gl.DEPTH_TEST); gl.uniformMatrix4fv(u.uVP, false, vp);
+    obM('box', 4, c.cam.x, C.minY - 8, c.cam.z + 60, 900, 1, 900, TH.sea);
+    const near = z => z < c.cam.z + 125 && z > eye[2] - 30, rock = [0.5, 0.42, 0.36], bark = [0.42, 0.3, 0.2], me3 = c.p || c.cam;
+    const tree = (x, y, z, k, n) => {
+      obM('drum', 2, x, y + 0.7 * k, z, 0.3 * k, 1.4 * k, 0.3 * k, bark);
+      if (C.theme === 1) { obM('cone', 8, x, y + 1.7 * k, z, 1.5 * k, 1.5 * k, 1.5 * k, TH.leaf); obM('cone', 8, x, y + 2.5 * k, z, 1.1 * k, 1.3 * k, 1.1 * k, TH.leaf.map(v => v * 1.12)); }
+      else { obM('ball', 8, x, y + 1.9 * k, z, 1.7 * k, 1.5 * k, 1.7 * k, TH.leaf); obM('ball', 8, x + 0.45 * k * Math.cos(n), y + 2.5 * k, z + 0.45 * k * Math.sin(n), 1.15 * k, 1.05 * k, 1.15 * k, TH.leaf.map(v => v * 1.14)); obM('ball', 8, x - 0.5 * k * Math.cos(n), y + 1.6 * k, z - 0.4 * k * Math.sin(n), 1.05 * k, 0.95 * k, 1.05 * k, TH.leaf.map(v => v * 0.9)); }
+    };
+    for (const s of C.isles) {                                         // islands off to the sides: grass over rock, tapering to a point below
+      if (!near(s.z)) continue;
+      const hh = Math.min(s.w, s.d) * 0.8;
+      obM('box', 1, s.x, s.y, s.z, s.w, 0.9, s.d, TH.grass, { col2: rock, lip: 0.3 });
+      obM('cone', 2, s.x, s.y - 0.45 - hh / 2, s.z, s.w * 0.96, -hh, s.d * 0.96, rock);
+      obM('ball', 2, s.x + s.w * 0.3, s.y + 0.5, s.z - s.d * 0.28, 0.9, 0.6, 0.8, [0.6, 0.6, 0.62]);
+      s.trees.forEach(([tx, tz, k], n) => tree(s.x + tx, s.y + 0.4, s.z + tz, k, n * 2.1 + s.z));
     }
-    const fade = [];
+    const fade = [], glow = [], hid = [];
     for (const b of C.boxes) {
       if (b.z - b.d / 2 > c.cam.z + 120 || b.z + b.d / 2 < eye[2] - 30) continue;
-      const col = b.type === 'lava' ? [0.92, 0.3, 0.2] : b.type === 'bounce' ? [0.3, 0.85, 0.45] : b.type === 'check' ? [0.96, 0.93, 0.82] : b.type === 'finish' ? [0.98, 0.78, 0.2] : b.type === 'vanish' ? [0.97, 0.85, 0.42] : OB_COLS[b.sec % OB_COLS.length];
-      if (b.type === 'vanish' && b.gone >= 0) { if (t < b.gone + 0.45) fade.push([b, col, 0.4 + 0.6 * (1 - (t - b.gone) / 0.45)]); else if (t > b.gone + 2.8) fade.push([b, col, (t - b.gone - 2.8) / 0.4]); continue; }
-      const glow = b.type === 'lava' ? 0.85 + 0.15 * Math.sin(now / 160) : 1;
-      if (b.type === 'solid' || b.type === 'check' || b.type === 'finish') {                                     // a top to stand on, a body, and a root hanging below
-        const m = OB_MAT[b.kind] || OB_MAT[''], top = b.type === 'solid' ? tint(m[0]) : tint(col), body = tint(m[1]), big = b.w > 1.4 && b.d > 1.4;
-        obCube(b.x, b.y + b.h / 2 - 0.12, b.z, b.w, 0.24, b.d, top, 0, 1, true);
-        obCube(b.x, b.y - 0.12, b.z, b.w * (big ? 0.93 : 1), b.h - 0.24, b.d * (big ? 0.93 : 1), body, 0, 1, true);
-        if (big && !b.mv) obCube(b.x, b.y - b.h / 2 - 0.4, b.z, b.w * 0.6, 0.8, b.d * 0.6, body.map(v => v * 0.86), 0, 1, true);
-      } else obCube(b.x, b.y, b.z, b.w, b.h, b.d, b.type === 'lava' ? col.map(v => v * glow) : tint(col), 0, 1, true);
-      if (b.type === 'check' || b.type === 'finish') { obCube(b.x - b.w / 2 + 0.3, b.y + b.h / 2 + 1.5, b.z, 0.14, 3, 0.14, [0.3, 0.3, 0.35]); obCube(b.x - b.w / 2 + 0.85, b.y + b.h / 2 + 2.6, b.z, 1, 0.7, 0.06, b.type === 'finish' ? [0.15, 0.15, 0.2] : c.p && C.checks.indexOf(b.i) <= c.p.cp ? [0.3, 0.8, 0.45] : [0.85, 0.3, 0.3]); }
+      const top = b.y + b.h / 2;
+      if (b.type === 'lava') { obM('box', 7, b.x, b.y, b.z, b.w, b.h, b.d, [0.95, 0.3, 0.12]); continue; }
+      if (b.type === 'ghost') { hid.push(b); continue; }
+      if (b.type === 'bounce') {                                       // a mushroom to bounce on
+        obM('drum', 8, b.x, b.y - 0.1, b.z, b.w * 0.42, b.h * 0.8, b.d * 0.42, [0.95, 0.92, 0.84]);
+        obM('ball', 8, b.x, top - 0.12, b.z, b.w * 1.12, 0.9, b.d * 1.12, [0.88, 0.22, 0.26]);
+        for (let k = 0; k < 5; k++) obM('ball', 8, b.x + Math.cos(k * 1.26) * b.w * 0.3, top + 0.2, b.z + Math.sin(k * 1.26) * b.d * 0.3, 0.34, 0.2, 0.34, [1, 1, 1]);
+        continue;
+      }
+      if (b.type === 'vanish') {
+        const col = [0.98, 0.84, 0.36];
+        if (b.gone >= 0) { if (t < b.gone + 0.45) fade.push([b, col, 0.4 + 0.6 * (1 - (t - b.gone) / 0.45)]); else if (t > b.gone + 2.8) fade.push([b, col, (t - b.gone - 2.8) / 0.4]); continue; }
+        obM('box', 9, b.x, b.y, b.z, b.w, b.h * 0.5, b.d, col); continue;
+      }
+      const M = OB_MAT[b.kind] || OB_MAT[''], big = b.w > 2 && b.d > 2;
+      if (b.type === 'check' || b.type === 'finish') {
+        const fin = b.type === 'finish', got = c.p && C.checks.indexOf(b.i) <= c.p.cp;
+        obM('box', 2, b.x, b.y, b.z, b.w, b.h, b.d, fin ? [0.98, 0.8, 0.3] : [0.88, 0.85, 0.76]);
+        obM('drum', 2, b.x, top + 0.03, b.z, 2.6, 0.06, 2.6, fin ? [1, 0.9, 0.5] : got ? [0.45, 0.85, 0.55] : [0.7, 0.72, 0.8]);
+        obM('cone', 2, b.x, b.y - b.h / 2 - 1.3, b.z, b.w * 0.9, -2.6, b.d * 0.9, rock);
+        obM('drum', 0, b.x - b.w / 2 + 0.4, top + 1.6, b.z, 0.12, 3.2, 0.12, [0.32, 0.3, 0.34]);
+        obM('box', 8, b.x - b.w / 2 + 0.95, top + 2.7 + Math.sin(T * 3 + b.z) * 0.03, b.z, 1, 0.66, 0.05, fin ? [0.14, 0.14, 0.2] : got ? [0.3, 0.8, 0.45] : [0.86, 0.3, 0.3]);
+        if (!got) glow.push(['drum', b.x, top + 5, b.z, 2.3, 10, 2.3, fin ? [1, 0.85, 0.4] : [0.7, 0.8, 1], fin ? 0.2 : 0.12]);
+      } else if (M[0] === 1) {
+        obM('box', 1, b.x, b.y, b.z, b.w, b.h, b.d, TH.grass, { col2: M[2], lip: 0.26 / b.h });
+        if (big && !b.mv) { const hh = Math.min(b.w, b.d) * 0.75; obM('cone', 2, b.x, b.y - b.h / 2 - hh / 2, b.z, b.w * 0.94, -hh, b.d * 0.94, M[2].map(v => v * 0.9)); }
+        if (b.kind === 'secret') tree(b.x - 1.6, top - 0.1, b.z - 1.5, 0.9, b.z);
+      } else if (M[0] === 3) {
+        obM('box', 3, b.x, b.y + 0.25, b.z, b.w, b.h * 0.5, b.d, M[1]);
+        for (const e of [-1, 1]) for (const q of [-1, 1]) obM('drum', 2, b.x + q * (b.w / 2 - 0.08), b.y - 0.2, b.z + e * (b.d / 2 - 0.3), 0.22, 1.5, 0.22, bark);
+      } else {
+        obM('box', 2, b.x, b.y, b.z, b.w, b.h, b.d, M[1]);
+        if (b.mv) { obM('drum', 5, b.x, b.y - b.h / 2 - 0.06, b.z, b.w * 0.7, 0.1, b.d * 0.7, [0.5, 0.92, 1]); glow.push(['cone', b.x, b.y - b.h / 2 - 0.9, b.z, b.w * 0.7, -1.6, b.d * 0.7, [0.5, 0.9, 1], 0.16 + 0.06 * Math.sin(T * 4 + b.z)]); }   // held up by magic
+        else if (big) obM('cone', 2, b.x, b.y - b.h / 2 - 0.9, b.z, b.w * 0.9, -1.8, b.d * 0.9, M[1].map(v => v * 0.8));
+      }
     }
     for (const s of C.spins) {
       if (Math.abs(s.z - c.cam.z) > 110) continue;
-      obCube(s.x, s.y, s.z, 0.7, 0.9, 0.7, [0.3, 0.3, 0.36]);
-      for (let k = 0; k < (s.two ? 2 : 1); k++) obCube(s.x, s.y, s.z, s.len, 0.5, 0.5, [0.92, 0.3, 0.2], -(t * 6.2832 / s.per + s.ph + k * 1.5708), 1, false);
+      obM('drum', 2, s.x, s.y, s.z, 0.8, 0.95, 0.8, [0.36, 0.36, 0.42]); obM('ball', 5, s.x, s.y + 0.6, s.z, 0.4, 0.4, 0.4, [1, 0.5, 0.3]);
+      for (let k = 0; k < (s.two ? 2 : 1); k++) obM('box', 7, s.x, s.y, s.z, s.len, 0.42, 0.42, [0.95, 0.3, 0.12], { yaw: -(t * 6.2832 / s.per + s.ph + k * 1.5708) });
+    }
+    for (const it of C.items) {                                        // Adventure: gems, feathers, portals
+      if (!near(it.z)) continue;
+      const by = it.y + Math.sin(T * 2.2 + it.x + it.z) * 0.14;
+      if (it.type === 'gem') { if (it.got) continue; const o = { yaw: T * 2 + it.z }; obM('cone', 9, it.x, by + 0.2, it.z, 0.44, 0.4, 0.44, [0.3, 0.86, 1], o); obM('cone', 9, it.x, by - 0.2, it.z, 0.44, -0.4, 0.44, [0.2, 0.7, 0.95], o); glow.push(['ball', it.x, by, it.z, 1, 1, 1, [0.5, 0.95, 1], 0.14]); }
+      else if (it.type === 'feather') { if (it.got) continue; obM('ball', 5, it.x, by, it.z, 0.2, 0.75, 0.07, [1, 1, 1], { yaw: T * 1.6, tilt: 0.5 }); glow.push(['ball', it.x, by, it.z, 1.3, 1.3, 1.3, [1, 1, 0.8], 0.2 + 0.08 * Math.sin(T * 5)]); }
+      else if (it.type === 'portal') {
+        for (let k = 0; k < 14; k++) { const a = k * 0.4488 + T * 1.3, q = 0.16 + 0.07 * Math.sin(T * 6 + k); obM('ball', 5, it.x, it.y + Math.sin(a) * 1.25, it.z + Math.cos(a) * 1.05, q, q, q, k % 2 ? [0.75, 0.5, 1] : [0.5, 0.9, 1]); }
+        glow.push(['ball', it.x, it.y, it.z, 0.1, 2.3, 1.9, [0.55, 0.35, 1], 0.5 + 0.12 * Math.sin(T * 3)]); glow.push(['ball', it.x, it.y, it.z, 0.14, 1.4 + 0.2 * Math.cos(T * 2.4), 1.1 + 0.2 * Math.sin(T * 2), [0.9, 0.85, 1], 0.4]);
+      }
     }
     for (const o of ghosts) obFigure(o.at, obRGB(pcol(o.pi)));
-    if (c.p && c.p.dead <= 0) obFigure(c.p, obRGB(pcol(c.me)));
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    for (const k of C.clouds) {
-      if (k.z > c.cam.z + 125 || k.z < eye[2] - 30) continue;
-      const x = k.x + Math.sin(t * 0.06 * k.sp + k.z) * 7;
-      obCube(x, k.y, k.z, k.w, 1.1, k.w * 0.55, TH.cloud, 0, 0.9); obCube(x + k.w * 0.18, k.y + 0.7, k.z, k.w * 0.55, 1, k.w * 0.4, TH.cloud, 0, 0.9);
+    if (c.p && c.p.dead <= 0) obFigure(c.p, obRGB(pcol(c.me)), 1, (c.p.wing || 0) > t);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    for (const [b, col, al] of fade) obM('box', 9, b.x, b.y, b.z, b.w, b.h * 0.5, b.d, col, { a: Math.max(0, Math.min(1, al)) });
+    for (const b of hid) {                                             // the hidden bridge: a shimmer from afar, a crystal step up close
+      const dist = Math.hypot(b.x - me3.x, b.z - me3.z), a = Math.max(0, Math.min(1, 1 - (dist - 4.5) / 4));
+      if (a > 0) obM('box', 9, b.x, b.y, b.z, b.w, b.h, b.d, [0.74, 0.6, 1], { a: 0.2 + 0.65 * a });
+      for (let k = 0; k < 3; k++) { const tw = Math.max(0, Math.sin(T * 3 + k * 2.1 + b.x)), q = 0.1 * tw; obM('ball', 5, b.x + Math.sin(k * 2.4 + b.x) * 0.7, b.y + 0.5 + 0.25 * k, b.z + Math.cos(k * 1.7) * 0.7, q, q, q, [1, 0.95, 1], { a: tw }); }
     }
-    for (const [b, col, al] of fade) obCube(b.x, b.y, b.z, b.w, b.h, b.d, col, 0, Math.max(0, Math.min(1, al)), true);
+    for (const q of C.secrets) for (let k = 0; k < 3; k++) { const tw = Math.max(0, Math.sin(T * 2.6 + k * 2 + q.z)), d = 0.12 * tw; obM('ball', 5, q.from + q.s * (0.5 + k * 0.5), q.y + 0.7 + 0.3 * Math.sin(T + k), q.z + (k - 1) * 0.4, d, d, d, [1, 0.9, 1], { a: tw }); }
+    for (const g of glow) obM(g[0], 5, g[1], g[2], g[3], g[4], g[5], g[6], g[7], { a: g[8] });
+    for (const k of C.clouds) {
+      if (!near(k.z)) continue;
+      const x = k.x + Math.sin(T * 0.06 * k.sp + k.z) * 7;
+      obM('ball', 8, x, k.y, k.z, k.w, k.w * 0.3, k.w * 0.55, TH.cloud, { a: 0.9 }); obM('ball', 8, x + k.w * 0.22, k.y + k.w * 0.1, k.z, k.w * 0.6, k.w * 0.34, k.w * 0.5, TH.cloud, { a: 0.9 }); obM('ball', 8, x - k.w * 0.26, k.y + k.w * 0.04, k.z + 0.3, k.w * 0.5, k.w * 0.26, k.w * 0.42, TH.cloud, { a: 0.9 });
+    }
     for (const a of [c.p && c.p.dead <= 0 ? c.p : null, ...ghosts.map(o => o.at)]) {     // a shadow straight below: the only way to judge a landing
       if (!a) continue;
       let top = -1e9;
       for (const b of C.boxes) if (obSolid(b, t) && Math.abs(a.x - b.x) < b.w / 2 + 0.2 && Math.abs(a.z - b.z) < b.d / 2 + 0.2 && b.y + b.h / 2 <= a.y - OB_HH + 0.3) top = Math.max(top, b.y + b.h / 2);
-      if (top > -1e8) { const k = Math.max(0.35, 1 - (a.y - OB_HH - top) / 9); obCube(a.x, top + 0.02, a.z, 0.6 * k, 0.02, 0.6 * k, [0, 0, 0], 0, 0.38); }
+      if (top > -1e8) { const k = Math.max(0.35, 1 - (a.y - OB_HH - top) / 9); obM('drum', 5, a.x, top + 0.03, a.z, 0.75 * k, 0.02, 0.75 * k, [0, 0, 0], { a: 0.34 }); }
     }
+    gl.depthMask(true);
   } else liveText(ctx, 'This browser cannot draw 3D (WebGL is off).', W / 2, H / 2, 15, LC.ink);
 
   for (const o of ghosts) { const s = obProject(vp, o.at.x, o.at.y + 1.3, o.at.z, W, H); if (s && s[2] < 70) liveText(ctx, nameOf(o.p), s[0], s[1], Math.max(10, Math.min(15, 150 / s[2])), pcol(o.pi), 0.95); }
@@ -377,6 +530,7 @@ function obDraw(r, ctx, W, H, now) {
     const ms = c.done ? c.fin : t * 1000;
     liveText(ctx, `Checkpoint ${p.cp}/${r.n}`, 14 + LV.inset, 22, 16, LC.ink, 1, 'left');
     liveText(ctx, `${['1st', '2nd', '3rd', '4th'][Math.min(3, place - 1)]} · ${(ms / 1000).toFixed(1)} s${p.falls ? ` · ${p.falls} ${p.falls === 1 ? 'fall' : 'falls'}` : ''}`, 14 + LV.inset, 45, 13, LC.ink, 1, 'left');
+    if (C.adv) liveText(ctx, `◆ ${p.gems || 0} gems · −${((p.gems || 0) * 0.5).toFixed(1)} s${(p.wing || 0) > t ? ` · feather ${Math.ceil(p.wing - t)} s` : ''}`, 14 + LV.inset, 66, 13, LC.ink, 1, 'left');
     const bw = Math.min(220, W * 0.4), bx = W - bw - 14;                 // how far along everyone is
     ctx.fillStyle = LC.solid; ctx.globalAlpha = 0.8; rr(ctx, bx, 16, bw, 10, 5); ctx.fill(); ctx.globalAlpha = 1;
     for (const o of ghosts) { ctx.fillStyle = pcol(o.pi); ctx.beginPath(); ctx.arc(bx + bw * clamp01(o.at.z / C.zEnd), 21, 5, 0, 7); ctx.fill(); }

@@ -59,7 +59,7 @@ function hostLive(sid, d) {
       const msg = { t: 'lv', a: 'pos', p: pi, x: d.x, y: d.y, z: d.z, f: d.f | 0, r: Number.isFinite(d.r) ? d.r : 0, c: d.c | 0 };
       obGhost(msg); others(msg);
     } else if (d.a === 'fin') {
-      if (r.fin[sid] !== undefined || !Number.isFinite(d.ms) || d.ms < obCourse(r.seed, r.n).len / 10 * 1000) return;   // faster than anyone can run
+      if (r.fin[sid] !== undefined || !Number.isFinite(d.ms) || d.ms < obCourse(r.seed, r.n, r.adv).len / 10 * 1000 * (r.adv ? 0.3 : 1)) return;   // faster than anyone can run
       r.fin[sid] = Math.round(d.ms);
       push(); raceCheckEnd(r);
     }
