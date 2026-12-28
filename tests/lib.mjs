@@ -190,8 +190,10 @@ export function pageAudit(touch) {
       if (box) q = e.getBoundingClientRect();
       else { const g = document.createRange(); g.setStart(own[0], 0); g.setEnd(own[own.length - 1], own[own.length - 1].textContent.length); q = g.getBoundingClientRect(); }
       if (q.width < 3 || q.height < 3 || q.bottom < 0 || q.top > vh || q.right < 0 || q.left > vw) continue;
+      if (e.getAnimations && e.getAnimations().some(x => x.playState === 'running')) continue;   // mid-bounce is not where it rests
       // what is clipped away by a scrolling or hiding ancestor is not on screen
       let L = q.left, T = q.top, Rr = q.right, Bb = q.bottom;
+      if (!box && cs.display !== 'inline') { const eb = e.getBoundingClientRect(); T = Math.max(T, eb.top); Bb = Math.min(Bb, eb.bottom); }   // a font's own headroom above and below a line is not ink
       for (let p = box ? e.parentElement : e; p && p !== document.body; p = p.parentElement) { const pc = getComputedStyle(p); if (pc.overflow !== 'visible' || pc.overflowX !== 'visible') { const b = p.getBoundingClientRect(); L = Math.max(L, b.left); T = Math.max(T, b.top); Rr = Math.min(Rr, b.right); Bb = Math.min(Bb, b.bottom); } }
       if (Rr - L < 3 || Bb - T < 3) continue;
       items.push({ e, L, T, R: Rr, B: Bb, box, bare: tap && !e.textContent.trim() });
