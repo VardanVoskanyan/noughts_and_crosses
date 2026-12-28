@@ -47,7 +47,7 @@ labGame((() => {
         keys.addEventListener('click', e => { const t = e.target.closest('button'); if (t && !t.disabled) UI.act({ a: t.dataset.a }); });
         b.append(ui.el('div', 'hl-seen'), ui.el('div', 'hl-card'), ui.el('div', 'hl-run'), keys);
       });
-      ui.paint(box.querySelector('.hl-card'), `${r.turnId}:${r.card}:${r.seen.length}:${r.last ? r.last.ok : ''}`, c => { c.className = 'hl-card' + ([1, 2].includes(su(r.card)) ? ' red' : '') + (r.last && r.last.call ? (r.last.ok ? ' ok' : ' no') : ''); c.append(ui.el('b', '', RANKS[rk(r.card)]), ui.el('i', '', SUITS[su(r.card)])); });
+      ui.paint(box.querySelector('.hl-card'), `${r.turnId}:${r.card}:${r.seen.length}:${r.last ? r.last.ok : ''}`, c => { c.className = 'hl-card' + ([1, 2].includes(su(r.card)) ? ' red' : '') + (r.last && r.last.call ? (r.last.ok ? ' ok' : ' no') : ''); c.append(ui.el('b', '', RANKS[rk(r.card)]), ui.el('i', '', SUITS[su(r.card)])); c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; });   // each new card drops in again
       ui.paint(box.querySelector('.hl-seen'), `${r.turnId}:${r.seen.join(',')}`, s => { for (const c of r.seen) { const e = ui.el('span', [1, 2].includes(su(c)) ? 'red' : '', RANKS[rk(c)] + SUITS[su(c)]); s.append(e); } });
       const run = box.querySelector('.hl-run'); run.textContent = r.over ? '' : r.run ? `${r.run} on the line` : 'Nothing on the line yet'; run.classList.toggle('hot', r.run > 0);
       const [lo, bank, hi] = box.querySelectorAll('.hl-keys button');

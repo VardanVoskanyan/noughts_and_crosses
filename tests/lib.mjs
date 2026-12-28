@@ -219,7 +219,7 @@ export function pageAudit(touch) {
 // moves into place or just snaps, whether the layout jumps, and whether frames are dropped.
 export function pageFeelArm() {
   const F = window.__F = { t0: 0, t1: 0, gaps: [], anim: 0, rects: [] };
-  const key = () => ['seats', 'banner', 'arena'].map(id => document.getElementById(id)).concat((p => p ? [p, ...[...p.children].filter(e => e.className && !e.hidden && !/^(BUTTON|CANVAS)$/.test(e.tagName)).slice(0, 8)] : [])([...document.getElementById('arena').children].find(e => !e.hidden))).map(e => { if (!e) return null; const b = e.getBoundingClientRect(); return [e.id || e.className, Math.round(b.left * 2) / 2, Math.round(b.top * 2) / 2, Math.round(b.width * 2) / 2, Math.round(b.height * 2) / 2]; });
+  const key = () => ['seats', 'banner', 'arena'].map(id => document.getElementById(id)).concat((p => p ? [p, ...[...p.children].filter(e => e.className && !e.hidden && !/^(BUTTON|CANVAS)$/.test(e.tagName)).slice(0, 8)] : [])([...document.getElementById('arena').children].find(e => !e.hidden))).map(e => { if (!e || (e.getAnimations && e.getAnimations().some(x => x.playState === 'running'))) return null; const b = e.getBoundingClientRect();   /* a piece still dropping in is motion, not a layout jump */ return [e.id || e.className, Math.round(b.left * 2) / 2, Math.round(b.top * 2) / 2, Math.round(b.width * 2) / 2, Math.round(b.height * 2) / 2]; });
   F.rects.push(key());
   addEventListener('pointerdown', () => { F.t0 = performance.now(); setTimeout(() => F.rects.push(key()), 80); setTimeout(() => F.rects.push(key()), 600); setTimeout(() => F.rects.push(key()), 2400); }, { capture: true, once: true });
   const mo = new MutationObserver(() => { if (F.t0 && !F.t1) F.t1 = performance.now(); });

@@ -90,10 +90,10 @@ labGame((() => {
       .sw-store b { font-size: calc(var(--u) * .5); } .sw-store small { font-size: .76rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
       .sw-store.me { grid-column: 8; background: var(--mc); } .sw-store.op { grid-column: 1; background: var(--oc); }
       @container (max-width: 560px) and (min-height: 420px) {
-        .sw-board { --u: min(calc((100cqw - 24px) / 2.7), calc((100cqh - 40px) / 9), 84px); grid-template-columns: repeat(2, calc(var(--u) * 1.15)); grid-template-rows: repeat(8, var(--u)); border-radius: calc(var(--u) * .6); }
+        .sw-board { --u: min(calc((100cqw - 24px) / 2.7), calc((100cqh - 40px) / 9), 84px); grid-template-columns: repeat(2, min(calc(var(--u) * 1.9), calc((100cqw - 40px) / 2))); grid-template-rows: repeat(8, var(--u)); border-radius: calc(var(--u) * .6); }
         .sw-pit { border-radius: 40%; }
         .sw-pit.me { grid-column: 2; grid-row: calc(var(--k) + 2); } .sw-pit.op { grid-column: 1; grid-row: calc(7 - var(--k)); }
-        .sw-store { grid-column: 1 / 3; flex-direction: row; gap: 10px; } .sw-store.me { grid-row: 8; } .sw-store.op { grid-row: 1; }
+        .sw-store.me, .sw-store.op { grid-column: 1 / 3; flex-direction: row; gap: 10px; } .sw-store.me { grid-row: 8; } .sw-store.op { grid-row: 1; }
       }`,
   };
 })());
