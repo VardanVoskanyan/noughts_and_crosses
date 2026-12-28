@@ -14,6 +14,7 @@ labGame((() => {
   function lines(b) { const out = [null, null]; for (const L of LINES) { const v = b[L[0]]; if (v >= 0 && L.every(i => b[i] === v) && !out[v]) out[v] = L; } return out; }
   const W = [0, 1, 4, 12, 40, 0];
   function weigh(b, s) { let v = 0; for (const L of LINES) { let a = 0, o = 0; for (const i of L) { if (b[i] === s) a++; else if (b[i] === 1 - s) o++; } v += W[a] - W[o] * 1.1; } return v; }
+  const undoes = (r, f, t, s) => !!r.prev && push(r.cells, f, t, s).join() === r.prev;
   function movesOf(b, s) { const m = []; for (const i of EDGE) if (b[i] === -1 || b[i] === s) for (const t of DEST[i]) m.push(i * 25 + t); return m; }
   let until = 0, nodes = 0;
   function search(b, s, depth, alpha, beta) {      // how good the position is for side s, who is to move
@@ -30,17 +31,19 @@ labGame((() => {
   const ARROW = (f, t) => { const st = stepOf(f, t); return st === 1 ? '←' : st === -1 ? '→' : st === 5 ? '↑' : '↓'; };
   function draw() {
     const r = R, ui = UI, g = BOX.querySelector('.sh-board'); if (!g) return;
-    const s = side(r, ui.me), can = ui.can && s >= 0, aims = sel >= 0 ? DEST[sel] : [];
+    const s = side(r, ui.me), can = ui.can && s >= 0, aims = sel >= 0 ? DEST[sel].filter(t => !undoes(r, sel, t, s)) : [], path = [];
+    if (r.last) for (let k = r.last.f, st = stepOf(r.last.f, r.last.t); ; k += st) { path.push(k); if (k === r.last.t) break; }
+    g.style.setProperty('--lc', r.last ? ui.col(r.last.by) : 'transparent');
     g.style.setProperty('--c0', ui.col(r.players[0])); g.style.setProperty('--c1', ui.col(r.players[1]));
     g.classList.toggle('picking', can && sel < 0); g.classList.toggle('aiming', can && sel >= 0);
     [...g.children].forEach((e, i) => {
       const v = r.cells[i], take = can && EDGE.includes(i) && (v === -1 || v === s), aim = can && aims.includes(i);
-      e.className = 'sh-cell' + (v >= 0 ? ' p' + v : '') + (take ? ' take' : '') + (i === sel ? ' sel' : '') + (aim ? ' aim' : '') + (r.win && r.win.includes(i) ? ' win' : '') + (r.last && r.last.t === i ? ' new' : '');
+      e.className = 'sh-cell' + (v >= 0 ? ' p' + v : '') + (take ? ' take' : '') + (i === sel ? ' sel' : '') + (aim ? ' aim' : '') + (r.win && r.win.includes(i) ? ' win' : '') + (r.last && r.last.t === i ? ' new' : '') + (r.last && r.last.f === i && sel < 0 ? ' from' : '') + (path.includes(i) && sel < 0 ? ' path' : '');
       e.disabled = !(take || aim);
       e.firstChild.textContent = aim ? ARROW(sel, i) : v === 0 ? '✕' : v === 1 ? '○' : '';
       e.setAttribute('aria-label', `row ${(i / 5 | 0) + 1}, column ${i % 5 + 1}: ${v < 0 ? 'blank' : ui.who(r.players[v])}${aim ? ', push in here' : take ? ', can be taken' : ''}`);
     });
-    if (r.last && shown !== r.n) {                 // the row that was pushed slides over by one, and the tile drops in at its end
+    if (r.last && shown !== r.n && !(shown > r.n)) {      // (not after a take-back: nothing was pushed then)                 // the row that was pushed slides over by one, and the tile drops in at its end
       const st = stepOf(r.last.f, r.last.t), kids = g.children;
       for (let k = r.last.f; k !== r.last.t; k += st) { const e = kids[k]; e.style.setProperty('--sx', Math.abs(st) === 1 ? st : 0); e.style.setProperty('--sy', Math.abs(st) === 5 ? st / 5 : 0); e.classList.remove('slide'); void e.offsetWidth; e.classList.add('slide'); }
       const e = kids[r.last.t]; e.classList.remove('drop'); void e.offsetWidth; e.classList.add('drop');
@@ -49,16 +52,16 @@ labGame((() => {
     BOX.querySelector('.sh-tip').textContent = r.over || !can ? '' : sel >= 0 ? 'Now tap an arrow to push it in there.' : 'Tap a glowing tile on the edge to pick it up.';
   }
   return {
-    id: 'shove', label: 'Shove', cat: 'Board', max: 2, hue: 'var(--p1)', time: '3–8 min', botDelay: 700,
+    id: 'shove', label: 'Shove', cat: 'Board', max: 2, back: true, hue: 'var(--p1)', time: '3–8 min', botDelay: 700,
     blurb: 'Five in a row on a board that slides. Take a tile from the edge, shove it back in.',
-    help: 'The board is five by five tiles, all blank to begin with. On your turn take one tile from the outer edge: a blank one, or one that already shows your mark. Then push it back in, now showing your mark, at the far end of the same row or the same column. The whole line slides along by one to make room. You may never take a tile that shows the other player\'s mark, and a tile cannot go back where it came from. The first to have five of their marks in a line (across, down or corner to corner) wins. Careful: if your push completes a line for the other player, they win, even if it completes one for you as well. After 150 moves without a winner the game is a draw.',
+    help: 'The board is five by five tiles, all blank to begin with. On your turn take one tile from the outer edge: a blank one, or one that already shows your mark. Then push it back in, now showing your mark, at the far end of the same row or the same column. The whole line slides along by one to make room. You may never take a tile that shows the other player\'s mark, and a tile cannot go back where it came from. The first to have five of their marks in a line (across, down or corner to corner) wins. Careful: if your push completes a line for the other player, they win, even if it completes one for you as well. One more rule: your push may not simply put the whole board back exactly as it was before the other player\'s last move. Remember that a push moves every tile in that line, yours included, so marks do change places. The last move stays marked on the board: dashes ring the place the tile was taken from, and a solid ring shows where it went in. A move can be taken back unless that was switched off when the game was set up. After 150 moves without a winner the game is a draw.',
     icon: '<rect class="i-sg" x="8" y="8" width="32" height="32" rx="6"/><rect class="i-fa" x="12" y="20" width="7" height="7" rx="2"/><rect class="i-fb" x="20.500" y="20" width="7" height="7" rx="2"/><rect class="i-fa" x="29" y="20" width="7" height="7" rx="2"/><path class="i-sa" d="M2 23.500h7M6 20.500l3 3-3 3"/>',
     scene: [0, 1, 2, 3, 4].map(c => [0, 1, 2].map(r => `<rect class="${r === 1 ? 'a-pop' : ''}" x="${28 + c * 13}" y="${20 + r * 13}" width="11" height="11" rx="3" fill="${r === 1 ? (c % 2 ? 'var(--p1)' : 'var(--p0)') : 'var(--pv-ink)'}" opacity="${r === 1 ? 1 : 0.14}" style="--d:${c * 0.08}s"/>`).join('')).join('') + '<path d="M12 38.500h11M19 34.500l4 4-4 4" fill="none" stroke="var(--pv-ink)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>',
-    fresh: ({ players }) => ({ turn: players[0], cells: Array(25).fill(-1), last: null, n: 0, win: null }),
+    fresh: ({ players }) => ({ turn: players[0], cells: Array(25).fill(-1), last: null, n: 0, win: null, prev: '' }),
     move(r, sid, d, api) {
       const s = side(r, sid);
-      if (s < 0 || !Number.isInteger(d.f) || !Number.isInteger(d.t) || !EDGE.includes(d.f) || !(r.cells[d.f] === -1 || r.cells[d.f] === s) || !DEST[d.f].includes(d.t)) return false;
-      r.cells = push(r.cells, d.f, d.t, s); r.last = { by: sid, f: d.f, t: d.t }; r.n++;
+      if (s < 0 || !Number.isInteger(d.f) || !Number.isInteger(d.t) || !EDGE.includes(d.f) || !(r.cells[d.f] === -1 || r.cells[d.f] === s) || !DEST[d.f].includes(d.t) || undoes(r, d.f, d.t, s)) return false;
+      r.prev = r.cells.join(); r.cells = push(r.cells, d.f, d.t, s); r.last = { by: sid, f: d.f, t: d.t }; r.n++;
       const w = lines(r.cells);
       if (w[1 - s]) { r.win = w[1 - s]; return api.finish([r.players[1 - s]]); }
       if (w[s]) { r.win = w[s]; return api.finish([sid]); }
@@ -66,7 +69,7 @@ labGame((() => {
       r.turn = api.next(sid);
     },
     bot(r, api) {
-      const s = side(r, api.bot), ms = movesOf(r.cells, s);
+      const s = side(r, api.bot), ms = movesOf(r.cells, s).filter(m => !undoes(r, m / 25 | 0, m % 25, s));
       if (!ms.length) return null;
       let pick = ms[api.rnd(ms.length)];
       until = Date.now() + 200; nodes = 0;
@@ -82,7 +85,7 @@ labGame((() => {
     started: r => r.n > 0,
     status(r, ui) {
       if (r.over) return ui.over(r.win ? 'Five in a line.' : 'No one made a line in 150 moves.', 'game', 'Play again');
-      const l = r.last, said = l ? `${ui.who(l.by)} pushed a tile into row ${(l.t / 5 | 0) + 1}, column ${l.t % 5 + 1}.` : 'Blank tiles and your own can be taken. Five of your marks in a line wins.';
+      const l = r.last, st = l ? stepOf(l.f, l.t) : 0, said = l ? `${ui.who(l.by)} took the tile ringed with dashes and pushed it in from the ${st === 1 ? 'right' : st === -1 ? 'left' : st === 5 ? 'bottom' : 'top'}: that ${Math.abs(st) === 1 ? 'row' : 'column'} slid along by one.` : 'Blank tiles and your own can be taken. Five of your marks in a line wins.';
       return r.turn === ui.me ? { status: 'Your turn: take a tile from the edge', detail: said, tone: 'mine' } : { status: `${ui.nameOf(r.turn)}'s turn`, detail: said, tone: '' };
     },
     render(r, box, ui) {
@@ -96,7 +99,7 @@ labGame((() => {
         g.addEventListener('click', e => {
           const c = e.target.closest('.sh-cell'); if (!c || c.disabled || !UI.can) return;
           const i = +c.dataset.i;
-          if (sel >= 0 && DEST[sel].includes(i)) { const f = sel; sel = -1; UI.beep([330, 440], 0.05); UI.act({ f, t: i }); return; }
+          if (sel >= 0 && DEST[sel].includes(i) && !undoes(R, sel, i, side(R, UI.me))) { const f = sel; sel = -1; UI.beep([330, 440], 0.05); UI.act({ f, t: i }); return; }
           sel = sel === i ? -1 : i; UI.beep([sel >= 0 ? 520 : 392], 0.03); draw();
         });
         b.append(g, ui.el('p', 'sh-tip'));
@@ -114,8 +117,9 @@ labGame((() => {
       .sh-cell.sel { transform: scale(1.1) translateY(-4%); box-shadow: 0 10px 22px rgba(15, 20, 40, .3), 0 0 0 3px var(--accent); z-index: 2; }
       .sh-cell.aim { background: color-mix(in srgb, var(--accent) 22%, var(--solid, #fff)); color: var(--accent); box-shadow: 0 0 0 3px var(--accent); cursor: pointer; animation: shAim 1s ease-in-out infinite; }
       .sh-cell.aim.p0, .sh-cell.aim.p1 { color: #fff; background: color-mix(in srgb, var(--accent) 45%, var(--c0)); } .sh-cell.aim.p1 { background: color-mix(in srgb, var(--accent) 45%, var(--c1)); }
+      .sh-cell.path { box-shadow: 0 0 0 2px color-mix(in srgb, var(--lc) 45%, transparent), 0 2px 0 rgba(15, 20, 40, .14); } .sh-cell.from { outline: 3px dashed var(--lc); outline-offset: -3px; } .sh-board .sh-cell.new:not(.sel):not(.aim) { box-shadow: 0 0 0 4px var(--lc), 0 2px 0 rgba(15, 20, 40, .14); }
       .sh-cell.win { animation: shWin .7s ease 2; box-shadow: 0 0 0 4px var(--good, #1f9d6b); }
-      .sh-cell.slide { animation: shSlide .3s cubic-bezier(.2, .8, .3, 1); } .sh-cell.drop { animation: shDrop .34s cubic-bezier(.2, .9, .3, 1.3); }
+      .sh-cell.slide { animation: shSlide .5s cubic-bezier(.3, .7, .3, 1); } .sh-cell.drop { animation: shDrop .55s cubic-bezier(.2, .9, .3, 1.3); }
       @keyframes shSlide { from { transform: translate(calc(var(--sx) * 108%), calc(var(--sy) * 108%)); } }
       @keyframes shDrop { from { transform: scale(.4); opacity: 0; } }
       @keyframes shAim { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); } }

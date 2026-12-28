@@ -202,7 +202,7 @@ let setupGame = null;
 const lastMode = {}, lastGoal = {};
 const goalFor = (g, m) => { const G = (modeOf(g, m) || {}).goal; return G ? (goalOk(G, lastGoal[g + m]) ? lastGoal[g + m] : G.def) : undefined; };
 let backOff = false;      // take-backs are allowed unless switched off before the game starts
-const canBack = (g, mode) => UNDO_KINDS.includes((modeOf(g, mode) || {}).kind || GAMES[g].kind);
+const canBack = (g, mode) => UNDO_KINDS.includes((modeOf(g, mode) || {}).kind || GAMES[g].kind) || !!(LAB[g] && LAB[g].back);
 function renderSetup() {
   const g = setupGame, G = GAMES[g];
   if (!g || !S) return;
