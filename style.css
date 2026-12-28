@@ -699,7 +699,7 @@ body.solo #chat, body.solo #chatBtn, body.solo #inviteBtn { display: none !impor
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 14px; }
 #gl[hidden] { display: none; }
 #live { position: relative; }
-#obBtns { display: flex; justify-content: flex-end; width: min(100%, 620px); flex: none; }
+#obBtns { display: flex; justify-content: flex-end; gap: 10px; width: min(100%, 620px); flex: none; }
 #obBtns[hidden] { display: none; }
 #obBtns button { width: 46%; padding: 16px 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
 @media (pointer: fine) { #obBtns { display: none; } }
@@ -1696,7 +1696,7 @@ body.liveplay #banner { display: none; }
   #livePanel.over [data-in="right"] { left: calc(28px + var(--b)); }
   #livePanel.over #rcJump, #livePanel.over #obJump, #livePanel.over [data-in="brake"] { right: 16px; }
   #livePanel.over #rcJump, #livePanel.over #obJump { color: var(--on-accent, #fff); background: color-mix(in srgb, var(--accent) 86%, transparent); border-color: transparent; }
-  #livePanel.over #rcThrow, #livePanel.over [data-in="boost"] { --s: max(54px, calc(var(--b) * .74)); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
+  #livePanel.over #rcThrow, #livePanel.over [data-in="boost"], #livePanel.over #obDash { --s: max(54px, calc(var(--b) * .74)); width: var(--s); height: var(--s); right: calc(28px + var(--b)); }
   #livePanel.over #rcThrow { flex-direction: row; gap: .2em; font-size: .95rem; }
   #livePanel.over #ctCars { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(94%, 560px) !important; height: 76px; z-index: 2; }
   #livePanel.over #liveWrap, #livePanel.over #live, #livePanel.over #gl { border-radius: 16px; }

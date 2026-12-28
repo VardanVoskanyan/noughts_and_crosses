@@ -4,7 +4,7 @@ page.on('pageerror', e => errs.push(String(e)));
 await page.goto(process.argv[2]);
 const out = await page.evaluate(() => {
   const log = [], stuck = {}, fallsBy = {}; let done = 0, total = 0, times = [], ratio = [];
-  const kindOf = (C, sec) => { const bs = C.boxes.filter(b => b.sec === sec); return bs.some(b => b.type === 'vanish') ? 'vanish' : bs.some(b => b.type === 'bounce') ? 'climb' : bs.some(b => b.mv && b.mv.ax === 'y') ? 'lift' : bs.some(b => b.mv && b.type !== 'lava') ? 'movers' : C.spins.some(s => bs.some(b => b.x === s.x && b.bz === s.z)) ? 'spinner' : bs.some(b => b.w < 1 && b.type === 'solid') ? 'beams' : bs.some(b => b.type === 'lava') ? 'lava' : 'hops'; };
+  const kindOf = (C, sec) => (C.boxes.find(b => b.sec === sec && b.kind) || {}).kind || 'end';
   for (let seed = 1; seed <= 30; seed++) {
     const C = obCourse(seed * 7919, 8); for (const x of C.boxes) x.gone = -1;
     const p = obNewRunner(C, 0); let t = 0, wp = 1, fin = false, lastCp = 0, lastCpT = 0;
@@ -14,7 +14,7 @@ const out = await page.evaluate(() => {
       if (p.dead > 0) { obStep(p, { x: 0, z: 0 }, C, t); if (p.dead <= 0) { wp = 1; while (wp < C.path.length - 1 && C.path[wp][2] < p.z + 0.9) wp++; } continue; }
       while ((p.ground >= 0 || p.vy > 12 || C.spins.some(s => Math.hypot(s.x - p.x, s.z - p.z) < 4.4)) && wp < C.path.length - 1 && Math.hypot(C.path[wp][0] + (C.spins.some(s => Math.abs(s.x - C.path[wp][0]) < 0.1 && Math.abs(s.z - C.path[wp][2]) < 0.1) ? 3.2 : 0) - p.x, C.path[wp][2] - p.z) < 0.8) wp++;
       while (wp < C.path.length - 1 && C.boxes.some(q => q.type === 'lava' && Math.abs(q.bx - C.path[wp][0]) < 3.5 && Math.abs(q.bz - C.path[wp][2]) < 2.6)) wp++;
-      const w1 = C.path[wp], sp = C.spins.find(s => Math.abs(s.x - w1[0]) < 0.1 && Math.abs(s.z - w1[2]) < 0.1), w0 = sp ? [w1[0] + 3.2, w1[1], w1[2]] : w1, mb = C.boxes.find(q => q.mv && q.type !== 'lava' && Math.abs(q.bx - w0[0]) < 0.1 && Math.abs(q.bz - w0[2]) < 0.1), w = mb ? [mb.x, 0, mb.z] : w0; let dx = w[0] - p.x, dz = w[2] - p.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const w1 = C.path[wp], sp = C.spins.find(s => Math.abs(s.x - w1[0]) < 0.1 && Math.abs(s.z - w1[2]) < 0.1), w0 = sp ? [w1[0] + 3.2, w1[1], w1[2]] : w1, mb = C.boxes.find(q => q.mv && q.mv.ax !== 'o' && q.type !== 'lava' && Math.abs(q.bx - w0[0]) < 0.1 && Math.abs(q.bz - w0[2]) < 0.1), w = mb ? [mb.x, 0, mb.z] : w0; let dx = w[0] - p.x, dz = w[2] - p.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       const feet = p.y - OB_HH; let jump = false, go = Math.min(1, l / 1.2);
       if (p.ground >= 0) {
         const ahead = under(p.x + dx * 0.55, p.z + dz * 0.55, feet), far = [1.5, 2.5, 3.5, 4.3].some(d => C.boxes.some(q => obSolid(q, t) && q.type !== 'lava' && Math.abs(p.x + dx * d - q.x) < q.w / 2 + 0.2 && Math.abs(p.z + dz * d - q.z) < q.d / 2 + 0.2 && Math.abs(q.y + q.h / 2 - feet) < 1.5 && q.i !== p.ground));
@@ -29,6 +29,26 @@ const out = await page.evaluate(() => {
     total++; if (fin) { done++; times.push(t); ratio.push(C.len / t); } else { const k = kindOf(C, p.cp + 1); stuck[k] = (stuck[k] || 0) + 1; }
   }
   const C = obCourse(7919, 8);
+  {                                                // the dash: a burst of about five paces, then a wait before the next
+    const D = obCourse(7919, 8); for (const x of D.boxes) x.gone = -1; const p = obNewRunner(D, 0); let t = 0; p.x = 0; p.z = -3;
+    for (let i = 0; i < 30; i++) { t += OB_DT; obStep(p, { x: 0, z: 0 }, D, t); }
+    const z0 = p.z; obStep(p, { x: 0, z: 1, dash: true }, D, t += OB_DT); for (let i = 0; i < 36; i++) obStep(p, { x: 0, z: 0 }, D, t += OB_DT);
+    const d1 = p.z - z0; const z1 = p.z; obStep(p, { x: 0, z: 1, dash: true }, D, t += OB_DT); for (let i = 0; i < 36; i++) obStep(p, { x: 0, z: 0 }, D, t += OB_DT);
+    const d2 = p.z - z1;
+    log.push(`${d1 > 3.5 && d1 < 7 ? 'ok' : 'FAIL'} a dash carries the runner a few paces (${d1.toFixed(1)})`);
+    log.push(`${d2 < 1.5 ? 'ok' : 'FAIL'} a second dash straight after does nothing until it has recharged (${d2.toFixed(1)})`);
+  }
+  {                                                // every kind of stretch turns up, and a launch pad throws the runner onto the next platform
+    const seen = new Set(); let thrown = 0, landed = 0;
+    for (let seed = 1; seed <= 60; seed++) { const D = obCourse(seed * 31, 10); for (const b of D.boxes) if (b.kind) seen.add(b.kind);
+      const pad = D.boxes.find(b => b.type === 'boost'); if (!pad || thrown >= 8) continue; thrown++;
+      for (const x of D.boxes) x.gone = -1; const p = obNewRunner(D, 0); let t = 0; p.x = pad.x; p.z = pad.z; p.y = pad.y + pad.h / 2 + OB_HH + 0.5; p.vx = p.vy = p.vz = 0; p.ground = -1;
+      for (let i = 0; i < 300 && !(p.ground >= 0 && p.ground !== pad.i) && p.dead <= 0; i++) obStep(p, { x: 0, z: 0 }, D, t += OB_DT);
+      if (p.ground >= 0 && D.boxes[p.ground].z > pad.z + 6) landed++; }
+    const want = ['hops', 'beams', 'movers', 'spinner', 'vanish', 'lava', 'climb', 'lift', 'rings', 'shrooms', 'pendulum', 'wheel'], miss = want.filter(k => !seen.has(k));
+    log.push(`${miss.length ? 'FAIL' : 'ok'} all twelve kinds of stretch turn up${miss.length ? ' (missing ' + miss.join(' ') + ')' : ''}`);
+    log.push(`${thrown && landed === thrown ? 'ok' : 'FAIL'} a launch pad throws a runner who does nothing onto the next platform (${landed} of ${thrown})`);
+  }
   if (done < 20) log.push(`FAIL only ${done} of ${total} courses could be finished by the test runner`);
   log.push(`finished ${done}/${total} · times ${times.map(x => Math.round(x)).join(' ')} · route speed ${ratio.map(x => x.toFixed(1)).join(' ')}`);
   log.push('stuck in: ' + JSON.stringify(stuck) + ' · falls by stretch: ' + JSON.stringify(fallsBy));
