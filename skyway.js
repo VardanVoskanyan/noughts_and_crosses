@@ -539,11 +539,11 @@ function obQual(now) {                           // the share of full sharpness 
   if (!(dt > 0 && dt < 250)) return Q.q;
   if (Q.warm < 180) { Q.warm++; return Q.q; }    // the first seconds are loading, not a fair measure
   Q.ema += (dt - Q.ema) * 0.08;
-  if (++Q.n >= 30) { Q.n = 0; if (Q.ema > 21 && Q.q > 0.45) { Q.q = Math.max(0.45, Q.q * 0.8); Q.ema = 17; Q.warm = 30; } }
+  if (++Q.n >= 30) { Q.n = 0; if (Q.ema > 24 && Q.q > 0.6) { Q.q = Math.max(0.6, Q.q - 0.2); Q.ema = 17; Q.warm = 30; } }
   return Q.q;
 }
 function obDraw(r, ctx, W, H, now) {
-  const c = OB, C = c.C, gl = obGL(), cv = $('gl');
+  const c = OB, C = c.C, cv = $('gl');
   const t = Math.max(0, c.steps * OB_DT);
   const ghosts = r.players.map((p, pi) => (pi === c.me || !c.gh[pi] ? null : { pi, p, at: obGhostNow(c.gh[pi], now) })).filter(Boolean);
   const lead = ghosts.slice().sort((a, b) => b.at.z - a.at.z)[0];
@@ -553,8 +553,11 @@ function obDraw(r, ctx, W, H, now) {
   const dist = W < 560 ? 11.5 : 10, cp = Math.cos(obCam.pitch), eye = [c.cam.x - Math.sin(obCam.yaw) * cp * dist, c.cam.y + Math.sin(obCam.pitch) * dist, c.cam.z - Math.cos(obCam.yaw) * cp * dist];
   const vp = obVP(eye, [c.cam.x, c.cam.y, c.cam.z], W / H);
 
-  if (gl) {
-    const q = obQual(now), pw = Math.round(W * LV.dpr * q), ph = Math.round(H * LV.dpr * q);
+  const s3 = sky3Frame({ c, C, r, now, W, H, eye, at: [c.cam.x, c.cam.y, c.cam.z], ghosts, t }), gl = s3 === 'off' ? obGL() : null;
+  if (s3 === 'loading') liveText(ctx, 'Building the world…', W / 2, H / 2, 16, LC.ink);
+  else if (s3 === 'ok') { /* drawn by skyview.js */ }
+  else if (gl) {
+    const q = obQual(now), qs = coarse() ? Math.max(0.75, Math.min(1, q + 0.15)) : 1, pw = Math.round(W * LV.dpr * qs), ph = Math.round(H * LV.dpr * qs);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     const TH = OB_THEMES[C.theme || 0], u = GLS.u, T = now / 1000, v3 = (loc, a) => gl.uniform3f(loc, a[0], a[1], a[2]);
     v3(u.uFog, TH.low); v3(u.uSky, TH.high); v3(u.uSun, TH.dir); v3(u.uSunCol, TH.sun); v3(u.uAmb, TH.amb); v3(u.uEye, eye); v3(u.uCloud, TH.cloud);
@@ -597,7 +600,7 @@ function obDraw(r, ctx, W, H, now) {
       if (night) glow.push(['ball', bx, by - 2.6, q.z, 1.2, 1.2, 1.2, [1, 0.7, 0.3], 0.5]);
     }
     for (const s of C.isles) {                                         // islands off to the sides: grass over rock, tapering to a point below
-      if (!near(s.z)) continue;
+      if (!near(s.z) || Math.hypot(s.x - eye[0], s.z - eye[2]) < s.w * 0.5 + 7) continue;
       const hh = Math.min(s.w, s.d) * 0.8;
       obM('box', 1, s.x, s.y, s.z, s.w, 0.9, s.d, TH.grass, { col2: rock, lip: 0.3 });
       obM('cone', 2, s.x, s.y - 0.45 - hh / 2, s.z, s.w * 0.96, -hh, s.d * 0.96, rock);
@@ -639,7 +642,7 @@ function obDraw(r, ctx, W, H, now) {
         obM('cone', 2, b.x, b.y - b.h / 2 - 1.3, b.z, b.w * 0.9, -2.6, b.d * 0.9, rock);
         obM('drum', 0, b.x - b.w / 2 + 0.4, top + 1.6, b.z, 0.12, 3.2, 0.12, [0.32, 0.3, 0.34]);
         obM('box', 8, b.x - b.w / 2 + 0.95, top + 2.7 + Math.sin(T * 3 + b.z) * 0.03, b.z + Math.sin(T * 4 + b.z) * 0.07, 1.1, 0.7, 0.05, fin ? [0.14, 0.14, 0.2] : got ? [0.3, 0.8, 0.45] : [0.86, 0.3, 0.3]);
-        if (!got) glow.push(['drum', b.x, top + 5, b.z, 2.3, 10, 2.3, fin ? [1, 0.85, 0.4] : [0.7, 0.8, 1], fin ? 0.2 : 0.12]);
+        if (!got && b.z > c.cam.z + 9) glow.push(['drum', b.x, top + 5, b.z, 2.3, 10, 2.3, fin ? [1, 0.85, 0.4] : [0.7, 0.8, 1], fin ? 0.16 : 0.09]);
       } else if (M[0] === 1) {
         obM('box', 1, b.x, b.y, b.z, b.w, b.h, b.d, TH.grass, { col2: M[2], lip: 0.26 / b.h }); deco(b, top);
         if (big && !b.mv) { const hh = Math.min(b.w, b.d) * 0.75; obM('cone', 2, b.x, b.y - b.h / 2 - hh / 2, b.z, b.w * 0.94, -hh, b.d * 0.94, M[2].map(v => v * 0.9)); }
@@ -701,7 +704,7 @@ function obDraw(r, ctx, W, H, now) {
       for (let k = 0; k < 5; k++) { const a = T * 0.22 + k * 0.33, x = c.cam.x + Math.sin(a) * 16 + (k - 2) * 1.1, y = c.cam.y + 9 + Math.sin(T * 0.6 + k) * 0.8 + Math.abs(k - 2) * 0.3, z = c.cam.z + 30 + Math.cos(a) * 12, fl = Math.sin(T * 7 + k) * 0.22, yw = a + 1.57; for (const sd of [-1, 1]) obM('box', 0, x + Math.cos(yw) * sd * 0.32, y + fl * 0.6, z - Math.sin(yw) * sd * 0.32, 0.66, 0.05, 0.22, [0.16, 0.16, 0.22], { yaw: yw, a: 0.9, flat: 1 }); }
     }
     for (const k of C.clouds) {
-      if (!near(k.z)) continue;
+      if (!near(k.z) || (Math.abs(k.x - c.cam.x) < 20 && k.y > c.cam.y - 7) || Math.hypot(k.x - eye[0], k.z - eye[2]) < 16) continue;
       const x = k.x + Math.sin(T * 0.06 * k.sp + k.z) * 7;
       obM('ball', 8, x, k.y, k.z, k.w, k.w * 0.3, k.w * 0.55, TH.cloud, { a: 0.9 }); obM('ball', 8, x + k.w * 0.22, k.y + k.w * 0.1, k.z, k.w * 0.6, k.w * 0.34, k.w * 0.5, TH.cloud, { a: 0.9 }); obM('ball', 8, x - k.w * 0.26, k.y + k.w * 0.04, k.z + 0.3, k.w * 0.5, k.w * 0.26, k.w * 0.42, TH.cloud, { a: 0.9 });
     }
