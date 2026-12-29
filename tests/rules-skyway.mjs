@@ -45,8 +45,8 @@ const out = await page.evaluate(() => {
       for (const x of D.boxes) x.gone = -1; const p = obNewRunner(D, 0); let t = 0; p.x = pad.x; p.z = pad.z; p.y = pad.y + pad.h / 2 + OB_HH + 0.5; p.vx = p.vy = p.vz = 0; p.ground = -1;
       for (let i = 0; i < 300 && !(p.ground >= 0 && p.ground !== pad.i) && p.dead <= 0; i++) obStep(p, { x: 0, z: 0 }, D, t += OB_DT);
       if (p.ground >= 0 && D.boxes[p.ground].z > pad.z + 6) landed++; }
-    const want = ['hops', 'beams', 'movers', 'spinner', 'vanish', 'lava', 'climb', 'lift', 'rings', 'shrooms', 'pendulum', 'wheel'], miss = want.filter(k => !seen.has(k));
-    log.push(`${miss.length ? 'FAIL' : 'ok'} all twelve kinds of stretch turn up${miss.length ? ' (missing ' + miss.join(' ') + ')' : ''}`);
+    const want = ['hops', 'beams', 'movers', 'spinner', 'vanish', 'lava', 'climb', 'lift', 'rings', 'shrooms', 'pendulum', 'wheel', 'fork'], miss = want.filter(k => !seen.has(k));
+    log.push(`${miss.length ? 'FAIL' : 'ok'} all thirteen kinds of stretch turn up${miss.length ? ' (missing ' + miss.join(' ') + ')' : ''}`);
     log.push(`${thrown && landed === thrown ? 'ok' : 'FAIL'} a launch pad throws a runner who does nothing onto the next platform (${landed} of ${thrown})`);
   }
   if (done < 20) log.push(`FAIL only ${done} of ${total} courses could be finished by the test runner`);

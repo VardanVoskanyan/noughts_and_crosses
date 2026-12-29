@@ -61,6 +61,13 @@ function obCourse(seed, sections, adv) {
       plat(2.2, 0, 0, 2.4, 2.4, 'bounce');
       plat(4.2, 0, 4.2, 4.5, 6);
     },
+    fork() {                                    // the ways part: wide islands curving out to one side, or small stones that drop away, straight ahead
+      plat(2.4, 0, 0, 5.2, 3.2);
+      const s = pick([-1, 1]), sx = cx, sy = cy, sz = cz;
+      for (let i = 0; i < 4; i++) box(sx, sy, sz + 2.44 * (i + 1) + 1.7 * i + 0.85, 1.7, 0.5, 1.7, i === 1 || i === 2 ? 'vanish' : 'solid').alt = 1;
+      plat(2.2, s * 4, 0, 3.4, 3.4); plat(2.2, s * 1.5, R(0, 0.5), 3.4, 3.4); plat(2.2, -s * 1.5, 0, 3.4, 3.4);
+      plat(2.2, -s * 4, 0, 5.2, 3.2);
+    },
     rings() {                                   // launch pads: land on one and be thrown across a gap far too wide to jump
       for (let i = 0; i < 2; i++) { plat(i ? 2.2 : 2, 0, 0, 3.4, 3.4, 'boost'); plat(8, 0, R(0.4, 1.3), 5.6, 6.6); }
     },
@@ -103,7 +110,7 @@ function obCourse(seed, sections, adv) {
   if (adv) {                                      // from a random stream of its own, so the course itself is the one Classic would build
     let e = (seed ^ 0x51ed270b) >>> 0;
     const er = () => { e = (e + 0x6D2B79F5) >>> 0; let t = e; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    for (const b of boxes) if (b.type === 'solid' && !b.mv && er() < 0.45) items.push({ type: 'gem', x: b.x, y: b.y + b.h / 2 + 1.25, z: b.z });
+    for (const b of boxes) if ((b.type === 'solid' && !b.mv && er() < 0.45) || b.alt) items.push({ type: 'gem', x: b.x, y: b.y + b.h / 2 + 1.25, z: b.z });
     for (const k of [...new Set([1, Math.round(sections * 0.55)])]) { const b = checks[k]; if (b && k < sections) items.push({ type: 'feather', x: b.x + 1.9, y: b.y + b.h / 2 + 1.2, z: b.z }); }
     const ks = [1 + Math.floor(er() * Math.max(1, Math.floor((sections - 2) / 2)))];
     if (ks[0] + 2 <= sections - 2) ks.push(ks[0] + 2 + Math.floor(er() * (sections - 3 - ks[0])));
@@ -158,7 +165,7 @@ function obHit(p, b, grow, ys) {
 // One physics step. Returns 'fin' on reaching the end.
 function obStep(p, inp, C, t) {
   const dt = OB_DT;
-  if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) { if (p.same >= 4 && p.cp < C.checks.length - 2) { p.cp++; p.same = 0; p.lifted = true; } const s = obSpawn(C, p.cp); p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.ground = -1; } return ''; }
+  if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) { if (p.same >= 6 && p.cp < C.checks.length - 2) { p.cp++; p.same = 0; p.lifted = true; p.safe = -1; } const sb = p.safe >= 0 ? C.boxes[p.safe] : null, s = sb && sb.bz >= C.boxes[C.checks[p.cp]].bz - 1 ? { x: sb.x, y: sb.y + sb.h / 2 + OB_HH + 0.05, z: sb.d > 5 ? sb.z - sb.d / 2 + 0.9 : sb.z } : obSpawn(C, p.cp); p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.ground = -1; } return ''; }
   obPlace(C, t);
   const g = p.ground >= 0 ? C.boxes[p.ground] : null;
   if (g && g.mv) { p.x += g.x - g.px; p.y += g.y - g.py; p.z += g.z - g.pz; }   // carried by what it stands on
@@ -205,6 +212,7 @@ function obStep(p, inp, C, t) {
       if (b.type === 'bounce') { p.vy = 19.5; p.ground = -1; p.coy = 0; p.bounced = true; }
       else if (b.type === 'boost') { p.vy = 12.5; p.vz = 15; p.vx = 0; p.fling = 0.72; p.dsh = 0; p.ground = -1; p.coy = 0; p.yaw = 0; p.boosted = true; }
       else { if (p.vy < -6) p.landed = true; p.vy = 0; }
+      if ((b.type === 'solid' || b.type === 'check') && !b.mv && b.w >= 1.6 && b.d >= 1.6) p.safe = b.i;
       if (b.type === 'vanish' && b.gone < 0) b.gone = t;
       if (b.type === 'check' || b.type === 'finish') { const k = C.checks.indexOf(b.i); if (k > p.cp) { p.cp = k; p.checked = true; if (b.type === 'finish') out = 'fin'; } }
     } else { p.y = b.y - b.h / 2 - OB_HH; if (p.vy > 0) p.vy = 0; }
@@ -239,11 +247,12 @@ function obStep(p, inp, C, t) {
     if (dx * dx + dy * dy * 0.45 + dz * dz > 1.5) continue;
     if (it.type === 'gem') { it.got = t || 0.01; p.gems = (p.gems || 0) + 1; p.gemmed = true; }
     else if (it.type === 'feather') { it.got = t || 0.01; p.wing = t + 10; p.feathered = true; }
-    else if (it.type === 'portal') { const s = obSpawn(C, it.to); p.x = s.x; p.y = s.y + 0.6; p.z = s.z - 0.8; p.vx = p.vz = 0; p.vy = 3; p.ground = -1; if (it.to > p.cp) { p.cp = it.to; } p.warped = true; }
+    else if (it.type === 'portal') { const s = obSpawn(C, it.to); p.x = s.x; p.y = s.y + 0.6; p.z = s.z - 0.8; p.vx = p.vz = 0; p.vy = 3; p.ground = -1; if (it.to > p.cp) { p.cp = it.to; } p.safe = -1; p.warped = true; }
   }
-  let died = p.y < C.minY;
+  let low = 1e9; for (const b of C.boxes) if (Math.abs(b.bz - p.z) < 16) low = Math.min(low, b.by - (b.mv && b.mv.ax === 'y' ? b.mv.amp : 0));
+  let died = p.y < Math.max(C.minY, low < 1e8 ? low - 9 : C.minY);
   for (const b of C.boxes) if (b.type === 'lava' && Math.abs(b.z - p.z) < b.d / 2 + 2 && obHit(p, b, -0.08)) died = true;
-  if (died) { p.dead = 0.7; p.falls++; p.fell = true; if (p.from === p.cp) p.same = (p.same || 0) + 1; else { p.from = p.cp; p.same = 1; } }
+  if (died) { p.dead = 0.5; p.falls++; p.fell = true; if (p.from === p.cp) p.same = (p.same || 0) + 1; else { p.from = p.cp; p.same = 1; } }
   return out;
 }
 
@@ -750,7 +759,7 @@ function obDraw(r, ctx, W, H, now) {
       ctx.globalAlpha = 0.85; ctx.fillStyle = LC.solid; rr(ctx, x, y, w, 9, 4.5); ctx.fill(); ctx.fillStyle = k >= 1 ? LC.near : LC.muted; rr(ctx, x, y, Math.max(9, w * k), 9, 4.5); ctx.fill(); ctx.globalAlpha = 1;
       liveText(ctx, k >= 1 ? 'dash ready' : 'dash', x + w + 8, y + 9, 12, LC.ink, 0.9, 'left'); }
     if (c.best && !c.done) liveText(ctx, `best ${secs(c.best)}`, W - 14, 46, 12, LC.ink, 0.85, 'right');
-    if (p.dead > 0) liveText(ctx, 'Back to the checkpoint', W / 2, H * 0.4, Math.max(15, W * 0.035), LC.warn);
+    if (p.dead > 0) liveText(ctx, 'Back you go', W / 2, H * 0.4, Math.max(15, W * 0.035), LC.warn);
     else if (c.note && now - c.note.t < 1400 && !c.done) liveText(ctx, c.note.text, W / 2, H * 0.3, Math.max(15, W * 0.035), LC.ink, 1 - (now - c.note.t) / 1400);
   }
   if (c.p && c.ctl && !c.done && (obStick.id !== null || LV.over)) {       // the run stick: it waits in the corner, and moves to wherever the thumb lands
@@ -761,10 +770,11 @@ function obDraw(r, ctx, W, H, now) {
     ctx.globalAlpha = on ? 0.75 : 0.5; ctx.fillStyle = LC.ink; ctx.beginPath(); ctx.arc(ox + obStick.x * R, oy - obStick.z * R, R * 0.42, 0, 7); ctx.fill(); ctx.restore();
     obStick.r = R;
   }
-  if (c.done && !r.over) { liveText(ctx, `Finished · ${secs(c.fin)}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink); if (c.newBest) liveText(ctx, c.best ? `A new best! (was ${secs(c.best)})` : 'Your first time on the board', W / 2, H * 0.4 + Math.max(24, W * 0.055), Math.max(13, W * 0.028), LC.near); }
+  if (c.done && !r.over) { liveText(ctx, `Finished · ${secs(c.fin)} · ${'★'.repeat(obStars(C, c.fin))}${'☆'.repeat(3 - obStars(C, c.fin))}`, W / 2, H * 0.4, Math.max(18, W * 0.05), LC.ink); if (c.newBest) liveText(ctx, c.best ? `A new best! (was ${secs(c.best)})` : 'Your first time on the board', W / 2, H * 0.4 + Math.max(24, W * 0.055), Math.max(13, W * 0.028), LC.near); }
   liveCount(ctx, c, W, H, now);
 }
 
+const obStars = (C, ms) => (ms / 1000 <= C.len / 5.2 ? 3 : ms / 1000 <= C.len / 4.2 ? 2 : 1);   // three stars for a brisk clean run
 function obStatus(r) {
   const playing = inRound(me);
   const order = r.players.slice().sort((a, b) => (r.fin[a] === undefined ? Infinity : r.fin[a]) - (r.fin[b] === undefined ? Infinity : r.fin[b]));

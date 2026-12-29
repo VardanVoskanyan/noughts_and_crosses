@@ -15,7 +15,7 @@ const SK_TH = [
   { top: 0x6f63d2, hor: 0xffc7a3, fog: 0xf9c6b2, sun: 0xffc48c, sunI: 2.5, sky: 0xdcc6ff, gnd: 0xd9a99a, hemi: 1.25, dir: [-0.82, 0.4, 0.41], cloud: 0xffe6d9, sea: 0xfbd9d2, grass: 0x9ad06a, grass2: 0x7fb85a, earth: 0xc0785a, earth2: 0x955a48, leaf: [0xf0954a, 0xe8b04e, 0xd97a48], stone: 0xfff0e0, star: 0.25, glow: 0.5 },
   { top: 0x141c52, hor: 0x4a5fb4, fog: 0x4155a4, sun: 0xd6e0ff, sunI: 2.1, sky: 0xa9b8ff, gnd: 0x5a5f9a, hemi: 1.9, dir: [0.38, 0.62, 0.68], cloud: 0x7083c8, sea: 0x3a4c92, grass: 0x62d0a6, grass2: 0x48b090, earth: 0x8a76aa, earth2: 0x655588, leaf: [0x35988c, 0x46b0a0, 0x2a7f7a], stone: 0xcfd6f2, star: 1, glow: 1 }];
 // the rim colour of each kind of stretch (the top is a dark inset panel)
-const SK_RIM = { movers: 0xf7c548, lift: 0xb68cf5, spinner: 0xf38b5a, lava: 0x8fa0c0, rings: 0x3cc7b6, wheel: 0xdba266, '': 0xf7c548 };
+const SK_RIM = { movers: 0xf7c548, lift: 0xb68cf5, spinner: 0xf38b5a, lava: 0x8fa0c0, rings: 0x3cc7b6, wheel: 0xdba266, fork: 0x6fcf8f, '': 0xf7c548 };
 
 function sky3Init() {
   const cv = $('gl'), R = new T3.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -246,7 +246,8 @@ function sky3Frame(o) {
   const pr = LV.dpr * (S3.slow ? 0.75 : 1); if (S3.pr !== pr) { S3.R.setPixelRatio(pr); S3.pr = pr; S3.w = 0; }
   if (S3.w !== W || S3.h !== H) { S3.R.setSize(W, H, false); S3.w = W; S3.h = H; S3.cam.aspect = W / H; S3.cam.updateProjectionMatrix(); }
   if (S3.sun.castShadow !== S3.shadows) { S3.sun.castShadow = S3.shadows; }
-  const cam = S3.cam; cam.position.set(eye[0], eye[1], eye[2]); cam.lookAt(at[0], at[1], at[2]);
+  const cam = S3.cam, fov = 59.6 + (c.p && c.p.dead <= 0 && ((c.p.dsh || 0) > 0 || (c.p.fling || 0) > 0) ? 9 : 0); if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 9); cam.updateProjectionMatrix(); }
+  cam.position.set(eye[0], eye[1], eye[2]); cam.lookAt(at[0], at[1], at[2]);
   S3.dome.position.copy(cam.position); if (S3.stars) S3.stars.position.copy(cam.position);
   S3.sunBall.position.set(eye[0] + TH.dir[0] * 330, eye[1] + TH.dir[1] * 330, eye[2] + TH.dir[2] * 330);
   { const fx = at[0] - eye[0], fz = at[2] - eye[2], fl = Math.hypot(fx, fz) || 1, tx = at[0] + fx / fl * 14, tz = at[2] + fz / fl * 14, q = 60 / S3.sun.shadow.mapSize.x * 4, sx = Math.round(tx / q) * q, sy = Math.round(at[1] / q) * q, sz2 = Math.round(tz / q) * q;
