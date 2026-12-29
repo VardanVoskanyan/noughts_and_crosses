@@ -870,7 +870,8 @@ function endCard(r, st) {
     card = el('div', ''); card.id = 'endCard'; card.hidden = true;
     const again = el('button', 'go'), other = el('button', 'ghost', 'Other games'), look = el('button', 'look', 'See the table');
     again.type = other.type = look.type = 'button'; again.dataset.k = 'again';
-    card.append(el('b', ''), el('span', ''), el('div', 'row'), look); card.querySelector('.row').append(again, other);
+    const back = el('button', 'look', '↶ Take that move back'); back.type = 'button'; back.dataset.k = 'back'; back.addEventListener('click', () => act({ t: 'undo' }));
+    card.append(el('b', ''), el('span', ''), el('div', 'row'), back, look); card.querySelector('.row').append(again, other);
     again.addEventListener('click', () => act({ t: 'next' }));
     other.addEventListener('click', () => $('homeBtn').click());
     look.addEventListener('click', () => { card.hidden = true; });
@@ -881,6 +882,7 @@ function endCard(r, st) {
   card.className = st.tone || '';
   card.querySelector('b').textContent = st.status; card.querySelector('span').textContent = st.detail || '';
   const again = card.querySelector('[data-k=again]'); again.hidden = !st.next; again.textContent = st.next || '';
+  card.querySelector('[data-k=back]').hidden = r.noBack || !(Array.isArray(r.undo) && r.undo.includes(me)) || !inRound(me);
   if (key === endSeen) return;
   endSeen = key; clearTimeout(endTimer);
   endTimer = setTimeout(() => { if (S && S.r === r && r.over) card.hidden = false; }, 900);      // the last move gets its moment first
@@ -1120,7 +1122,7 @@ function renderRound(r) {
   $('status').textContent = st.status;
   $('detail').textContent = st.detail || '';
   $('detail').hidden = !st.detail;
-  $('undoBtn').hidden = r.over || r.noBack || !(Array.isArray(r.undo) && r.undo.includes(me)) || !playing;
+  $('undoBtn').hidden = r.noBack || !(Array.isArray(r.undo) && r.undo.includes(me)) || !playing;
   const bk = r.back ? `${r.turnId}:${r.back.n}` : '';
   if (bk && bk !== backSeen && r.back.by !== me) toast(`${nameOf(r.back.by)} took back a move`);
   backSeen = bk;

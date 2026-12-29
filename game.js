@@ -4,7 +4,7 @@
 /* ---------- constants ---------- */
 const MAX_TRIES = 6, EQ_LEN = 8, WORD_MIN = 4, WORD_MAX = 8, NAME_MAX = 20, CHAT_MAX = 300, CHAT_KEEP = 100, HISTORY_KEEP = 60, MAX_SEATS = 4;
 const PEER_PREFIX = 'xo-room-';
-const VERSION = 49;      // the same number as ?v= in index.html: players on different versions cannot share a room
+const VERSION = 50;      // the same number as ?v= in index.html: players on different versions cannot share a room
 const MARKS = ['✕', '○', '△', '□'];
 const SEA_N = 10, SHIPS = [5, 4, 3, 3, 2], FLEET_CELLS = 17;
 const PAIRS_SHOW_MS = 1400, GROW_START = 21, GROW_PAD = 5, GROW_MAX = 61;
@@ -398,7 +398,7 @@ function hostLab(sid, d) {
   try { if (def.move(r, sid, d, labApi(r)) === false) return; } catch (e) { console.error(e); return; }
   r.moved = true;
   if (def.back) {                                 // as in the board games: a move can be taken back, with whatever was played after it
-    if (snap && !r.over && !r.noBack) { if (!undo || undo.turnId !== r.turnId) undo = { turnId: r.turnId, by: {}, n: 0 }; undo.by[sid] = { snap, n: ++undo.n }; r.undo = Object.keys(undo.by).map(Number); }
+    if (snap && !r.noBack) { if (!undo || undo.turnId !== r.turnId) undo = { turnId: r.turnId, by: {}, n: 0 }; if (r.over) undo.by = {}; undo.by[sid] = { snap, n: ++undo.n }; r.undo = Object.keys(undo.by).map(Number); }
     else { undo = null; r.undo = []; }
   }
   push();
@@ -1014,8 +1014,9 @@ function hostPlay(sid, d) {
       break;
     }
   }
-  if (snap && !r.over && !r.noBack) {        // a move can be taken back even after the others have answered it, unless take-backs were switched off
+  if (snap && !r.noBack) {                   // a move can be taken back even after the others have answered it, unless take-backs were switched off
     if (!undo || undo.turnId !== r.turnId) undo = { turnId: r.turnId, by: {}, n: 0 };
+    if (r.over) undo.by = {};                // the move that ended the game: only its maker may take it back
     undo.by[sid] = { snap, n: ++undo.n }; r.undo = Object.keys(undo.by).map(Number);
   } else { undo = null; r.undo = []; }
   push();
@@ -1226,7 +1227,12 @@ function hostOnData(sid, d) {
     case 'restart': if (r && !r.over) { startRound(r.game, widened(r), r.mode, r.goal); S.r.noBack = !!r.noBack; push(); } break;
     case 'play': hostPlay(sid, d); break;
     case 'undo':                                 // take back your latest move, and with it whatever was played after it
-      if (r && !r.over && !r.noBack && undo && undo.turnId === r.turnId && undo.by[sid]) {
+      if (r && !r.noBack && undo && undo.turnId === r.turnId && undo.by[sid]) {
+        if (r.over) {                            // the game had ended on that move: the result is struck from the table
+          const sc = S.scores[r.game], h = S.history[S.history.length - 1];
+          if (!r.winners.length) sc.d = Math.max(0, sc.d - 1); else for (const w of r.winners) { sc.w[w] = Math.max(0, (sc.w[w] || 0) - 1); if (!sc.w[w]) delete sc.w[w]; }
+          if (h && h.game === r.game) S.history.pop();
+        }
         const n = (r.back ? r.back.n : 0) + 1;
         const u = undo.by[sid];
         for (const k of Object.keys(undo.by)) if (undo.by[k].n >= u.n) delete undo.by[k];     // moves made after it are gone too
